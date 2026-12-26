@@ -1,7 +1,7 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=314';
+import { envCube } from './landmark-models.js?v=315';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -1047,6 +1047,493 @@ export function buildJapanCityHero(id, model, cutTriangles = null) {
     deckGlowMat.emissiveIntensity = clockTex ? (0.55 + 0.75 * lit) : (1.05 * lit);
     stripeMat.emissiveIntensity = 0.22 * lit;
     deckGlassMat.emissiveIntensity = 0.85 * lit;
+  }
+  setNight(0);
+  return { root, setNight };
+}
+
+function makeBasaltCliffTex() {
+  return cachedTex('basalt-cliff', 256, (g, s) => {
+    g.fillStyle = '#47433e'; g.fillRect(0, 0, s, s);
+    let seed = 73;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (let x = 0; x < s; x += 14) {
+      g.fillStyle = `rgba(18,18,16,${0.18 + rnd() * 0.16})`;
+      g.fillRect(x, 0, 2 + rnd() * 2, s);
+    }
+    for (let i = 0; i < 420; i++) {
+      g.fillStyle = rnd() > 0.5 ? `rgba(255,245,230,${rnd() * 0.08})` : `rgba(12,12,10,${rnd() * 0.18})`;
+      g.fillRect(rnd() * s, rnd() * s, 2 + rnd() * 6, 2 + rnd() * 8);
+    }
+  });
+}
+
+// =========================================================================
+// 9. 대한민국 전국 주요 도시·명소 통합 고도화 (충돌 제거·석재/현무암/목재 재질·공원 잔디·수림·월영교 완전 연결)
+// =========================================================================
+export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
+  const groundAt = makeRayGroundFinder(model);
+  const root = new THREE.Group();
+  root.name = `KoreaRegionalHero_${id}`;
+  const granTex = makeSillaGraniteTex();
+  const glassTex = makeDubaiGlassTex();
+  const basaltTex = id === 'kr-jeju-seongsan' ? makeBasaltCliffTex() : null;
+  const env = envCube();
+
+  // 1) GLB 중복 건물 충돌 제거 및 민속촌/한옥마을 현대 차선 제거
+  if (typeof cutTriangles === 'function') {
+    if (id === 'kr-daegu-83tower') {
+      // (0,0) 83타워를 관통하던 OSM 유리 고층빌딩 제거
+      cutTriangles(model, /_(Bldgs|Roofs)\b/, (x, y, z) => Math.hypot(x, z) < 42);
+    } else if (id === 'kr-incheon-songdo') {
+      // 포스코타워(-420,-120)와 겹치는 중복 고층 박스 제거
+      cutTriangles(model, /_(Bldgs|Roofs)\b/, (x, y, z) => Math.hypot(x + 414, z + 100) < 58 && y > 40);
+    } else if (id === 'kr-jeonju-hanok') {
+      cutTriangles(model, /ParkingLines\b/, (x, y, z) => x > -280 && x < 110 && z > -160 && z < 140);
+    } else if (id === 'kr-andong-hahoe') {
+      // 민속촌 내부 현대 차량·버스 제거
+      cutTriangles(model, /_Vehicles\b/, () => true);
+    } else if (id === 'kr-hapcheon-haeinsa') {
+      // 대적광전 좌·중앙 정면 앞마당을 가리던 소나무(TradRedPine·GayasanPineFoliage) 핀포인트 정리 (노드 행렬 및 비인덱스 메시 모두 지원)
+      model.updateMatrixWorld(true);
+      const modelInv = model.matrixWorld.clone().invert();
+      const v = new THREE.Vector3();
+      model.traverse((o) => {
+        if (!o.isMesh || !/HaeinsaHeritageHalls/.test(`${o.name} ${o.parent ? o.parent.name : ''}`)) return;
+        const mn = (Array.isArray(o.material) ? o.material[0]?.name : o.material?.name) || '';
+        if (!/Pine|Foliage/i.test(mn)) return;
+        const geo = o.geometry; const pos = geo?.getAttribute('position');
+        if (!pos) return;
+        const rel = modelInv.clone().multiply(o.matrixWorld);
+        const idx = geo.getIndex();
+        const cnt = idx ? idx.count : pos.count;
+        const keep = [];
+        for (let k = 0; k < cnt; k += 3) {
+          const a = idx ? idx.getX(k) : k;
+          const b = idx ? idx.getX(k + 1) : k + 1;
+          const c = idx ? idx.getX(k + 2) : k + 2;
+          v.set(
+            (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3,
+            (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3,
+            (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3
+          ).applyMatrix4(rel);
+          if (v.x > -48 && v.x < 32 && v.z > -38 && v.z < 38) continue;
+          keep.push(a, b, c);
+        }
+        if (keep.length < cnt) {
+          if (idx) geo.setIndex(keep);
+          else {
+            const np = new Float32Array(keep.length * 3);
+            for (let i = 0; i < keep.length; i++) {
+              const s = keep[i];
+              np[i * 3] = pos.getX(s); np[i * 3 + 1] = pos.getY(s); np[i * 3 + 2] = pos.getZ(s);
+            }
+            geo.setAttribute('position', new THREE.BufferAttribute(np, 3));
+            geo.computeVertexNormals();
+          }
+        }
+      });
+    } else if (id === 'kr-pohang-yeongildae') {
+      // 환호공원 곶 끝단 수면 위 해안 도로 조각 정리
+      cutTriangles(model, /_(Roads|Trails|Parking)\b/, (x, y, z) => x > 180 && z < -250 && y < 2.4);
+    } else if (id === 'kr-gangneung-gyeongpo') {
+      // 경포대 누각 서쪽 언덕을 침범한 경포호 수면 삼각형 제거해 내륙 솔숲 언덕과 자연 연결
+      cutTriangles(model, /_Water\b/, (x, y, z) => x < -350 && z > 190 && z < 410);
+    }
+  }
+  if (id === 'kr-sejong-lake') {
+    // 이응다리(745, 507) 남쪽 수변이 원형 디오라마 마스크(0.945)에 잘려 금강 수면이 사라지던 현상 해소
+    const sc = model.scale.x || 1;
+    model.userData.dioramaMask = [0, -320 * sc, 1620 * sc, 1760 * sc];
+  }
+
+  // 2) 백색 석조·성곽·기념물·목책교·아스팔트 재질 사실화
+  const MODERN_STONE_IDS = new Set([
+    'kr-daejeon-expo', 'kr-pohang-yeongildae', 'kr-chuncheon-lake',
+    'kr-gwangju-acc', 'kr-incheon-songdo', 'kr-busan-haeundae', 'kr-yeosu-expo'
+  ]);
+  const waterYHint = {
+    'kr-andong-hahoe': -3.2,
+    'kr-buyeo-gungnamji': -0.8,
+    'kr-daejeon-expo': 2.0,
+    'kr-jeonju-hanok': 9.3,
+    'kr-daegu-83tower': 72.0,
+    'kr-sejong-lake': 1.0,
+    'kr-chuncheon-lake': 0.5,
+    'kr-andong-wolyeong': 0.8
+  }[id] ?? 0.0;
+
+  model.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    if (id === 'kr-andong-hahoe' && /ParkingLines\b/.test(o.name || '')) {
+      o.visible = false;
+      return;
+    }
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      const mn = m.name || '';
+      if (mn === 'FortressStone') {
+        m.color.setHex(id === 'kr-jeju-seongsan' ? 0x46423d : 0x7c766b);
+        m.map = basaltTex || granTex;
+        m.roughness = id === 'kr-jeju-seongsan' ? 0.96 : 0.90;
+        m.needsUpdate = true;
+      } else if (mn === 'TradBulgukGranite' || mn === 'TradPagodaGranite' || mn === 'TradBoulderStone' || mn === 'GraniteLight') {
+        const isMod = MODERN_STONE_IDS.has(id);
+        m.color.setHex(isMod ? 0x8e9399 : 0x8d8578);
+        m.map = granTex;
+        m.roughness = isMod ? 0.80 : 0.91;
+        m.needsUpdate = true;
+      } else if (mn === 'SilverSteel' && (id === 'kr-incheon-songdo' || id === 'kr-daejeon-expo' || id === 'kr-chuncheon-lake' || id === 'kr-yeosu-expo' || id === 'kr-gwangju-acc' || id === 'kr-busan-nampodong')) {
+        m.color.setHex(id === 'kr-gwangju-acc' ? 0x7a8189 : 0x9ab0bf);
+        m.map = glassTex;
+        m.roughness = 0.24;
+        m.metalness = 0.54;
+        m.envMap = env;
+        m.needsUpdate = true;
+      } else if (mn === 'NeonBridgeCyan' && (id === 'kr-incheon-songdo' || id === 'kr-sejong-lake' || id === 'kr-chuncheon-lake')) {
+        m.color.setHex(0x7c8f9e);
+        m.roughness = 0.28;
+        m.metalness = 0.45;
+        if (m.emissive) m.emissive.setHex(0x1e293b);
+        m.emissiveIntensity = 0.08;
+        m.needsUpdate = true;
+      } else if (mn === 'NeonWarmSpot' && (id === 'kr-suwon-hwaseong' || id === 'kr-pohang-yeongildae')) {
+        m.color.setHex(id === 'kr-pohang-yeongildae' ? 0x6f757c : 0x766e62);
+        m.map = granTex;
+        m.roughness = 0.88;
+        if (m.emissive) m.emissive.setHex(0xd97706);
+        m.emissiveIntensity = 0;
+        m.needsUpdate = true;
+      } else if (mn === 'BridgeCedarWood') {
+        m.color.setHex(0x6d4c33);
+        m.map = granTex;
+        m.roughness = 0.88;
+        m.needsUpdate = true;
+      } else if (mn === 'RoadMarking') {
+        if (id === 'kr-andong-hahoe') o.visible = false;
+        else { m.color.setHex(0x9d9b92); m.needsUpdate = true; }
+      } else if (mn === 'RoadAsphalt' && id === 'kr-andong-hahoe') {
+        m.color.setHex(0x78664e);
+        m.roughness = 0.95;
+        m.needsUpdate = true;
+      } else if (mn === 'ParkLawn' || mn === 'PlazaLawn') {
+        m.color.setHex(0x436236);
+        m.roughness = 0.92;
+        m.needsUpdate = true;
+      }
+    }
+  });
+
+  // 3) 지형 버텍스 컬러 보정 (하회마을·전주·송도·불국사·부여·경포 황토·잔디 녹화)
+  const terrainName = model.getObjectByName(`${id.replace(/-/g, '_')}_Terrain`)
+    || model.getObjectByName(`trad_${id.replace(/-/g, '_')}_Terrain`);
+  const tPos = terrainName?.geometry?.getAttribute('position');
+  const tCol = terrainName?.geometry?.getAttribute('color');
+  const paintRegion = (cx, cz, rx, rz, rgb, blend = 1.0, minY = -99) => {
+    if (!tPos || !tCol) return;
+    let chg = 0;
+    for (let i = 0; i < tPos.count; i++) {
+      const vx = tPos.getX(i), vy = tPos.getY(i), vz = tPos.getZ(i);
+      if (vy < minY) continue;
+      const dO = Math.hypot((vx - cx) / rx, (vz - cz) / rz);
+      if (dO < 1.0) {
+        const w = Math.min(1, (1.0 - dO) * 2.2) * blend;
+        const lr = tCol.getX(i), lg = tCol.getY(i), lb = tCol.getZ(i);
+        tCol.setXYZ(i, lr + (rgb[0] - lr) * w, lg + (rgb[1] - lg) * w, lb + (rgb[2] - lb) * w);
+        chg++;
+      }
+    }
+    if (chg > 0) tCol.needsUpdate = true;
+  };
+
+  if (id === 'kr-andong-hahoe') {
+    paintRegion(0, 0, 520, 520, [0.22, 0.16, 0.10], 0.92, waterYHint + 0.6);
+    paintRegion(-140, -250, 260, 85, [0.055, 0.11, 0.042], 0.90, waterYHint + 0.5);
+  } else if (id === 'kr-jeonju-hanok') {
+    paintRegion(-90, -10, 250, 220, [0.20, 0.17, 0.13], 0.85, waterYHint + 0.5);
+  } else if (id === 'kr-incheon-songdo') {
+    paintRegion(-140, 160, 360, 120, [0.048, 0.105, 0.038], 0.92, waterYHint + 0.1);
+  } else if (id === 'kr-gyeongju-bulguksa' || id === 'kr-buyeo-gungnamji' || id === 'kr-hapcheon-haeinsa') {
+    const cx = id === 'kr-buyeo-gungnamji' ? 180 : 0;
+    const cz = id === 'kr-buyeo-gungnamji' ? 160 : 0;
+    paintRegion(cx, cz, 120, 120, [0.24, 0.20, 0.14], 0.85, waterYHint + 0.8);
+    paintRegion(0, 0, 620, 620, [0.050, 0.102, 0.040], 0.55, waterYHint + 1.5);
+  } else if (id === 'kr-daejeon-expo') {
+    paintRegion(0, 170, 560, 145, [0.052, 0.112, 0.042], 0.88, waterYHint + 0.3);
+  } else if (id === 'kr-gangneung-gyeongpo') {
+    paintRegion(310, 0, 145, 520, [0.045, 0.098, 0.036], 0.90, waterYHint + 0.2);
+    paintRegion(510, 0, 95, 560, [0.34, 0.28, 0.19], 0.82, waterYHint + 0.1);
+  } else if (id === 'kr-gwangju-acc') {
+    paintRegion(-35, 0, 110, 85, [0.055, 0.115, 0.044], 0.90, waterYHint + 0.4);
+  } else if (id === 'kr-sejong-lake') {
+    paintRegion(-418, -637, 290, 290, [0.050, 0.108, 0.040], 0.85, waterYHint + 0.2);
+    paintRegion(740, 180, 540, 180, [0.052, 0.112, 0.042], 0.88, waterYHint + 0.2);
+    paintRegion(780, 740, 520, 160, [0.052, 0.110, 0.042], 0.85, waterYHint + 0.2);
+  } else if (id === 'kr-chuncheon-lake') {
+    paintRegion(-210, 190, 340, 240, [0.054, 0.114, 0.044], 0.90, waterYHint + 0.3);
+    paintRegion(-50, -900, 720, 240, [0.048, 0.105, 0.038], 0.88, waterYHint + 0.3);
+  } else if (id === 'kr-busan-nampodong') {
+    paintRegion(180, -320, 320, 260, [0.052, 0.106, 0.042], 0.72, waterYHint + 0.4);
+  }
+
+  // 4) 공원 잔디 띠·성산 분화구·부용대 암벽·경포대 언덕·월영교 완전 연결
+  const B = {};
+  const turfMat = new THREE.MeshStandardMaterial({ name: 'KrRegionalTurf', color: 0x365a2d, roughness: 0.93 });
+  const earthMat = new THREE.MeshStandardMaterial({ name: 'KrCourtyardEarth', color: 0x8b775b, map: granTex, roughness: 0.95 });
+  const cedarMat = new THREE.MeshStandardMaterial({ name: 'KrWolyeongCedar', color: 0x62442d, map: granTex, roughness: 0.88 });
+  const cliffMat = new THREE.MeshStandardMaterial({
+    name: 'KrCliffRock',
+    color: id === 'kr-andong-hahoe' ? 0x7b7163 : 0x524c45,
+    map: basaltTex || granTex,
+    roughness: 0.96
+  });
+  const lampGlowMat = new THREE.MeshStandardMaterial({ name: 'KrBridgeLantern', color: 0xffe4b5, emissive: 0xffb74d, emissiveIntensity: 0 });
+  const deckWoodMat = new THREE.MeshStandardMaterial({ name: 'KrBoardwalk', color: 0x705136, map: granTex, roughness: 0.90 });
+
+  if (id === 'kr-gyeongju-bulguksa' || id === 'kr-buyeo-gungnamji' || id === 'kr-suwon-hwaseong') {
+    const cx = id === 'kr-buyeo-gungnamji' ? 185 : id === 'kr-suwon-hwaseong' ? -6 : -1;
+    const cz = id === 'kr-buyeo-gungnamji' ? 160 : id === 'kr-suwon-hwaseong' ? -1 : -14;
+    const gy = groundAt(cx, cz, 12.0);
+    addBoxUV(B, 'earth', 76, 0.28, 72, cx, gy + 0.16, cz, 0, 0, 0, 0.05);
+  } else if (id === 'kr-jeju-seongsan') {
+    // 성산일출봉 분화구 초지 + 경사진 다면 현무암 응회구 해안 절벽 + 탐방로 데크
+    const craterY = groundAt(0, 0, 72.0);
+    const bowl = new THREE.CylinderGeometry(84, 38, 6.5, 22);
+    bowl.translate(0, Math.max(82, craterY) - 1.2, 0);
+    addPartUV(B, 'turf', bowl, 0.04);
+    for (let k = 0; k < 26; k++) {
+      const a = (k / 26) * Math.PI * 2;
+      const rx = Math.cos(a) * (150 + (k % 3) * 16);
+      const rz = Math.sin(a) * (150 + ((k + 1) % 3) * 16);
+      const gy = groundAt(rx, rz, 10.0);
+      if (gy > 4.0) {
+        const crag = new THREE.CylinderGeometry(5, 16, 26 + (k % 4) * 6, 6);
+        crag.rotateZ(((k % 3) - 1) * 0.14);
+        crag.rotateY(a);
+        crag.translate(rx, gy + 4, rz);
+        addPartUV(B, 'cliff', crag, 0.06);
+      }
+    }
+    for (let s = 0; s < 14; s++) {
+      const px = -145 - s * 10, pz = -62 - s * 4;
+      const gy = groundAt(px, pz, 20.0);
+      addBoxUV(B, 'wood', 11.5, 0.9, 4.2, px, gy + 0.8, pz, 0.36, 0, 0.18, 0.1);
+    }
+  } else if (id === 'kr-andong-hahoe') {
+    // 부용대 강 건너 자연스러운 다면 석회암 단애
+    for (let k = 0; k < 15; k++) {
+      const bx = -230 + k * 24, bz = -362 - Math.sin(k * 0.42) * 24;
+      const gy = groundAt(bx, bz, 8.0);
+      const spire = new THREE.CylinderGeometry(8, 17, 30 + (k % 5) * 6, 6);
+      spire.rotateY(k * 0.5);
+      spire.translate(bx, gy + 10, bz);
+      addPartUV(B, 'cliff', spire, 0.06);
+    }
+  } else if (id === 'kr-gangneung-gyeongpo') {
+    // 경포대 누각 서쪽 내륙에서 완만하게 뻗어 나온 곶 능선 (타원형 완만 구릉 + 석축 단)
+    const prom = new THREE.SphereGeometry(1, 32, 18);
+    prom.scale(155, 3.1, 115);
+    prom.translate(-485, -2.55, 305);
+    addPartUV(B, 'turf', prom, 0.03);
+    const kg = groundAt(-420, 280, 0.5);
+    addBoxUV(B, 'cliff', 28, 1.4, 22, -420, Math.max(0.55, kg) + 0.15, 280, 0, 0, 0, 0.08);
+    for (let z = -340; z <= 560; z += 75) {
+      const ly = groundAt(340, z, 0.5);
+      if (ly > -0.2) addBoxUV(B, 'turf', 155, 0.38, 72, 340, ly + 0.22, z, 0, 0, 0, 0.04);
+    }
+  } else if (id === 'kr-incheon-songdo') {
+    // 센트럴파크 수로 북안(z = -10..115)·남안(z = 190..280) 모두 푸른 공원 잔디로 조성
+    for (let x = -430; x <= 140; x += 66) {
+      for (const zp of [15, 76, 128, 225]) {
+        const ly = groundAt(x, zp, 0.5);
+        if (ly > -0.5) addBoxUV(B, 'turf', 64, 0.44, 58, x, ly + 0.42, zp, 0, 0, 0, 0.04);
+      }
+    }
+    addBoxUV(B, 'cliff', 58, 1.2, 58, -72, groundAt(-72, 178, 0.8) + 0.45, 178, 0, 0, 0, 0.08);
+  } else if (id === 'kr-gwangju-acc') {
+    const gy = groundAt(-40, 0, 14.0);
+    addBoxUV(B, 'turf', 115, 0.45, 76, -32, gy + 0.25, -4, 0, 0, 0, 0.04);
+    addBoxUV(B, 'cliff', 52, 0.32, 46, -105, gy + 0.20, 15, 0, 0, 0, 0.07);
+  } else if (id === 'kr-daejeon-expo') {
+    for (let x = -340; x <= 280; x += 80) {
+      const ly = groundAt(x, 110, 4.0);
+      if (ly > 2.2) addBoxUV(B, 'turf', 74, 0.35, 48, x, ly + 0.22, 110, 0, 0, 0, 0.04);
+    }
+  } else if (id === 'kr-andong-wolyeong') {
+    // 월영교 양쪽 강안까지 완전히 이어지는 목책교 보수 (월영정 -59, 98 기준 양방향)
+    const dir = new THREE.Vector2(350.6, 154.5).normalize();
+    const ang = Math.atan2(dir.y, dir.x);
+    let dMaxNeg = 195;
+    let dMaxPos = 245;
+    for (let d = 120; d <= 310; d += 12) {
+      if (groundAt(-59 - dir.x * d, 98 - dir.y * d, -10) > 3.0) { dMaxNeg = d + 12; break; }
+    }
+    for (let d = 120; d <= 310; d += 12) {
+      if (groundAt(-59 + dir.x * d, 98 + dir.y * d, -10) > 3.0) { dMaxPos = d + 12; break; }
+    }
+    const deckY = 10.6;
+    const totalSpan = dMaxNeg + dMaxPos;
+    const midX = -59 + dir.x * ((dMaxPos - dMaxNeg) * 0.5);
+    const midZ = 98 + dir.y * ((dMaxPos - dMaxNeg) * 0.5);
+    addBoxUV(B, 'cedar', totalSpan, 1.1, 6.2, midX, deckY, midZ, -ang, 0, 0, 0.08);
+    const nx = -dir.y, nz = dir.x;
+    for (const s of [-2.85, 2.85]) {
+      addBoxUV(B, 'cedar', totalSpan, 1.05, 0.38, midX + nx * s, deckY + 0.9, midZ + nz * s, -ang, 0, 0, 0.12);
+    }
+    for (let d = -dMaxNeg + 16; d < dMaxPos - 12; d += 22) {
+      const px = -59 + dir.x * d, pz = 98 + dir.y * d;
+      addBoxUV(B, 'cedar', 1.2, 11.5, 5.2, px, deckY - 5.8, pz, -ang, 0, 0, 0.12);
+      addBoxUV(B, 'lamp', 0.45, 0.7, 0.45, px + nx * 2.85, deckY + 1.85, pz + nz * 2.85, 0, 0, 0, 0.2);
+    }
+  }
+
+  flushBucketsUV(root, B, {
+    turf: turfMat,
+    earth: earthMat,
+    cedar: cedarMat,
+    cliff: cliffMat,
+    lamp: lampGlowMat,
+    wood: deckWoodMat
+  }, `KrAccent_${id}`);
+
+  // 5) 지역별 고밀도 수림 (송림·동백·대숲·단풍·마을 고목)
+  const TREE_GROVES = {
+    'kr-busan-haeundae': [
+      { cx: 210, cz: 430, rx: 210, rz: 210, avoidR: 38, n: 290 },
+      { cx: 640, cz: -320, rx: 240, rz: 190, avoidR: 30, n: 160 }
+    ],
+    'kr-busan-nampodong': [{ cx: 140, cz: -310, rx: 280, rz: 210, avoidR: 48, n: 180 }],
+    'kr-incheon-songdo': [
+      { cx: -150, cz: 70, rx: 360, rz: 145, avoidR: 28, n: 260 },
+      { cx: -150, cz: 220, rx: 340, rz: 70, avoidR: 28, n: 140 }
+    ],
+    'kr-suwon-hwaseong': [
+      { cx: -140, cz: -30, rx: 210, rz: 220, avoidR: 44, n: 240 },
+      { cx: 190, cz: -210, rx: 160, rz: 160, avoidR: 25, n: 140 }
+    ],
+    'kr-gyeongju-bulguksa': [{ cx: 0, cz: 0, rx: 380, rz: 380, avoidR: 58, n: 340 }],
+    'kr-andong-hahoe': [
+      { cx: -120, cz: -250, rx: 260, rz: 55, avoidR: 0, n: 165 },
+      { cx: -70, cz: -375, rx: 180, rz: 45, avoidR: 0, n: 90 },
+      { cx: -10, cz: -20, rx: 220, rz: 190, avoidR: 22, n: 95 }
+    ],
+    'kr-hapcheon-haeinsa': [{ cx: 0, cz: 0, rx: 360, rz: 360, avoidR: 64, n: 290 }],
+    'kr-buyeo-gungnamji': [{ cx: 185, cz: 160, rx: 280, rz: 280, avoidR: 42, n: 190 }],
+    'kr-jeju-seongsan': [{ cx: -410, cz: -10, rx: 140, rz: 240, avoidR: 15, n: 130 }],
+    'kr-jeonju-hanok': [
+      { cx: -90, cz: -10, rx: 210, rz: 180, avoidR: 24, n: 130 },
+      { cx: 190, cz: 80, rx: 160, rz: 240, avoidR: 15, n: 180 }
+    ],
+    'kr-daejeon-expo': [{ cx: -20, cz: 110, rx: 360, rz: 52, avoidR: 24, n: 145 }],
+    'kr-gangneung-gyeongpo': [
+      { cx: 340, cz: 80, rx: 115, rz: 520, avoidR: 0, n: 360 },
+      { cx: -490, cz: 340, rx: 120, rz: 95, avoidR: 16, n: 95 }
+    ],
+    'kr-gwangju-acc': [{ cx: -35, cz: 0, rx: 180, rz: 145, avoidR: 28, n: 185 }],
+    'kr-ulsan-taehwagang': [{ cx: -180, cz: -155, rx: 290, rz: 76, avoidR: 12, n: 560, bamboo: true }],
+    'kr-sejong-lake': [
+      { cx: -418, cz: -637, rx: 320, rz: 290, avoidR: 36, n: 220 },
+      { cx: 680, cz: 160, rx: 340, rz: 120, avoidR: 20, n: 190 },
+      { cx: 780, cz: 780, rx: 320, rz: 110, avoidR: 20, n: 150 }
+    ],
+    'kr-pohang-yeongildae': [{ cx: 520, cz: -460, rx: 290, rz: 250, avoidR: 40, n: 320 }],
+    'kr-yeosu-expo': [{ cx: 80, cz: -590, rx: 240, rz: 210, avoidR: 38, n: 210 }],
+    'kr-chuncheon-lake': [
+      { cx: -50, cz: -900, rx: 680, rz: 190, avoidR: 20, n: 420 },
+      { cx: -210, cz: 190, rx: 280, rz: 160, avoidR: 20, n: 240 },
+      { cx: -1180, cz: -180, rx: 360, rz: 320, avoidR: 20, n: 240 }
+    ]
+  };
+
+  const grovList = TREE_GROVES[id] || [];
+  let parkLeafMat = null;
+  let bambooMat = null;
+  if (grovList.length > 0) {
+    const trunkPts = [];
+    const crownPts = [];
+    const bambooPts = [];
+    let seed = id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0), 17) >>> 0;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (const g of grovList) {
+      for (let k = 0; k < g.n; k++) {
+        const a = rnd() * Math.PI * 2;
+        const r = Math.sqrt(rnd());
+        const px = g.cx + Math.cos(a) * g.rx * r;
+        const pz = g.cz + Math.sin(a) * g.rz * r;
+        if (Math.hypot(px - g.cx, pz - g.cz) < g.avoidR) continue;
+        let gy = groundAt(px, pz, -99);
+        if (id === 'kr-gangneung-gyeongpo' && Math.hypot((px + 485) / 140, (pz - 305) / 100) < 0.92) {
+          const promY = -2.55 + 3.1 * Math.sqrt(Math.max(0, 1 - ((px + 485) / 155) ** 2 - ((pz - 305) / 115) ** 2));
+          if (Math.hypot(px + 420, pz - 280) > 22) gy = Math.max(gy, promY);
+        }
+        if (gy < waterYHint + (id === 'kr-gangneung-gyeongpo' ? 0.22 : 0.35)) continue;
+        const sc = (id === 'kr-chuncheon-lake' || id === 'kr-gangneung-gyeongpo' || id === 'kr-sejong-lake' ? 1.28 : 0.72) + rnd() * 0.85;
+        if (g.bamboo) {
+          bambooPts.push([px, gy, pz, 0.8 + rnd() * 0.7, rnd()]);
+        } else {
+          trunkPts.push([px, gy, pz, sc, rnd() * Math.PI * 2]);
+          crownPts.push([px, gy + 5.2 * sc, pz, sc, rnd()]);
+        }
+      }
+    }
+    const parkBarkMat = new THREE.MeshStandardMaterial({ name: 'KrParkBark', color: 0x543a2c, roughness: 0.94 });
+    parkLeafMat = new THREE.MeshStandardMaterial({ name: 'KrParkLeaf', color: 0xffffff, roughness: 0.90 });
+    bambooMat = new THREE.MeshStandardMaterial({ name: 'KrSimniBamboo', color: 0xffffff, roughness: 0.84 });
+    if (trunkPts.length > 0) {
+      const tG = new THREE.CylinderGeometry(0.22, 0.42, 5.5, 6); tG.translate(0, 2.75, 0);
+      const tI = new THREE.InstancedMesh(tG, parkBarkMat, trunkPts.length);
+      tI.name = `KrTreeTrunks_${id}`;
+      const c1 = new THREE.SphereGeometry(2.5, 8, 6); c1.scale(1.15, 0.70, 1.0);
+      const c2 = new THREE.SphereGeometry(1.85, 7, 5); c2.scale(1.0, 0.74, 1.0); c2.translate(1.0, 0.85, 0.6);
+      const cG = mergeGeometries([c1, c2]); cG.computeVertexNormals();
+      const cI = new THREE.InstancedMesh(cG, parkLeafMat, crownPts.length);
+      cI.name = `KrTreeCrowns_${id}`;
+      cI.castShadow = !LITE;
+      cI.receiveShadow = true;
+      const d = new THREE.Object3D();
+      const col = new THREE.Color();
+      for (let i = 0; i < trunkPts.length; i++) {
+        const [px, py, pz, sc, yaw] = trunkPts[i];
+        d.position.set(px, py - 0.25, pz); d.rotation.set(0, yaw, 0); d.scale.setScalar(sc); d.updateMatrix();
+        tI.setMatrixAt(i, d.matrix);
+        const [, cy, , csc, tv] = crownPts[i];
+        d.position.set(px, cy, pz); d.updateMatrix();
+        cI.setMatrixAt(i, d.matrix);
+        col.setRGB(0.16 + tv * 0.11, 0.30 + (1 - tv) * 0.08, 0.12 + tv * 0.06);
+        cI.setColorAt(i, col);
+      }
+      tI.instanceMatrix.needsUpdate = true;
+      cI.instanceMatrix.needsUpdate = true;
+      if (cI.instanceColor) cI.instanceColor.needsUpdate = true;
+      root.add(tI, cI);
+    }
+    if (bambooPts.length > 0) {
+      const stalk = new THREE.CylinderGeometry(0.16, 0.22, 11.5, 5); stalk.translate(0, 5.75, 0);
+      const plume = new THREE.ConeGeometry(1.8, 4.8, 6); plume.translate(0, 10.5, 0);
+      const bGeo = mergeGeometries([stalk, plume]); bGeo.computeVertexNormals();
+      const bI = new THREE.InstancedMesh(bGeo, bambooMat, bambooPts.length);
+      bI.name = 'UlsanSimniBamboo';
+      const d = new THREE.Object3D();
+      const col = new THREE.Color();
+      for (let i = 0; i < bambooPts.length; i++) {
+        const [px, py, pz, sc, tv] = bambooPts[i];
+        d.position.set(px, py - 0.2, pz); d.rotation.set((tv - 0.5) * 0.08, tv * 6.28, (tv - 0.5) * 0.08);
+        d.scale.setScalar(sc); d.updateMatrix();
+        bI.setMatrixAt(i, d.matrix);
+        col.setRGB(0.24 + tv * 0.12, 0.42 + tv * 0.10, 0.16 + tv * 0.06);
+        bI.setColorAt(i, col);
+      }
+      bI.instanceMatrix.needsUpdate = true;
+      if (bI.instanceColor) bI.instanceColor.needsUpdate = true;
+      root.add(bI);
+    }
+  }
+
+  function setNight(b) {
+    const fade = THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.78;
+    if (parkLeafMat) parkLeafMat.color.setHex(0xffffff).lerp(new THREE.Color(0x283236), fade);
+    if (bambooMat) bambooMat.color.setHex(0xffffff).lerp(new THREE.Color(0x243127), fade);
+    turfMat.color.setHex(0x365a2d).lerp(new THREE.Color(0x142216), fade);
+    lampGlowMat.emissiveIntensity = 1.15 * THREE.MathUtils.smoothstep(b, 0.25, 0.85);
   }
   setNight(0);
   return { root, setNight };

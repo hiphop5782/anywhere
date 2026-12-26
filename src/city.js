@@ -6,15 +6,15 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=310'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=314';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=314';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=315';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=315';
 import { createLandmarkHighlight } from './landmark-highlight.js?v=311';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=314';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=314';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=315';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=315';
 import { retoneCityGround } from './seoul-ground-tone.js?v=310';
-import { addRoadDetail } from './seoul-road-detail.js?v=310';
+import { addRoadDetail } from './seoul-road-detail.js?v=315';
 import { addChunkInfill } from './seoul-infill.js?v=310';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=314';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=315';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -963,9 +963,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _distF = length(vCityWorldPos - cameraPosition);
           float _microF = 1.0 - smoothstep(140.0, 700.0, _distF);
           float _canopyTop = smoothstep(-0.35, 0.82, vCityWorldNorm.y);
-          // 자연 소나무·참나무·올리브 수종별 톤 변주 + 야간 채도·명도 억제
-          vec3 _spTint = mix(vec3(0.66, 0.78, 0.62), vec3(0.95, 0.88, 0.68), _trH);
-          diffuseColor.rgb *= _spTint * mix(0.56, 1.12, _canopyTop * 0.62 + _lf1 * 0.28 + _lf2 * 0.14 * _microF);
+          // 자연 소나무·참나무·올리브 수종별 톤 변주 + 선명한 만화형 연두색 억제 + 야간 채도·명도 억제
+          vec3 _spTint = mix(vec3(0.46, 0.56, 0.40), vec3(0.70, 0.63, 0.44), _trH);
+          diffuseColor.rgb *= _spTint * mix(0.46, 0.94, _canopyTop * 0.62 + _lf1 * 0.28 + _lf2 * 0.14 * _microF);
           diffuseColor.rgb += vec3(0.018, 0.030, 0.008) * smoothstep(0.55, 0.90, _lf1) * _canopyTop * (1.0 - uCityNight * 0.85);
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.20, 0.23, 0.28), smoothstep(0.32, 0.90, uCityNight));
         `)
@@ -1702,6 +1702,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           const dLim = envShaderUniforms.uIsOceanHorizon.value > 0.5 ? 0.68 : 0.79;
           if (dR > dLim) continue;
         }
+        if (currentLandmarkId === 'kr-hapcheon-haeinsa' && px > -48 && px < 32 && pz > -38 && pz < 38) continue;
 
         const hSel = hash2(px, pz, 9);
         const sc = (tri.isSlope ? 1.24 : 1.02) + hash2(px, pz, 11) * (tri.isSlope ? 1.25 : 0.95);
@@ -2562,20 +2563,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       emissive: new THREE.Color(0xf59e0b),
       emissiveIntensity: 0.14
     });
-    const wbHullMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.30, metalness: 0.32 });
+    const wbHullMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.36, metalness: 0.30 });
     const wbRoofMat = new THREE.MeshStandardMaterial({
-      color: 0x0284c7,
-      roughness: 0.26,
+      color: 0x334155,
+      roughness: 0.34,
       metalness: 0.35,
-      emissive: new THREE.Color(0x06b6d4),
-      emissiveIntensity: 0.12
+      emissive: new THREE.Color(0x0f172a),
+      emissiveIntensity: 0
     });
     const wbWinMat = new THREE.MeshStandardMaterial({
-      color: 0xe0f2fe,
-      roughness: 0.14,
-      metalness: 0.65,
-      emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 0.14
+      color: 0x1e293b,
+      roughness: 0.16,
+      metalness: 0.58,
+      emissive: new THREE.Color(0xfde68a),
+      emissiveIntensity: 0.06
     });
     const wakeMat = new THREE.MeshBasicMaterial({
       map: wakeTex,
@@ -4728,7 +4729,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     return id === 'kr-busan-haeundae' || id === 'kr-busan-nampodong' || id === 'kr-yeosu-expo' || id === 'kr-jeju-seongsan' || id === 'kr-gangneung-gyeongpo' || id === 'kr-pohang-yeongildae' || id === 'kr-incheon-songdo' || id === 'jp-yokohama-minato' || id === 'sydney-opera' || id === 'ny-liberty' || id === 'sg-marina-bay' || id === 'hk-victoria-harbour' || id === 'us-golden-gate';
   }
 
-  const NON_ROAD_DETAIL_IDS = new Set(['giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa']);
+  const NON_ROAD_DETAIL_IDS = new Set(['giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa', 'kr-andong-hahoe']);
   const EXTRA_SPOT_EXCLUSIONS = {
     'jp-osaka-castle': [[0, 0, 560]],
     'jp-hiroshima-peace': [[-95, 110, 260], [-11, -115, 90], [498, -911, 220]],
@@ -4766,9 +4767,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (o.userData?.overlay && o !== model) enhanceCityBuildingMaterials(o, id);
     });
     if (!NON_ROAD_DETAIL_IDS.has(id)) {
+      let waterY = -999;
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m && (/Water$/i.test(m.name || '') || /_Water\b/.test(o.name || ''))) {
+          const b = new THREE.Box3().setFromObject(o);
+          if (!b.isEmpty()) waterY = Math.max(waterY, b.max.y);
+        }
+      });
       addRoadDetail(model, {
         lite: isLite,
         delayMs: 220,
+        waterY,
+        alleyOnly: id === 'kr-andong-hahoe' || id === 'kr-jeonju-hanok',
         onAdded: (d) => enhanceCityBuildingMaterials(d, id)
       });
     }
@@ -4954,7 +4966,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           if (id !== 'giza-pyramid') {
             setTimeout(() => {
               if (!active || seq !== loadSeq) return;
-              populateMountainForest(model, id.startsWith('kr-') || id.startsWith('jp-') ? 3400 : 1800);
+              if (id !== 'kr-jeju-seongsan') {
+                populateMountainForest(model, id.startsWith('kr-') || id.startsWith('jp-') ? 3400 : 1800);
+              }
             }, 25);
           }
         }
@@ -5104,6 +5118,86 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       // 오페라하우스 쉘 전면과 시드니 하버브리지 스카이라인을 함께 담는 항구 조망
       controls.target.set(-18, 24, -18);
       camera.position.set(225, 86, 175);
+    } else if (currentLandmarkId === 'kr-busan-haeundae') {
+      // 마린시티 초고층·동백섬·해운대 백사장과 LCT를 대각선 해안 구도로 조망
+      controls.target.set(-120, 78, -20);
+      camera.position.set(780, 235, 760);
+    } else if (currentLandmarkId === 'kr-busan-nampodong') {
+      // 영도대교·자갈치·용두산 부산타워와 북항 친수공원·부산항대교가 함께 들어오는 원도심 파노라마
+      controls.target.set(-530, 56, 280);
+      camera.position.set(520, 280, 1180);
+    } else if (currentLandmarkId === 'kr-incheon-songdo') {
+      // 센트럴파크 수로·트라이보울 너머 305m 포스코타워 송도 도심을 담는 구도
+      controls.target.set(-180, 62, 60);
+      camera.position.set(240, 175, 520);
+    } else if (currentLandmarkId === 'kr-suwon-hwaseong') {
+      // 화성행궁·수원천·팔달산 화성 성곽과 장안문 방면을 근접 조망
+      controls.target.set(-25, 24, -40);
+      camera.position.set(275, 148, 310);
+    } else if (currentLandmarkId === 'kr-gyeongju-bulguksa') {
+      // 불국사 대웅전·청운교백운교·다보탑·석가탑과 토함산 솔숲
+      controls.target.set(-8, 28, -8);
+      camera.position.set(82, 64, 96);
+    } else if (currentLandmarkId === 'kr-andong-hahoe') {
+      // 하회마을 기와·초가·삼신당과 낙동강·만송정 솔숲·부용대
+      controls.target.set(-25, 14, -45);
+      camera.position.set(-245, 124, 235);
+    } else if (currentLandmarkId === 'kr-hapcheon-haeinsa') {
+      // 가야산 해인사 대적광전·장경판전과 사찰 일대
+      controls.target.set(12, 102, -32);
+      camera.position.set(-88, 142, 86);
+    } else if (currentLandmarkId === 'kr-buyeo-gungnamji') {
+      // 정림사지 오층석탑 중심의 사비 백제 유적 근접 구도
+      controls.target.set(178, 18, 155);
+      camera.position.set(105, 58, 285);
+    } else if (currentLandmarkId === 'kr-jeju-seongsan') {
+      // 성산일출봉 분화구 내부 초지와 현무암 해안 절벽·성산포를 조망
+      controls.target.set(-10, 68, 0);
+      camera.position.set(-460, 270, 380);
+    } else if (currentLandmarkId === 'kr-daejeon-expo') {
+      // 갑천 엑스포다리 쌍둥이 아치와 한빛탑(93m)·과학공원
+      controls.target.set(-5, 36, 35);
+      camera.position.set(330, 140, 390);
+    } else if (currentLandmarkId === 'kr-jeonju-hanok') {
+      // 전주 한옥마을 기와 물결과 경기전·전동성당·전주천
+      controls.target.set(-115, 18, -10);
+      camera.position.set(260, 145, 310);
+    } else if (currentLandmarkId === 'kr-daegu-83tower') {
+      // 두류산 83타워(202m)와 이월드·대구 스카이라인
+      controls.target.set(0, 112, 0);
+      camera.position.set(265, 195, 315);
+    } else if (currentLandmarkId === 'kr-gangneung-gyeongpo') {
+      // 경포대 누각·경포호·해송림과 동해안 경포해변 조망
+      controls.target.set(-140, 18, 120);
+      camera.position.set(-540, 125, 440);
+    } else if (currentLandmarkId === 'kr-gwangju-acc') {
+      // 국립아시아문화전당 빛의숲과 5·18 민주광장 시계탑
+      controls.target.set(-42, 18, -8);
+      camera.position.set(295, 140, 330);
+    } else if (currentLandmarkId === 'kr-ulsan-taehwagang') {
+      // 태화강 국가정원 십리대숲과 은하수다리 파노라마
+      controls.target.set(-150, 18, -95);
+      camera.position.set(-440, 148, 365);
+    } else if (currentLandmarkId === 'kr-sejong-lake') {
+      // 금강 이응다리(원형 보행교 전체)와 금강 수변 파노라마
+      controls.target.set(660, 20, 440);
+      camera.position.set(1620, 390, 1220);
+    } else if (currentLandmarkId === 'kr-pohang-yeongildae') {
+      // 영일대 해상누각과 영일만 해안·환호공원 스페이스워크
+      controls.target.set(95, 22, -210);
+      camera.position.set(-430, 128, 370);
+    } else if (currentLandmarkId === 'kr-yeosu-expo') {
+      // 여수 엑스포 빅오·스카이타워와 오동도·여수항 전경
+      controls.target.set(-190, 34, -460);
+      camera.position.set(470, 185, -165);
+    } else if (currentLandmarkId === 'kr-chuncheon-lake') {
+      // 춘천대교 원형 아치와 소양강 스카이워크·의암호 호반 조망
+      controls.target.set(-340, 26, -120);
+      camera.position.set(380, 165, 290);
+    } else if (currentLandmarkId === 'kr-andong-wolyeong') {
+      // 낙동강을 건너는 월영교 목책교·월영정 전체 구도
+      controls.target.set(-20, 16, 75);
+      camera.position.set(-295, 96, 395);
     } else {
       const d = isRealNamsan ? 480 : isBulguksa ? 76 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
       const tx = currentLandmarkId === 'rio-christ' ? -146 : isBulguksa ? -4 : 0;

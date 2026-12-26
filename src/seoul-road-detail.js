@@ -17,21 +17,21 @@ let yellowMat = null;
 let walkMat = null;
 function mats() {
   if (!curbMat) {
-    curbMat = new THREE.MeshStandardMaterial({ color: 0xcfccc4, roughness: 0.92, metalness: 0 });
+    curbMat = new THREE.MeshStandardMaterial({ color: 0x76787c, roughness: 0.94, metalness: 0 });
     curbMat.name = 'RoadCurbDetail';
     lineMat = new THREE.MeshStandardMaterial({
-      color: 0xe8e6df,
-      roughness: 0.7,
+      color: 0xa4a6a0,
+      roughness: 0.78,
       metalness: 0,
       polygonOffset: true,
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -8
     });
     lineMat.name = 'RoadLineDetail';
-    walkMat = new THREE.MeshStandardMaterial({ color: 0xb0a596, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    walkMat = new THREE.MeshStandardMaterial({ color: 0x968f83, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     walkMat.name = 'RoadSidewalkDetail';
     yellowMat = lineMat.clone();
-    yellowMat.color.set(0xe0b23a);
+    yellowMat.color.set(0xb59138);
     yellowMat.name = 'RoadCenterLineDetail';
   }
   return { curbMat, lineMat };
@@ -73,7 +73,8 @@ function rasterRoads(P, tris, cell) {
   };
 }
 
-function detailForMesh(o, excludeRect = null) {
+function detailForMesh(o, excludeRect = null, opts = {}) {
+  const { waterY = -999, alleyOnly = false } = opts;
   const geo = o.geometry;
   const pos = geo.getAttribute('position');
   if (!pos || pos.count < 3) return null;
@@ -140,7 +141,8 @@ function detailForMesh(o, excludeRect = null) {
     const bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
     const ex = bx - ax, ez = bz - az;
     const len = Math.hypot(ex, ez);
-    if (len < 0.3 * unit) continue;
+    if (len < 0.75 * unit) continue;
+    if (Math.min(ay, by) <= waterY + 0.14 * unit) continue;
     let nx = -ez / len, nz = ex / len; // 차도 안쪽을 향하게
     if ((P[c * 3] - ax) * nx + (P[c * 3 + 2] - az) * nz < 0) { nx = -nx; nz = -nz; }
     // 바깥 바로 옆이 또 차도면(겹친 길·교차로) 테두리가 아님
@@ -148,10 +150,12 @@ function detailForMesh(o, excludeRect = null) {
     if (excludeRect && mx >= excludeRect[0] && mx <= excludeRect[1] && mz >= excludeRect[2] && mz <= excludeRect[3]) continue;
     if (onRoad(mx - nx * 1.4 * unit, mz - nz * 1.4 * unit)) continue;
     if (onSeam(ax, az, bx, bz)) continue;
-    // 연석: 바깥으로 0.35m, 0.18m 높이 (옆면 + 윗면)
+    // 연석·실선: 마을 골목(alleyOnly)이 아닌 정상 도로만 (바깥이 물·다른 길이면 생략)
     const ox = -nx * CURB_W * unit, oz = -nz * CURB_W * unit, h = CURB_H * unit;
-    quad(curb, ax, ay - 0.05 * unit, az, bx, by - 0.05 * unit, bz, bx, by + h, bz, ax, ay + h, az);
-    quad(curb, ax, ay + h, az, bx, by + h, bz, bx + ox, by + h, bz + oz, ax + ox, ay + h, az + oz);
+    if (!alleyOnly) {
+      quad(curb, ax, ay - 0.05 * unit, az, bx, by - 0.05 * unit, bz, bx, by + h, bz, ax, ay + h, az);
+      quad(curb, ax, ay + h, az, bx, by + h, bz, bx + ox, by + h, bz + oz, ax + ox, ay + h, az + oz);
+    }
     // 보도: 연석 바깥 2.4m, 보도블록 색 (바깥이 물·다른 길이면 생략)
     {
       const sw = SIDEWALK_W * unit;
@@ -160,18 +164,18 @@ function detailForMesh(o, excludeRect = null) {
         quad(walk, ax + ox, ay + h - 0.01 * unit, az + oz, bx + ox, by + h - 0.01 * unit, bz + oz, bx + fx, by + h - 0.03 * unit, bz + fz, ax + fx, ay + h - 0.03 * unit, az + fz);
       }
     }
-    // 흰 실선: 안쪽 0.45~0.61m (길이 좁은 곳에서는 생략)
-    const cxIn = (P[c * 3] - ax) * nx + (P[c * 3 + 2] - az) * nz;
-    const noLane = o.userData.noLaneZone && o.userData.noLaneZone(mx, mz);
-    if (cxIn > 2.2 * unit && !noLane) {
-      const i0 = LINE_IN * unit, i1 = (LINE_IN + LINE_W) * unit, y = 0.02 * unit;
-      quad(line, ax + nx * i0, ay + y, az + nz * i0, bx + nx * i0, by + y, bz + nz * i0, bx + nx * i1, by + y, bz + nz * i1, ax + nx * i1, ay + y, az + nz * i1);
-    }
     // 길 폭 재기: 안쪽으로 걸어가며 차도를 벗어나는 데까지
     let w = 0;
     const stepW = 0.75 * unit;
     while (w < 60 * unit && onRoad(mx + nx * (w + stepW), mz + nz * (w + stepW))) w += stepW;
     w += stepW * 0.5;
+    // 흰 실선: 다차로 간선도로(w >= 7.5m, edge len >= 1.1m)에만 표시 (좁은 골목/급커브 백색 점 파편 방지)
+    const cxIn = (P[c * 3] - ax) * nx + (P[c * 3 + 2] - az) * nz;
+    const noLane = alleyOnly || (o.userData.noLaneZone && o.userData.noLaneZone(mx, mz));
+    if (cxIn > 2.6 * unit && w >= 7.5 * unit && len >= 1.1 * unit && !noLane) {
+      const i0 = LINE_IN * unit, i1 = (LINE_IN + LINE_W) * unit, y = 0.02 * unit;
+      quad(line, ax + nx * i0, ay + y, az + nz * i0, bx + nx * i0, by + y, bz + nz * i0, bx + nx * i1, by + y, bz + nz * i1, ax + nx * i1, ay + y, az + nz * i1);
+    }
     if (w < 7.5 * unit || w > 55 * unit || len < 1.2 * unit) continue;
     // 다른 모듈이 차선을 직접 긋는 구역(남대문 둘레 등)은 중앙선·점선 생략
     if (noLane) continue;
@@ -215,7 +219,7 @@ function detailForMesh(o, excludeRect = null) {
       }
     }
   }
-  if (!curb.length) return null;
+  if (!curb.length && !walk.length) return null;
   const { curbMat: cm, lineMat: lm } = mats();
   const g = new THREE.Group();
   g.name = 'RoadDetail';
@@ -229,7 +233,7 @@ function detailForMesh(o, excludeRect = null) {
     mesh.userData.overlay = true;
     return mesh;
   };
-  g.add(mk(curb, cm));
+  if (curb.length) g.add(mk(curb, cm));
   if (walk.length) g.add(mk(walk, walkMat));
   if (line.length) g.add(mk(line, lm));
   if (yellow.length) g.add(mk(yellow, yellowMat));
@@ -237,7 +241,7 @@ function detailForMesh(o, excludeRect = null) {
 }
 
 /** 서울 청크 및 도시 디오라마를 불러올 때 부름 */
-export function addRoadDetail(model, { lite = false, excludeRect = null, delayMs = 300, onAdded = null } = {}) {
+export function addRoadDetail(model, { lite = false, excludeRect = null, delayMs = 300, waterY = -999, alleyOnly = false, onAdded = null } = {}) {
   if (lite || !model || model.userData.roadDetail) return;
   model.userData.roadDetail = true;
   model.updateMatrixWorld(true);
@@ -253,7 +257,7 @@ export function addRoadDetail(model, { lite = false, excludeRect = null, delayMs
     if (!model.parent || i >= targets.length) return;
     const o = targets[i++];
     if (o.parent) {
-      const d = detailForMesh(o, excludeRect);
+      const d = detailForMesh(o, excludeRect, { waterY, alleyOnly });
       if (d) {
         o.add(d);
         onAdded?.(d);
