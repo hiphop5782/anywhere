@@ -6,11 +6,11 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=310'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=310';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=310';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=310';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=310';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=310';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=311';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=311';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=311';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=311';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=311';
 import { retoneCityGround } from './seoul-ground-tone.js?v=310';
 import { addRoadDetail } from './seoul-road-detail.js?v=310';
 import { addChunkInfill } from './seoul-infill.js?v=310';
@@ -786,7 +786,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.userData = { ...(mat.userData || {}), terrainPatched: true };
     mat.roughness = Math.max(mat.roughness || 0.9, 0.95);
     mat.metalness = 0.0;
-    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v8`;
+    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v9`;
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false, true, isHorizon ? 'horizon' : true);
       shader.fragmentShader = `
@@ -835,7 +835,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           _turfVar = mix(_turfVar, _mulch, smoothstep(0.56, 0.86, _tFine) * 0.40);
           _turfVar *= mix(0.68, 1.24, _tDap * 0.65 + _tMed * 0.35);
           float _earthVar = mix(0.86, 1.12, _tMacro * 0.45 + _tMed * 0.35 + _tMicro * 0.20);
+          float _isNeutralGrey = smoothstep(0.05, 0.005, abs(diffuseColor.r - diffuseColor.g) + abs(diffuseColor.g - diffuseColor.b)) * smoothstep(0.14, 0.32, diffuseColor.g);
+          vec3 _paveStone = mix(vec3(0.21, 0.20, 0.18), vec3(0.30, 0.29, 0.27), _tMed * 0.65 + _tMicro * 0.35);
           vec3 _greenTerrain = diffuseColor.rgb * mix(vec3(_earthVar), _turfVar * (0.82 + _tMicro * 0.28), _isGreen);
+          _greenTerrain = mix(_greenTerrain, _paveStone * (0.88 + _tFine * 0.22), _isNeutralGrey * (1.0 - _isWaterMask) * 0.72);
           // 연못·호수 수면 가장자리 잠긴 바닥 버텍스 컬러가 형광 시안으로 비치지 않도록 깊은 침전 이토색 보정
           _greenTerrain = mix(_greenTerrain, vec3(0.012, 0.038, 0.058), _isWaterMask * 0.94);
 
@@ -870,9 +873,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             }
           ` : `
             float _hHillShade = smoothstep(14.0, 160.0, vCityWorldPos.y);
-            vec3 _ridgeTarget = mix(diffuseColor.rgb * 0.80, vec3(0.08, 0.20, 0.09) * _turfVar, _isGreen * (1.0 - _desertVal));
-            diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _hHillShade * 0.55 * (1.0 - _desertVal));
+            float _hPatch = _cHash2(floor(_tw * 0.0028));
+            float _hWood = smoothstep(0.38, 0.75, _cFbm2(_tw * 0.0014 + 3.1));
+            vec3 _hField = mix(vec3(0.13, 0.21, 0.11), vec3(0.19, 0.22, 0.13), _hPatch);
+            _hField = mix(_hField, vec3(0.075, 0.155, 0.075), _hWood * 0.65);
+            vec3 _ridgeTarget = mix(_hField * mix(0.82, 1.12, _tMacro), vec3(0.07, 0.16, 0.08) * _turfVar, _hHillShade * 0.55);
+            diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _isGreen * (1.0 - _desertVal) * (0.58 + 0.32 * _hHillShade));
           `}
+          // 야간 전 세계 도시 지형·지평선 녹색 부자연스러운 밝기 억제 (차분한 심야 슬레이트 톤)
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.20, 0.23, 0.29), smoothstep(0.32, 0.90, uCityNight));
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -913,7 +922,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function patchFoliageShader(mat) {
     if (!mat || mat.userData?.foliagePatched) return;
     mat.userData = { ...(mat.userData || {}), foliagePatched: true };
-    mat.customProgramCacheKey = () => 'city-foliage-v5';
+    mat.customProgramCacheKey = () => 'city-foliage-v6';
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, true, true);
       shader.fragmentShader = `
@@ -928,14 +937,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         .replace('#include <color_fragment>', `
           #include <color_fragment>
           if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > (uDioramaHalf.x > 1550.0 ? 0.87 : 0.81)) discard;
+          float _trH = _cHash2(floor(vCityWorldPos.xz / 12.0));
           float _lf1 = _cFbm2(vCityWorldPos.xz * 0.65 + vec2(vCityWorldPos.y * 0.48, -vCityWorldPos.y * 0.35));
           float _lf2 = _cNoise2(vCityWorldPos.xz * 2.15 + vCityWorldPos.y * 1.45);
           float _distF = length(vCityWorldPos - cameraPosition);
           float _microF = 1.0 - smoothstep(140.0, 700.0, _distF);
           float _canopyTop = smoothstep(-0.35, 0.82, vCityWorldNorm.y);
-          // 수관 하부는 깊고 짙은 음영, 햇빛 받는 상부 잎끝은 반투명 에메랄드-올리브 톤
-          diffuseColor.rgb *= mix(0.58, 1.18, _canopyTop * 0.62 + _lf1 * 0.28 + _lf2 * 0.14 * _microF);
-          diffuseColor.rgb += vec3(0.022, 0.036, 0.009) * smoothstep(0.55, 0.90, _lf1) * _canopyTop * (1.0 - uCityNight * 0.85);
+          // 자연 소나무·참나무·올리브 수종별 톤 변주 + 야간 채도·명도 억제
+          vec3 _spTint = mix(vec3(0.66, 0.78, 0.62), vec3(0.95, 0.88, 0.68), _trH);
+          diffuseColor.rgb *= _spTint * mix(0.56, 1.12, _canopyTop * 0.62 + _lf1 * 0.28 + _lf2 * 0.14 * _microF);
+          diffuseColor.rgb += vec3(0.018, 0.030, 0.008) * smoothstep(0.55, 0.90, _lf1) * _canopyTop * (1.0 - uCityNight * 0.85);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.20, 0.23, 0.28), smoothstep(0.32, 0.90, uCityNight));
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -965,7 +977,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = isHorizon ? 1 : -1;
     mat.polygonOffsetUnits = isHorizon ? 2 : -2;
-    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v9' : 'city-water-v9');
+    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v10' : 'city-water-v10');
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
@@ -995,12 +1007,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _foam = smoothstep(0.75, 0.93, _str1 * 0.55 + _str2 * 0.45) * (0.20 + 0.80 * uIsOceanHorizon);
           _waterBase += mix(vec3(0.04, 0.09, 0.11), vec3(0.010, 0.022, 0.040), uCityNight) * _foam;
           // 물 체적 산란 알베도는 어둡게 유지하고(직사광 2.8x 과증폭 방지), 하늘 반사는 emissive 프레넬 항으로 물리 분리
-          diffuseColor.rgb = _waterBase * mix(0.32, 0.16, uCityNight);
+          diffuseColor.rgb = _waterBase * mix(0.22, 0.12, uCityNight);
         `)
         .replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
           float _wDistR = length(vCityWorldPos - cameraPosition);
-          roughnessFactor = mix(0.12, 0.26, smoothstep(220.0, 1500.0, _wDistR));
+          roughnessFactor = mix(0.10, 0.26, smoothstep(220.0, 1500.0, _wDistR));
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -1009,8 +1021,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _wBroad = 1.0 - smoothstep(250.0, 2100.0, _wCamD);
           vec2 _wg = _cWaterGrad(vCityWorldPos.xz, uCityTime * 0.56);
           vec2 _wgSwell = _cWaterGrad(vCityWorldPos.xz * 0.36 + 17.5, uCityTime * 0.35);
-          vec3 _waveW = vec3(_wg.x, 0.0, _wg.y) * (0.04 + 0.62 * _wDist) + vec3(_wgSwell.x, 0.0, _wgSwell.y) * (0.30 * _wBroad * uIsOceanHorizon);
-          normal = normalize(normal + (viewMatrix * vec4(_waveW, 0.0)).xyz);
+          vec3 _waveW = vec3(_wg.x, 0.0, _wg.y) * (0.05 + 0.65 * _wDist) + vec3(_wgSwell.x, 0.0, _wgSwell.y) * (0.32 * _wBroad * uIsOceanHorizon);
+          // 수면 기준 법선을 실제 수평 (0,1,0)에 고정해 연못 가장자리 경사 버텍스 노멀로 인한 과도한 백색 반사 제거
+          normal = normalize((viewMatrix * vec4(vec3(_waveW.x, 1.0, _waveW.z), 0.0)).xyz);
+        `)
+        .replace('#include <lights_fragment_end>', `
+          #include <lights_fragment_end>
+          // Three.js 기본 GGX/IBL 청백색 수면 글레어 억제 → 자체 물리 Fresnel 반사·태양 글린트 주도
+          reflectedLight.directSpecular *= mix(0.40, 0.12, uCityNight);
+          reflectedLight.indirectSpecular *= mix(0.28, 0.10, uCityNight);
         `)
         .replace('#include <emissivemap_fragment>', `
           #include <emissivemap_fragment>
@@ -4486,11 +4505,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     } else {
       const p = (b - 0.68) / 0.32;
       _tmpColC.copy(_tmpColA.setHex(0x1f3666)).lerp(_tmpColB.setHex(0x12203e), p);
-      sunLight.color.copy(_tmpColA.setHex(0x9ab8ee)).lerp(_tmpColB.setHex(0x93c5fd), p);
-      sunLight.intensity = THREE.MathUtils.lerp(0.72, 0.56, p);
-      ambientLight.color.copy(_tmpColA.setHex(0x52678b)).lerp(_tmpColB.setHex(0x3b4d6b), p);
-      ambientLight.intensity = THREE.MathUtils.lerp(0.46, 0.42, p);
-      fillLight.intensity = THREE.MathUtils.lerp(0.38, 0.36, p);
+      sunLight.color.copy(_tmpColA.setHex(0x9ab8ee)).lerp(_tmpColB.setHex(0x7ca2db), p);
+      sunLight.intensity = THREE.MathUtils.lerp(0.72, 0.42, p);
+      ambientLight.color.copy(_tmpColA.setHex(0x52678b)).lerp(_tmpColB.setHex(0x364866), p);
+      ambientLight.intensity = THREE.MathUtils.lerp(0.46, 0.36, p);
+      fillLight.intensity = THREE.MathUtils.lerp(0.38, 0.24, p);
       if (hemiLight) {
         hemiLight.color.copy(_tmpColA.setHex(0x344a75)).lerp(_tmpColB.setHex(0x203258), p);
         hemiLight.groundColor.copy(_tmpColA.setHex(0x151c29)).lerp(_tmpColB.setHex(0x0c111b), p);
