@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=307';
+import { urchinGeo } from './ocean-models.js?v=309';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -1282,7 +1282,7 @@ export function createEventStage(ctx) {
     updateStation(dt, t, T > 9 && T < 37 ? e.client : null);
     if (T > 13 && !e.said) {
       e.said = 1;
-      ctx.say('🧽 청소 시간이에요', '작은 청소놀래기들이 몸에 붙은 기생충과 죽은 피부를 쪼아 먹어요. 큰 물고기는 잡아먹지 않고 가만히 몸을 맡겨요. 입 안까지 들어가게 해 줄 때도 있어요!');
+      ctx.say('🧽 청소놀래기가 몸을 콕콕 쪼아요', '작은 청소놀래기들이 몸에 붙은 기생충과 죽은 피부를 쪼아 먹어요. 큰 물고기는 잡아먹지 않고 가만히 몸을 맡겨요. 입 안까지 들어가게 해 줄 때도 있어요!');
     }
     e.focus.lerp(T < 36 ? e.hover : p, 1 - Math.exp(-dt));
     if (T > 50) {
