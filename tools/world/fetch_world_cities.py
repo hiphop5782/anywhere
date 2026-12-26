@@ -220,17 +220,84 @@ def pack_surround_js(key: str, out_js_name: str, export_prefix: str, lat0: float
 
     # [cx, cz, w, d, rot_cdeg, h_m, is_glass]
     bldgs = []
-    # Parks polygons / simple disks or water river ribbons
+    # Parks polygons [cx, cz, w, d]
     parks = []
+    # Arterial road segments [x0, z0, x1, z1, width_m]
+    roads = []
+    # Main river segments [x0, z0, x1, z1, half_w_m]
+    water_segs = []
+    # Boulevard/park trees [x, z]
+    trees = []
+    tree_grid = set()
+    road_widths = {"motorway": 18.0, "trunk": 18.0, "primary": 16.0, "secondary": 13.0, "tertiary": 10.0}
+
     for el in data.get("elements", []):
         tags = el.get("tags") or {}
         geom = el.get("geometry")
         if not geom and el.get("type") == "relation":
             outer = next((m.get("geometry") for m in el.get("members", []) if m.get("role") in ("outer", "") and m.get("geometry")), None)
             geom = outer
-        if not geom or len(geom) < 3:
+        if not geom or len(geom) < 2:
             continue
         pts = [to_xz(p["lat"], p["lon"]) for p in geom]
+
+        # 1) Outer major roads & radial avenues
+        hw = tags.get("highway")
+        if hw in road_widths and tags.get("tunnel") != "yes" and tags.get("layer") != "-1":
+            rw = road_widths[hw]
+            for i in range(len(pts) - 1):
+                x0, z0 = pts[i]
+                x1, z1 = pts[i + 1]
+                mx, mz = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
+                if max(abs(mx), abs(mz)) > half_ext + 40:
+                    continue
+                if abs(mx) < inner_box_half - 60 and abs(mz) < inner_box_half - 60:
+                    continue
+                seg_l = math.hypot(x1 - x0, z1 - z0)
+                if seg_l < 6.0:
+                    continue
+                roads.append([round(x0, 1), round(z0, 1), round(x1, 1), round(z1, 1), round(rw, 1)])
+                # Boulevard plane trees along primary/trunk/secondary avenues
+                if hw in ("trunk", "primary", "secondary") and len(trees) < 1400 and tags.get("bridge") != "yes":
+                    nx_r, nz_r = -(z1 - z0) / seg_l, (x1 - x0) / seg_l
+                    steps = max(1, int(seg_l // 36))
+                    for st in range(steps):
+                        f = (st + 0.5) / steps
+                        bx = x0 + (x1 - x0) * f
+                        bz = z0 + (z1 - z0) * f
+                        if abs(bx) < inner_box_half + 15 and abs(bz) < inner_box_half + 15:
+                            continue
+                        for side in (-1.0, 1.0):
+                            tx = bx + nx_r * side * (rw * 0.68)
+                            tz = bz + nz_r * side * (rw * 0.68)
+                            tk = (int(tx // 14), int(tz // 14))
+                            if tk not in tree_grid:
+                                tree_grid.add(tk)
+                                trees.append([round(tx, 1), round(tz, 1)])
+            continue
+
+        # 2) Wide open river channel (Seine / Thames outside GLB box + outer span)
+        ww_type = tags.get("waterway")
+        nm_low = (tags.get("name") or "").lower()
+        if ww_type == "river" and tags.get("tunnel") != "yes" and "fleet" not in nm_low and "bièvre" not in nm_low:
+            if ("paris" in key and "seine" in nm_low) or ("london" in key and "thames" in nm_low):
+                half_w = 122.0 if "london" in key else (32.0 if "petit" in nm_low else 68.0)
+                for i in range(len(pts) - 1):
+                    x0, z0 = pts[i]
+                    x1, z1 = pts[i + 1]
+                    mx, mz = 0.5 * (x0 + x1), 0.5 * (z0 + z1)
+                    if max(abs(mx), abs(mz)) > half_ext + 180:
+                        continue
+                    # Only place outer river water where GLB river doesn't already cover
+                    if abs(mx) < inner_box_half - 140 and abs(mz) < inner_box_half - 140:
+                        continue
+                    if math.hypot(x1 - x0, z1 - z0) < 4.0:
+                        continue
+                    water_segs.append([round(x0, 1), round(z0, 1), round(x1, 1), round(z1, 1), round(half_w, 1)])
+                continue
+
+        if len(geom) < 3:
+            continue
         xs = [p[0] for p in pts]
         zs = [p[1] for p in pts]
         min_x, max_x = min(xs), max(xs)
@@ -285,6 +352,9 @@ def pack_surround_js(key: str, out_js_name: str, export_prefix: str, lat0: float
     if len(bldgs) > 4800:
         bldgs.sort(key=lambda b: -(b[5] * 3.0 + b[2] * 0.1 + b[3] * 0.1))
         bldgs = bldgs[:4800]
+    if len(roads) > 4200:
+        roads.sort(key=lambda r: -(r[4] * 100.0 + math.hypot(r[2] - r[0], r[3] - r[1])))
+        roads = roads[:4200]
 
     # Flatten compact integer/fixed-1d arrays
     flat_b = []
@@ -293,6 +363,15 @@ def pack_surround_js(key: str, out_js_name: str, export_prefix: str, lat0: float
     flat_p = []
     for p in parks[:140]:
         flat_p.extend(p)
+    flat_r = []
+    for r in roads:
+        flat_r.extend(r)
+    flat_w = []
+    for w_s in water_segs:
+        flat_w.extend(w_s)
+    flat_t = []
+    for t_s in trees[:1400]:
+        flat_t.extend(t_s)
 
     out_path = REPO_ROOT / "src" / "data" / out_js_name
     out_path.write_text(
@@ -300,10 +379,21 @@ def pack_surround_js(key: str, out_js_name: str, export_prefix: str, lat0: float
         f"// Stride 7: [cx, cz, w, d, rotDeg, h, isGlass]\n"
         f"export const {export_prefix}_BLDGS = {json.dumps(flat_b, separators=(',', ':'))};\n"
         f"// Stride 4: [cx, cz, w, d]\n"
-        f"export const {export_prefix}_PARKS = {json.dumps(flat_p, separators=(',', ':'))};\n",
+        f"export const {export_prefix}_PARKS = {json.dumps(flat_p, separators=(',', ':'))};\n"
+        f"// Stride 5: [x0, z0, x1, z1, width]\n"
+        f"export const {export_prefix}_ROADS = {json.dumps(flat_r, separators=(',', ':'))};\n"
+        f"// Stride 5: [x0, z0, x1, z1, halfW]\n"
+        f"export const {export_prefix}_WATER = {json.dumps(flat_w, separators=(',', ':'))};\n"
+        f"// Stride 2: [x, z]\n"
+        f"export const {export_prefix}_TREES = {json.dumps(flat_t, separators=(',', ':'))};\n",
         encoding="utf-8",
     )
-    print(f"PACKED {out_path.name}: {len(bldgs)} bldgs, {len(parks[:140])} parks ({out_path.stat().st_size // 1024} KB)", flush=True)
+    print(
+        f"PACKED {out_path.name}: {len(bldgs)} bldgs, {len(parks[:140])} parks, "
+        f"{len(roads)} roads, {len(water_segs)} rivers, {len(trees[:1400])} trees "
+        f"({out_path.stat().st_size // 1024} KB)",
+        flush=True,
+    )
 
 
 def main():

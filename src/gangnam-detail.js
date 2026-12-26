@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { envCube } from './landmark-models.js?v=307';
 
-const GLASS = /^(CityBuilding(Cyan|Obsidian|Emerald|SilverGrid|SkyGlass|GoldCurtain)|ObsGlass)$/;
+const GLASS = /^(CityBuilding(Cyan|Obsidian|Emerald|SilverGrid|SkyGlass|GoldCurtain)|ObsGlass|JpGlassCurtain|GoldCurtain|LondonShardGlass|LouvreGlass)$/;
 const made = new Set(); // 만든 커튼월 재질 (밤 반사 조절용)
 let night = 0;
 const LITE = typeof location !== 'undefined' && /[?&]lite=1/.test(location.search);
@@ -34,7 +34,7 @@ function curtainWallMaterial(base) {
         vec3 cwN = normalize(vCwN);
         float cwWall = 1.0 - smoothstep(0.35, 0.6, abs(cwN.y));
         float cwDist = length(vCwW - cameraPosition);
-        float cwOn = cwWall * (1.0 - smoothstep(380.0, 900.0, cwDist));
+        float cwOn = cwWall * (1.0 - smoothstep(550.0, 1350.0, cwDist));
         float cwU = abs(cwN.x) > abs(cwN.z) ? vCwW.z : vCwW.x;
         float cwFloor = 3.8;
         float cwBay = 1.6;
@@ -42,33 +42,42 @@ function curtainWallMaterial(base) {
         float cwFx = fract(cwU / cwBay);
         vec2 cwId = vec2(floor(cwU / cwBay), floor(vCwW.y / cwFloor));
         float cwSeed = cwHash(cwId);
-        // 층 사이 불투명 띠, 세로 멀리언, 가로 트랜섬
+        // 층 사이 불투명 띠(스팬드럴), 세로 멀리언, 가로 트랜섬 + 유리창 내부 깊이감
         float cwSpandrel = step(cwFy, 0.2);
         float cwMull = 1.0 - smoothstep(0.03, 0.06, min(cwFx, 1.0 - cwFx));
         float cwTrans = 1.0 - smoothstep(0.012, 0.028, abs(cwFy - 0.2));
-        vec3 cwGlass = diffuseColor.rgb * (0.55 + 0.25 * cwSeed);
+        float cwInterior = smoothstep(0.24, 0.88, cwFy) * (0.65 + 0.35 * cwHash(cwId + 11.7));
+        vec3 cwGlass = mix(diffuseColor.rgb * (0.48 + 0.32 * cwSeed), vec3(0.08, 0.14, 0.22), 0.22 * (1.0 - cwInterior));
         vec3 cwCol = cwGlass;
-        cwCol = mix(cwCol, diffuseColor.rgb * 0.42 + vec3(0.05), cwSpandrel);
-        cwCol = mix(cwCol, vec3(0.62, 0.65, 0.68), max(cwMull, cwTrans) * 0.85);
+        cwCol = mix(cwCol, diffuseColor.rgb * 0.38 + vec3(0.045), cwSpandrel);
+        cwCol = mix(cwCol, vec3(0.58, 0.62, 0.67), max(cwMull, cwTrans) * 0.88);
         diffuseColor.rgb = mix(diffuseColor.rgb, cwCol, cwOn);
         float cwFrame = max(max(cwMull, cwTrans), cwSpandrel);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        if (cwOn > 0.02) {
+          vec3 _cwTilt = vec3(cwN.z * (cwSeed - 0.5) * 0.055, (cwHash(cwId + 4.9) - 0.5) * 0.024, -cwN.x * (cwSeed - 0.5) * 0.055);
+          normal = normalize(normal + (viewMatrix * vec4(_cwTilt, 0.0)).xyz * cwOn * (1.0 - cwFrame));
+        }`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // 판유리는 매끈(하늘·옆 빌딩이 비침), 틀과 띠는 거칠게. 판마다 조금씩 달라 반사가 한 장처럼 뭉개지지 않음
-        roughnessFactor = mix(roughnessFactor, mix(0.04 + 0.1 * cwSeed, 0.45, cwFrame), cwOn);`
+        roughnessFactor = mix(roughnessFactor, mix(0.035 + 0.09 * cwSeed, 0.48, cwFrame), cwOn);`
       )
       .replace(
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, mix(0.85, 0.3, cwFrame), cwOn);`
+        metalnessFactor = mix(metalnessFactor, mix(0.88, 0.32, cwFrame), cwOn);`
       );
   };
-  m.customProgramCacheKey = () => `${prevKey ? prevKey() : base.name}-cw1`;
+  m.customProgramCacheKey = () => `${prevKey ? prevKey() : base.name}-cw2`;
   // 하늘 반사: 원래 반사 이미지가 없으면 명소 모델들과 같은 하늘 큐브를 씀 (밤엔 그쪽에서 어두워짐)
   if (!m.envMap) m.envMap = envCube();
-  m.userData.cwEnvDay = Math.max(base.envMapIntensity ?? 1, 1.2);
+  m.userData.cwEnvDay = Math.max(base.envMapIntensity ?? 1, 1.35);
   m.envMapIntensity = m.userData.cwEnvDay * (1 - 0.85 * night);
   made.add(m);
   m.addEventListener('dispose', () => made.delete(m));
@@ -76,13 +85,13 @@ function curtainWallMaterial(base) {
   return m;
 }
 
-// 강남 청크의 유리 빌딩 메시 재질을 커튼월 재질로 바꿈 (같은 재질은 한 번만 복제)
+// 강남 청크 및 고층 도시의 유리 빌딩 메시 재질을 커튼월 재질로 바꿈 (같은 재질은 한 번만 복제)
 export function applyCurtainWalls(model) {
   if (LITE || !model) return 0;
   const byBase = new Map();
   let n = 0;
   model.traverse((o) => {
-    if (!o.isMesh || o.userData.overlay) return;
+    if (!o.isMesh || o.userData.noCurtainWall) return;
     const swap = (mat) => {
       if (!mat || !GLASS.test(mat.name || '') || mat.userData?.curtainWall) return mat;
       if (!byBase.has(mat)) byBase.set(mat, curtainWallMaterial(mat));

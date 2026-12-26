@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=307';
 import { applyPaving } from './world-pave.js?v=307';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=307';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=308';
 import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=307';
 import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=307';
 import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=307';
@@ -18,8 +18,8 @@ import { buildSungnyemunSite } from './sungnyemun-site.js?v=307';
 import { attachLocalReflection } from './local-reflection.js?v=307';
 import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=307';
 import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero } from './overseas-heroes.js?v=307';
-import { buildParisSurround } from './paris-city.js?v=307';
-import { buildLondonSurround } from './london-city.js?v=307';
+import { buildParisSurround } from './paris-city.js?v=308';
+import { buildLondonSurround } from './london-city.js?v=308';
 
 const LITE_MODE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 

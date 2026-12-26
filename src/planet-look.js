@@ -580,6 +580,7 @@ export function createSky(scene, lite) {
   group.add(stars);
   scene.add(group);
   return {
+    group,
     update(dt, camera) {
       starU.time.value += dt;
       group.position.copy(camera.position);
