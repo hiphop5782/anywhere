@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=309';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=309';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=309';
-import * as DECOR from './ocean-decor.js?v=309';
-import { createOceanAudio } from './ocean-audio.js?v=309';
-import { LITE } from './ocean-textures.js?v=309';
-import { createBehavior } from './ocean-behavior.js?v=309';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=309';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=309';
-import { fitOneLine } from './tour-ui.js?v=309';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=309';
-import { createOceanDex } from './ocean-dex.js?v=309';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=310';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=310';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=310';
+import * as DECOR from './ocean-decor.js?v=310';
+import { createOceanAudio } from './ocean-audio.js?v=310';
+import { LITE } from './ocean-textures.js?v=310';
+import { createBehavior } from './ocean-behavior.js?v=310';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=310';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=310';
+import { fitOneLine } from './tour-ui.js?v=310';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=310';
+import { createOceanDex } from './ocean-dex.js?v=310';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -502,7 +502,62 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   function oceanMat(opts = {}, fx = {}) {
-    return patchOceanMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...opts }), shared, { fresh: !!site.river, ...fx });
+    const m = patchOceanMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...opts }), shared, { fresh: !!site.river, ...fx });
+    if (fx.detail === 'leaf') m.userData.passable = true; // 풀·말·해초는 물고기가 헤치고 지나가도 됨
+    return m;
+  }
+
+  // 🪨 바위·산호 높이 지도: 흩뿌린 단단한 장식의 꼭대기를 칸마다 적어 두고, 물고기는 그걸 바닥처럼 여겨 넘어감
+  const SOLID_CELL = 0.5;
+  let solidN = 0;
+  let solidX0 = 0;
+  let solidZ0 = 0;
+  let solidTop = null;
+  let floorCache = null;
+  function resetSolid() {
+    const half = AREA.r + 34;
+    solidN = Math.ceil((half * 2) / SOLID_CELL);
+    solidX0 = AREA.x - half;
+    solidZ0 = AREA.z - half;
+    solidTop = new Float32Array(solidN * solidN).fill(-Infinity);
+    floorCache = new Float32Array(solidN * solidN).fill(NaN);
+  }
+  // 둥근 지붕 모양으로 찍음: 가운데가 가장 높고 가장자리로 갈수록 낮아짐
+  function stampSolid(x, z, r, base, top) {
+    const i0 = Math.max(0, Math.floor((x - r - solidX0) / SOLID_CELL));
+    const i1 = Math.min(solidN - 1, Math.floor((x + r - solidX0) / SOLID_CELL));
+    const j0 = Math.max(0, Math.floor((z - r - solidZ0) / SOLID_CELL));
+    const j1 = Math.min(solidN - 1, Math.floor((z + r - solidZ0) / SOLID_CELL));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = solidX0 + (i + 0.5) * SOLID_CELL - x;
+        const dz = solidZ0 + (j + 0.5) * SOLID_CELL - z;
+        const q = (dx * dx + dz * dz) / (r * r);
+        if (q >= 1) continue;
+        const h = base + (top - base) * Math.sqrt(1 - q);
+        const k = j * solidN + i;
+        if (h > solidTop[k]) solidTop[k] = h;
+      }
+    }
+  }
+  function decorTop(x, z) {
+    if (!solidTop) return -Infinity;
+    const i = Math.floor((x - solidX0) / SOLID_CELL);
+    const j = Math.floor((z - solidZ0) / SOLID_CELL);
+    if (i < 0 || j < 0 || i >= solidN || j >= solidN) return -Infinity;
+    return solidTop[j * solidN + i];
+  }
+  // 바닥과 장식 중 높은 쪽
+  const solidY = (x, z) => Math.max(floorY(x, z), decorTop(x, z));
+  // 물고기 떼 한 마리 한 마리용: 칸마다 한 번만 계산해 두는 대강의 바닥 (매 프레임 수백 번 부르므로)
+  function roughSolidY(x, z) {
+    const i = Math.floor((x - solidX0) / SOLID_CELL);
+    const j = Math.floor((z - solidZ0) / SOLID_CELL);
+    if (!floorCache || i < 0 || j < 0 || i >= solidN || j >= solidN) return floorY(x, z);
+    const k = j * solidN + i;
+    let f = floorCache[k];
+    if (f !== f) f = floorCache[k] = floorY(solidX0 + (i + 0.5) * SOLID_CELL, solidZ0 + (j + 0.5) * SOLID_CELL);
+    return Math.max(f, solidTop[k]);
   }
 
   // ---------- 장면 만들기 ----------
@@ -571,6 +626,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const d = new THREE.Object3D();
     const c = new THREE.Color();
     const lean = new THREE.Quaternion();
+    // 단단한 장식(바위·산호·나무토막)이면 높이 지도에 찍음
+    const solid = !mat.userData.passable;
+    if (solid && !geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox;
+    const wide = solid ? Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) * 0.85 : 0;
     let placed = 0;
     for (let tries = 0; tries < count * 14 && placed < count; tries++) {
       const a = Math.random() * Math.PI * 2;
@@ -594,6 +654,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       if (stretch) d.scale.set(s, stretch(x, z, y), s);
       else d.scale.set(s, s * (0.8 + Math.random() * 0.4), s);
       d.updateMatrix();
+      if (solid) {
+        const topY = d.position.y + bb.max.y * d.scale.y;
+        const r = wide * s;
+        if (topY - y > 0.22 && r > 0.12) stampSolid(x, z, r + 0.08, y, topY + 0.05);
+      }
       mesh.setMatrixAt(placed, d.matrix);
       mesh.setColorAt(placed, c.set(colors[Math.floor(Math.random() * colors.length)]).offsetHSL((Math.random() - 0.5) * 0.03, -0.14, (Math.random() - 0.5) * 0.1 - 0.02));
       placed++;
@@ -1296,6 +1361,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     waterLow.set(site.water.low);
     grazeSpots = [];
     obstacles = [];
+    resetSolid();
     buildWater();
     buildTerrain();
     buildDecor();
@@ -2536,11 +2602,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // 몸 아래 바닥 중 가장 높은 곳 (가운데 + 몸 둘레 6곳)
   function groundUnder(x, z, R) {
-    let g = floorY(x, z);
+    let g = solidY(x, z);
     if (R > 0.12) {
       for (let k = 0; k < 6; k++) {
         const a = (k * Math.PI) / 3;
-        g = Math.max(g, floorY(x + Math.cos(a) * R, z + Math.sin(a) * R));
+        g = Math.max(g, solidY(x + Math.cos(a) * R, z + Math.sin(a) * R));
       }
     }
     return g;
@@ -2769,7 +2835,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
             c.pz = z;
           }
         }
-        const ground = floorY(x, z);
+        const ground = BURROW.has(pl.id) ? floorY(x, z) : solidY(x, z); // 바위·산호 위로는 넘어감
         const floorTop = BURROW.has(pl.id) ? ground : groundUnder(x, z, c.foot);
         const walk = c.mode === 'walk';
         const low = walk ? ground + (floorTop - ground) * 0.3 + c.below - 0.05 : Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
@@ -2857,6 +2923,17 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         swimMotion(c, prevY === null ? 0 : Math.hypot(vh, vy), yawRate, frameDt);
       } else c.clock += frameDt;
       behavior.sense(c, frameDt);
+      if (c.model.school && c.dist < 40) {
+        // 무리의 한 마리 한 마리도 바위·산호·바닥을 뚫지 않게 (무리 기준 좌표 → 세상 좌표)
+        const g = c.model.group;
+        const cy = Math.cos(g.rotation.y);
+        const sy = Math.sin(g.rotation.y);
+        const k = g.scale.x || 1;
+        const gx = g.position.x;
+        const gy = g.position.y;
+        const gz = g.position.z;
+        c.model.school.floor = (lx, lz) => (roughSolidY(gx + (lx * cy + lz * sy) * k, gz + (-lx * sy + lz * cy) * k) + 0.15 - gy) / k;
+      } else if (c.model.school) c.model.school.floor = null;
       c.model.animate((c.model.school ? time : c.clock) + c.seed);
 
       if (!found.has(c.id) || !dex.metToday(c.id)) {
