@@ -31,7 +31,7 @@ const GRAZERS = {
   turtle: { v: 0.9, reach: 0.95, say: ['🐢 거북이 풀을 뜯어요!', '푸른바다거북은 다 자라면 해초와 해조류를 주로 먹어요. 풀밭에 내려앉아 냠냠 뜯는 모습을 봐요.'] },
   marineiguana: { v: 0.6, reach: 0.7, say: ['🦎 이구아나가 밥을 먹어요!', '바다이구아나가 바위에 붙은 해조류를 뜯어 먹어요. 바다에서 밥을 먹는 도마뱀은 바다이구아나뿐이에요.'] }
 };
-const SHY = { gardeneel: [2.7, 1.5], clownfish: [2.3, 1.2], puffer: [2.2, 1.1], octopus: [4.2, 2.2] }; // [겁내기 시작, 완전히 숨는 거리]
+const SHY = { gardeneel: [2.7, 1.5], clownfish: [2.3, 1.2], puffer: [2.2, 1.1], octopus: [4.2, 2.2], crab: [2.4, 1.1], mittencrab: [2.4, 1.1] }; // [겁내기 시작, 완전히 숨는 거리]
 
 // 가까이 다가가면 한 번 들려주는 이야기: [거리, [제목, 설명]]
 const NEAR_SAY = {
@@ -377,6 +377,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
       const goal = 1 - THREE.MathUtils.smoothstep(d, shy[1], shy[0]);
       // 숨을 땐 재빨리, 나올 땐 조심조심
       c.model.shy = damp(c.model.shy || 0, goal, goal > (c.model.shy || 0) ? (c.id === 'octopus' ? 1.8 : 6) : 0.7, dt);
+      if ((c.id === 'crab' || c.id === 'mittencrab') && c.model.shy > 0.7) tellOnce('claws-up', ['🦀 게가 집게발을 번쩍 들었어요!', '가까이 오지 말라는 뜻이에요. 게는 겁이 나면 집게를 크게 벌려 들어 올려서 몸을 커 보이게 해요. 조금 떨어져서 보면 다시 내려놓아요.']);
       if (c.id === 'octopus' && c.model.shy > 0.75) tellOnce('hide-octopus', ['🐙 문어가 감쪽같이 숨었어요!', '피부 속 작은 색 주머니를 늘렸다 줄였다 해서 순식간에 바위 색으로 변해요. 납작 엎드리면 어디 있는지 찾기 어려워요.']);
     }
     const near = NEAR_SAY[c.id];

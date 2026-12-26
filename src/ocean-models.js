@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=303';
+import { LITE, oceanTexture } from './ocean-textures.js?v=304';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -571,7 +571,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 7;
+const GLB_VERSION = 9;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -715,6 +715,23 @@ function glbRig(id, fx = null) {
     parts[name] = g;
   }
   return { group, parts };
+}
+
+// 기어다니는 친구: 움직인 거리로 지금 걷는 빠르기(m/s)를 잼. t 는 그 친구 시계(초)
+function gaitMeter() {
+  let px = null;
+  let pz = 0;
+  let pt = 0;
+  let v = 0;
+  return (g, t) => {
+    const dt = t - pt;
+    if (px !== null && dt > 0 && dt < 0.5) v += (Math.min(Math.hypot(g.position.x - px, g.position.z - pz) / dt, 2) - v) * Math.min(1, dt * 5);
+    else if (px !== null && dt !== 0) v = 0;
+    px = g.position.x;
+    pz = g.position.z;
+    pt = t;
+    return v;
+  };
 }
 
 function setFx(obj, fx) {
@@ -1257,23 +1274,82 @@ function buildOctopus() {
   if (rig) {
     const { group, parts: p } = rig;
     const mats = meshMaterials(group);
-    const arms = Array.from({ length: 8 }, (_, i) => [p['arm' + i], (i / 8) * Math.PI * 2 + 0.2]);
+    // 다리마다 꼭짓점을 휘게 함: 몸에서 멀수록(u) 많이 휘고, 끝은 돌돌 말림. 걸을 땐 다리가 차례로 들렸다 놓임
+    const arms = [];
+    for (let i = 0; i < 8; i++) {
+      const g = p['arm' + i];
+      const mesh = g.children[0];
+      const pa = mesh.geometry.attributes.position;
+      const na = mesh.geometry.attributes.normal;
+      const n = pa.count;
+      const r = new Float32Array(n);
+      const ang = new Float32Array(n);
+      for (let j = 0; j < n; j++) {
+        r[j] = Math.hypot(pa.getX(j), pa.getZ(j));
+        ang[j] = Math.atan2(pa.getZ(j), pa.getX(j));
+      }
+      arms.push({ i, pa, na, base: pa.array.slice(), nbase: na ? na.array.slice() : null, r, ang, ph: i * 2.17, curl: i % 2 ? 1 : -1 });
+    }
     const sand = new THREE.Color(0.55, 1.5, 1.9); // 붉은 몸빛에 곱하면 회갈색 바위 색
     const white = new THREE.Color('#ffffff');
+    const meter = gaitMeter();
+    const bodyY = p.body.position.y;
+    let walk = 0;
+    let stride = 0;
+    let lastT = 0;
+    let frame = 0;
     return {
       group,
       shy: 0,
       animate(t) {
+        const dt = THREE.MathUtils.clamp(t - lastT, 0, 0.1);
+        lastT = t;
+        walk += (THREE.MathUtils.clamp(meter(group, t) / 0.08, 0, 1.3) - walk) * Math.min(1, dt * 3);
+        stride += dt * (0.6 + walk * 3.2);
         // 바위 색으로 몸 색을 바꿨다가 돌아옴. 겁나면 감쪽같이 변하며 바위에 납작 붙음
         const shy = this.shy;
         const k = Math.max(THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.4, 0.95) * 0.5, shy);
         for (const m of mats) m.color.lerpColors(white, sand, k);
-        const puff = 1 + Math.sin(t * 1.4) * 0.04 * (1 - shy * 0.7);
-        p.body.scale.set(puff * (1 + shy * 0.18), puff * (1 - shy * 0.42), puff * (1 + shy * 0.18));
-        for (const [arm, a] of arms) {
-          arm.scale.setScalar(1 - shy * 0.25);
-          arm.rotation.y = Math.sin(t * 0.8 + a * 2) * 0.1;
-          arm.rotation.x = Math.sin(t * 1.1 + a * 3) * 0.04;
+        // 숨 쉴 때마다 외투막이 부풀었다 줄어듦. 걸을 땐 머리를 살짝 들고 흔듦
+        const puff = 1 + Math.sin(t * 1.4) * 0.05 * (1 - shy * 0.7);
+        p.body.scale.set(puff * (1 + shy * 0.18), puff * (1 - shy * 0.42) * (1 + walk * 0.06), puff * (1 + shy * 0.18));
+        p.body.rotation.x = -0.12 * walk + Math.sin(stride * 1.3) * 0.05 * walk;
+        p.body.position.y = bodyY + walk * 0.04 + Math.sin(t * 1.4) * 0.006;
+        // 멀리 있거나 가벼운 모드면 몇 프레임에 한 번만 휨
+        frame++;
+        if (LITE && frame % 2) return;
+        for (const A of arms) {
+          const { pa, na, base, nbase, r, ang, ph } = A;
+          const arr = pa.array;
+          const narr = na ? na.array : null;
+          const lift = walk * Math.max(0, Math.sin(stride * 2 + ph * 0.5)); // 걸을 때 들리는 다리
+          const sway = Math.sin(t * 0.55 + ph) * 0.35 + Math.sin(t * 1.3 + ph * 1.7) * 0.12;
+          const coil = 0.9 + Math.sin(t * 0.33 + ph) * 0.6; // 다리 끝이 말렸다 풀렸다
+          const tuck = shy * 0.32;
+          for (let j = 0, n = r.length; j < n; j++) {
+            const rr = r[j];
+            const u = THREE.MathUtils.smoothstep(rr, 0.12, 0.95);
+            const tip = u > 0.62 ? (u - 0.62) / 0.38 : 0;
+            const wave = Math.sin(t * 1.6 - rr * 6 + ph) * 0.22 * u;
+            const th = (sway * u + wave + tip * tip * coil * A.curl * 1.6) * (1 - shy * 0.6);
+            const c = Math.cos(th);
+            const sn = Math.sin(th);
+            const k3 = j * 3;
+            const bx = base[k3];
+            const bz = base[k3 + 2];
+            const sc = 1 - tuck * u;
+            arr[k3] = (bx * c - bz * sn) * sc;
+            arr[k3 + 2] = (bx * sn + bz * c) * sc;
+            arr[k3 + 1] = base[k3 + 1] + (tip * tip * 0.1 * coil + u * u * (0.06 * Math.sin(t * 0.8 + ph) + 0.05)) * (1 - shy) + lift * 0.12 * Math.sin(u * Math.PI) - shy * 0.03 * u;
+            if (narr) {
+              const nx = nbase[k3];
+              const nz = nbase[k3 + 2];
+              narr[k3] = nx * c - nz * sn;
+              narr[k3 + 2] = nx * sn + nz * c;
+            }
+          }
+          pa.needsUpdate = true;
+          if (na) na.needsUpdate = true;
         }
       }
     };
@@ -2414,6 +2490,62 @@ function buildNudibranch() {
 
 function buildCrab() {
   const rig = glbRig('crab');
+  if (rig?.parts.legL0) {
+    // 다리 여덟·집게 둘이 따로 움직임. 게는 옆으로 걸으니 오른쪽 옆구리가 가는 쪽(-Z)을 보게 돌려 둠
+    const p = rig.parts;
+    const crab = rig.group;
+    crab.rotation.y = Math.PI / 2;
+    const group = new THREE.Group();
+    group.add(crab);
+    group.scale.setScalar(1.5);
+    const claws = {};
+    for (const s of ['L', 'R']) {
+      const claw = p['claw' + s];
+      const pin = p['pinch' + s];
+      pin.position.sub(claw.position);
+      claw.add(pin);
+      claws[s] = { g: claw, pin, sg: s === 'L' ? -1 : 1, ph: s === 'L' ? 0 : Math.PI };
+    }
+    // 걸음: 왼쪽 0·2, 오른쪽 1·3 다리가 함께 들리고 나머지가 반대 박자
+    const legs = [];
+    for (const [s, sg] of [['L', -1], ['R', 1]])
+      for (let i = 0; i < 4; i++) legs.push({ g: p['leg' + s + i], sg, ph: ((i + (sg > 0 ? 1 : 0)) % 2) * Math.PI + i * 0.3 });
+    const meter = gaitMeter();
+    let walk = 0;
+    let stride = 0;
+    let lastT = 0;
+    return {
+      group,
+      shy: 0,
+      claws,
+      animate(t) {
+        const dt = THREE.MathUtils.clamp(t - lastT, 0, 0.1);
+        lastT = t;
+        walk += (THREE.MathUtils.clamp(meter(group, t) / 0.1, 0, 1.4) - walk) * Math.min(1, dt * 5);
+        stride += dt * (1.5 + walk * 10);
+        const shy = this.shy;
+        for (const L of legs) {
+          const q = stride + L.ph;
+          const up = Math.max(0, Math.sin(q)) * 0.32 * walk + Math.max(0, Math.sin(t * 0.7 + L.ph * 3)) ** 8 * 0.18 * (1 - walk); // 서 있을 땐 가끔 다리 하나씩 고쳐 디딤
+          L.g.rotation.z = L.sg * (up - shy * 0.12); // 겁나면 몸을 낮춤
+          L.g.rotation.y = Math.cos(q) * 0.26 * walk;
+        }
+        crab.position.y = Math.abs(Math.sin(stride)) * 0.006 * walk - shy * 0.012;
+        // 집게: 서 있을 땐 번갈아 먹이를 집어 입으로, 겁나면 양쪽 집게를 번쩍 들고 벌려 위협
+        const still = Math.max(0, 1 - walk) * (1 - shy);
+        for (const s of ['L', 'R']) {
+          const C = claws[s];
+          const feed = still * THREE.MathUtils.smoothstep(Math.sin(t * 0.8 + C.ph), 0.25, 0.85);
+          C.g.rotation.x = shy * 0.85 + feed * 0.22 + Math.sin(t * 0.9 + C.ph) * 0.05 + walk * 0.1;
+          C.g.rotation.y = C.sg * (0.45 * feed - 0.55 * shy);
+          C.g.rotation.z = -C.sg * shy * 0.25;
+          const snip = Math.max(0, Math.sin(t * 5 + C.ph)) * feed * 0.45;
+          const wave = shy * (0.35 + 0.25 * Math.sin(t * 7 + C.ph));
+          C.pin.rotation.x = Math.max(snip, wave, Math.max(0, Math.sin(t * 0.6 + C.ph * 2)) ** 6 * 0.3);
+        }
+      }
+    };
+  }
   if (rig) {
     const body = rig.parts.body;
     rig.group.scale.setScalar(1.5);
@@ -2730,18 +2862,28 @@ function buildMittenCrab() {
   const model = buildCrab();
   for (const m of meshMaterials(model.group)) {
     if (m.map) m.color.setRGB(0.42, 2.3, 6);
-    else if (m.color.r > 0.12) m.color.set('#5a5330'); // 다리·집게 (눈은 그대로)
+    else if (m.color.r > 0.12 && !/tip/.test(m.name)) m.color.set('#5a5330'); // 다리·집게 (눈·발끝은 그대로)
   }
-  const tuft = [];
-  for (const s of [-1, 1])
+  const tuftAt = (s, cx, cy, cz) => {
+    const tuft = [];
     for (let i = 0; i < 26; i++) {
       const a = i * 2.4;
       const y = 1 - ((i + 0.5) / 26) * 2;
       const r = Math.sqrt(1 - y * y);
-      tuft.push(paint(new THREE.ConeGeometry(0.006, 0.03, 3), '#2a2114', { pos: [s * 0.12 + Math.cos(a) * r * 0.045, 0.11 + y * 0.035, -0.25 + Math.sin(a) * r * 0.045], rot: [Math.sin(a) * r * 1.4, 0, -Math.cos(a) * r * 1.4 + (y < 0 ? Math.PI : 0)] }));
+      tuft.push(paint(new THREE.ConeGeometry(0.006, 0.03, 3), '#2a2114', { pos: [cx + Math.cos(a) * r * 0.048, cy + y * 0.038, cz + Math.sin(a) * r * 0.048], rot: [Math.sin(a) * r * 1.4, 0, -Math.cos(a) * r * 1.4 + (y < 0 ? Math.PI : 0)] }));
     }
-  const holder = model.group.children[0] || model.group;
-  holder.add(mesh(tuft, { roughness: 1 }));
+    return mesh(tuft, { roughness: 1 });
+  };
+  if (model.claws) {
+    // 집게 손바닥 둘레(집게 관절 기준 자리)에 털 뭉치
+    for (const s of ['L', 'R']) {
+      const { g, sg } = model.claws[s];
+      g.add(tuftAt(sg, sg * 0.145 - g.position.x, 0.12 - g.position.y, -0.25 - g.position.z));
+    }
+  } else {
+    const holder = model.group.children[0] || model.group;
+    for (const s of [-1, 1]) holder.add(tuftAt(s, s * 0.12, 0.11, -0.25));
+  }
   return model;
 }
 // 크릴: 분홍빛으로 비치는 작은 새우 떼
