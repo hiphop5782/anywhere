@@ -6,15 +6,15 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=310'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=315';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=315';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=311';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=315';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=315';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=316';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=316';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=316';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=316';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=316';
 import { retoneCityGround } from './seoul-ground-tone.js?v=310';
-import { addRoadDetail } from './seoul-road-detail.js?v=315';
+import { addRoadDetail } from './seoul-road-detail.js?v=316';
 import { addChunkInfill } from './seoul-infill.js?v=310';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=315';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=316';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -1732,9 +1732,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
         if (isOak && it.tint > 0.88) {
-          col.setRGB(1.16, 0.84, 0.44); // Soft autumn oak/ginkgo highlight
+          col.setRGB(0.76, 0.62, 0.38); // Muted autumn oak/ginkgo highlight
         } else if (isOak && it.tint < 0.10) {
-          col.setRGB(1.10, 0.68, 0.42); // Soft autumn maple russet accent
+          col.setRGB(0.70, 0.48, 0.32); // Muted autumn maple russet accent
         } else {
           col.setRGB(0.84 + it.tint * 0.28, 0.90 + (1 - it.tint) * 0.24, 0.80 + it.tint * 0.20);
         }
@@ -1941,6 +1941,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         if (mn === 'RooftopEquipment' || mn === 'DarkSteel') {
           patchBuildingShader(m, mn);
           continue;
+        }
+        if (mn === 'FortressStone' || mn === 'PlazaPave' || mn === 'GraniteWarm' || mn === 'Granite') {
+          const stoneMaps = getBuildingPbrMaps('CityBuildingStone', m.map);
+          if (stoneMaps.map && !m.map) m.map = stoneMaps.map;
+          if (stoneMaps.roughnessMap) m.roughnessMap = stoneMaps.roughnessMap;
+          if (stoneMaps.bumpMap) { m.bumpMap = stoneMaps.bumpMap; m.bumpScale = 0.28; }
+          m.color.setHex((mn === 'PlazaPave' || mn === 'Granite') ? 0x767168 : 0x80796e);
+          m.roughness = 0.90;
+          m.needsUpdate = true;
         }
         if (mn === 'TreeTrunk' || mn === 'ParkTreeTrunk') {
           patchFoliageShader(m);
@@ -4427,7 +4436,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           }
           continue;
         }
-        if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
+        if (mn === 'NeonBridgeCyan' && currentLandmarkId === 'seoul-tower' && /Gangnam/i.test(`${obj.name} ${obj.parent ? obj.parent.name : ''}`)) {
+          m.color.setHex(0x2d4354);
+          m.emissive.setHex(0x1e405c);
+          m.emissiveIntensity = THREE.MathUtils.lerp(0.0, 0.16, lightT);
+        } else if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
           m.emissiveIntensity = THREE.MathUtils.lerp(0.25, 0.85, lightT);
         } else if (mn === 'ObsGlass' || mn === 'JpGlassCurtain') {
           m.roughness = 0.08;

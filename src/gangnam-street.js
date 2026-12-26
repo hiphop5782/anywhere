@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cutTriangles } from './landmark-overlays.js?v=315';
+import { cutTriangles } from './landmark-overlays.js?v=316';
 
 // 강남역 사거리(테헤란로 진입부) 실측 좌표 기반 스트리트 레벨 히어로 디테일 존
 export const GANGNAM_STREET_ANCHOR = {
@@ -25,7 +25,7 @@ export function clearGangnamHeroPocket(chunkModel) {
     const dz = z - az;
     const lx = dx * cosY - dz * sinY;
     const lz = dx * sinY + dz * cosY;
-    return lx > -4 && lx < 41 && lz > -21.5 && lz < -8.6;
+    return lx > -28 && lx < 46 && lz > -23 && lz < 13.5;
   });
 }
 
@@ -705,8 +705,8 @@ export function buildGangnamStreetShowcase(refChunkModel, sampleGroundY) {
     getHeroCameraPose(camOut, tgtOut) {
       root.updateMatrixWorld(true);
       slopeTiltGroup.updateMatrixWorld(true);
-      camOut.set(-8.6, 1.55, -2.2).applyMatrix4(slopeTiltGroup.matrixWorld);
-      tgtOut.set(11.5, 2.65, -12.0).applyMatrix4(slopeTiltGroup.matrixWorld);
+      camOut.set(-14.0, 1.78, 1.8).applyMatrix4(slopeTiltGroup.matrixWorld);
+      tgtOut.set(10.5, 2.75, -11.5).applyMatrix4(slopeTiltGroup.matrixWorld);
       return true;
     },
     update(dt, animTime, camera, nightBlend) {

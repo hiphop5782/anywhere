@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=310';
 import { applyPaving } from './world-pave.js?v=310';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=315';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=316';
 import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=310';
 import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=310';
 import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=310';
@@ -13,12 +13,12 @@ import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathed
 import { buildBusanSurround } from './busan-surround.js?v=310';
 import { buildBusanCore } from './busan-core.js?v=310';
 import { buildHarborBridge } from './busan-harbor-bridge.js?v=310';
-import { buildNYHarbor } from './ny-harbor.js?v=315';
+import { buildNYHarbor } from './ny-harbor.js?v=316';
 import { buildSungnyemunSite } from './sungnyemun-site.js?v=310';
 import { attachLocalReflection } from './local-reflection.js?v=310';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=315';
-import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero, buildGizaHero } from './overseas-heroes.js?v=315';
-import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero, buildJapanCityHero, buildKoreaRegionalHero } from './city-heroes-extra.js?v=315';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=316';
+import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero, buildGizaHero } from './overseas-heroes.js?v=316';
+import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero, buildJapanCityHero, buildKoreaRegionalHero } from './city-heroes-extra.js?v=316';
 import { buildParisSurround } from './paris-city.js?v=310';
 import { buildLondonSurround } from './london-city.js?v=310';
 
@@ -328,8 +328,9 @@ export function applyLandmarkOverlay(id, model) {
     register(model, buildSeoulCityHall(model));
     touched = true;
   } else if (id === 'city-banpo-sevit') {
-    // 세빛섬: 옛 접시 모양을 지우고 OSM 자리에 꽃봉오리 유리 섬 셋
+    // 세빛섬: 옛 접시 모양과 서쪽 물 위 분리된 다리 상판 조각을 지우고 OSM 자리에 꽃봉오리 유리 섬 셋
     clearOldSevit(model, cutTriangles);
+    cutTriangles(model, /_Bridges\b/, (x, y, z) => x > 180 && x < 560 && z > 3940 && z < 4285 && y < -4);
     register(model, buildSevit(model, -25.4));
     touched = true;
   } else if (id === 'kr-busan-nampodong') {

@@ -542,7 +542,7 @@ export function createLandmarkHighlight(root) {
       }
       setVisible(true);
       const pulse = 0.5 - 0.5 * Math.cos((phase / PULSE_SEC) * Math.PI * 2);
-      const k = alpha * pulse * (night > 0.45 ? 0.9 : 1);
+      const k = alpha * pulse * (night > 0.45 ? 0.82 : 0.45);
       haloIn.uniforms.uOpacity.value = k;
       haloOut.uniforms.uOpacity.value = k;
       haloIn.uniforms.uWidth.value = 0.007 + 0.002 * pulse;

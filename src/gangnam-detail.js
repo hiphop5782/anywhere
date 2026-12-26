@@ -2,7 +2,7 @@
 // 실제 커튼월처럼 보이게 함 — 층마다 불투명 띠(스팬드럴), 세로 멀리언, 판유리마다 살짝 다른 색·거칠기(반사가 일렁임).
 // UV 없는 GLB 라서 월드 좌표로 무늬를 찍음. 원래 재질의 셰이더 손질(Gemini 밤 창문 불빛 등)은 앞에 그대로 이어 붙임.
 import * as THREE from 'three';
-import { envCube } from './landmark-models.js?v=315';
+import { envCube } from './landmark-models.js?v=316';
 
 const GLASS = /^(CityBuilding(Cyan|Obsidian|Emerald|SilverGrid|SkyGlass|GoldCurtain)|ObsGlass|JpGlassCurtain|GoldCurtain|LondonShardGlass|LouvreGlass)$/;
 const made = new Set(); // 만든 커튼월 재질 (밤 반사 조절용)
@@ -51,7 +51,7 @@ function curtainWallMaterial(base) {
         vec3 cwCol = cwGlass;
         cwCol = mix(cwCol, diffuseColor.rgb * 0.38 + vec3(0.045), cwSpandrel);
         cwCol = mix(cwCol, vec3(0.58, 0.62, 0.67), max(cwMull, cwTrans) * 0.88);
-        diffuseColor.rgb = mix(diffuseColor.rgb, cwCol, cwOn);
+        diffuseColor.rgb = mix(diffuseColor.rgb * 0.28, cwCol, cwOn);
         float cwFrame = max(max(cwMull, cwTrans), cwSpandrel);`
       )
       .replace(
@@ -72,6 +72,11 @@ function curtainWallMaterial(base) {
         '#include <metalnessmap_fragment>',
         `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, mix(0.88, 0.32, cwFrame), cwOn);`
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= cwWall;`
       );
   };
   m.customProgramCacheKey = () => `${prevKey ? prevKey() : base.name}-cw2`;
