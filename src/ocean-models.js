@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=306';
+import { LITE, oceanTexture } from './ocean-textures.js?v=307';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -571,7 +571,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 9;
+const GLB_VERSION = 10;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -923,25 +923,70 @@ function single(geo, fx, matOpts) {
 }
 
 // ---------- 말미잘 (흰동가리 집 / 장식) ----------
+// 줄무늬 기둥 + 넓적한 입판(가운데 입) + 안쪽은 짧고 바깥은 길게 늘어진 촉수. 촉수 끝은 동그랗게 부푼 방울(방울말미잘)
 export function anemoneGeo(color = '#f3a6c8', tip = '#fde7f1', radius = 0.6, count = 70) {
-  const parts = [paint(new THREE.CylinderGeometry(radius * 0.55, radius * 0.7, 0.3, 16), '#9b5b74', { pos: [0, 0.12, 0] })];
+  const cA = new THREE.Color(color);
+  const cB = new THREE.Color(tip);
+  const cCol = cA.clone().lerp(new THREE.Color('#3a1a24'), 0.38); // 기둥은 몸빛보다 어둡게
+  const cColL = cCol.clone().lerp(cB, 0.35);
+  const cBand = cA.clone().lerp(new THREE.Color('#2a1620'), 0.3);
+  const cGlow = cB.clone().lerp(new THREE.Color('#ffffff'), 0.45);
+  const top = 0.14;
+  const parts = [];
+  // 바위에 붙는 발판과 세로 줄무늬 기둥 (위가 살짝 벌어짐)
+  parts.push(paint(new THREE.CylinderGeometry(radius * 0.72, radius * 0.78, 0.04, 20), cCol.getStyle(), { pos: [0, 0.02, 0] }));
+  parts.push(paintBy(new THREE.CylinderGeometry(radius * 0.6, radius * 0.5, top - 0.02, 22, 3, true), (x, y, z) => {
+    const a = Math.atan2(z, x);
+    return Math.sin(a * 11) > 0.35 ? cColL : cCol;
+  }, { pos: [0, 0.02 + (top - 0.02) / 2, 0] }));
+  // 입판: 가운데 입에서 바깥으로 퍼지는 줄무늬
+  parts.push(paintBy(new THREE.CircleGeometry(radius * 0.66, 28, 0), (x, y, z) => {
+    const r = Math.hypot(x, z) / (radius * 0.66);
+    const a = Math.atan2(z, x);
+    if (r < 0.12) return '#4a1d2a';
+    if (r < 0.2) return cGlow;
+    return Math.sin(a * 16) > 0.5 ? cB.clone().lerp(cA, 0.4) : cA.clone().lerp(cBand, r * 0.5);
+  }, { pos: [0, top, 0], rot: [-Math.PI / 2, 0, 0] }));
+  parts.push(paint(new THREE.TorusGeometry(radius * 0.085, radius * 0.025, 6, 14), cGlow.getStyle(), { pos: [0, top + 0.008, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.6, 1] }));
+  // 촉수: 굵고 말랑한 관. 끝으로 갈수록 부풀었다가 둥글게 닫힘(방울말미잘). 바깥 촉수일수록 길고 축 늘어짐
+  const seg = LITE ? 6 : 8;
+  const cTipDot = cA.clone().lerp(cB, 0.45);
   for (let i = 0; i < count; i++) {
     const a = i * 2.39996;
-    const r = Math.sqrt((i + 0.5) / count) * radius;
-    const len = 0.32 + Math.random() * 0.22;
-    const lean = 0.25 + (r / radius) * 0.9;
-    const g = new THREE.CapsuleGeometry(0.03, len, 2, 5);
-    const p = g.attributes.position;
-    const cA = new THREE.Color(color);
-    const cB = new THREE.Color(tip);
-    const colors = new Float32Array(p.count * 3);
-    for (let k = 0; k < p.count; k++) tmpColor.lerpColors(cA, cB, THREE.MathUtils.smoothstep(p.getY(k), 0, len / 2 + 0.03)).toArray(colors, k * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const f = Math.sqrt((i + 0.5) / count);
+    const r = f * radius * 0.6;
+    const len = (0.24 + f * 0.24) * (0.85 + Math.random() * 0.3);
+    const droop = 0.1 + f * 0.6 + Math.random() * 0.15;
+    const twist = (Math.random() - 0.5) * 0.5; // 옆으로도 조금씩 제멋대로
+    const rb = (0.034 + f * 0.01) * (radius / 0.6) ** 0.3;
+    const g = new THREE.CylinderGeometry(rb, rb, len, seg, 8, true);
     g.translate(0, len / 2, 0);
-    g.rotateX(lean * 0.8);
-    g.rotateY(-a);
-    g.translate(Math.cos(a) * r, 0.25, Math.sin(a) * r);
-    parts.push(bake(g));
+    const p = g.attributes.position;
+    const colors = new Float32Array(p.count * 3);
+    const v = new THREE.Vector3();
+    for (let k = 0; k < p.count; k++) {
+      v.fromBufferAttribute(p, k);
+      const t = THREE.MathUtils.clamp(v.y / len, 0, 1);
+      // 굵기: 밑동 → 끝 쪽 볼록 → 둥근 끝
+      const prof = 0.8 + 0.25 * THREE.MathUtils.smoothstep(t, 0.3, 0.9);
+      const x = v.x * prof;
+      const z = v.z * prof;
+      const bend = droop * t * t;
+      p.setXYZ(k, x + bend * len * 0.85 + 0.1 * t * len, v.y - bend * len * 0.4, z + twist * t * t * len);
+      const c = tmpColor.copy(cCol).lerp(cA, THREE.MathUtils.smoothstep(t, 0, 0.35)).lerp(cTipDot, THREE.MathUtils.smoothstep(t, 0.55, 1) * 0.8);
+      if (t > 0.8 && t < 0.9) c.lerp(cBand, 0.4); // 끝 아래 가는 띠
+      c.toArray(colors, k * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    g.computeVertexNormals();
+    // 둥근 끝: 휜 촉수 끝 자리에 촉수만 한 공
+    const bend = droop;
+    const bulb = paintBy(new THREE.SphereGeometry(rb * 1.02, seg, Math.max(5, seg - 2)), (x, y) => (y > rb * 0.8 ? cB : cTipDot), { pos: [bend * len * 0.85 + 0.1 * len, len - bend * len * 0.4, twist * len], scale: [1, 1.15, 1] });
+    for (const q of [bake(g), bulb]) {
+      q.rotateY(-a);
+      q.translate(Math.cos(a) * r, top, Math.sin(a) * r);
+      parts.push(q);
+    }
   }
   return mergeParts(parts);
 }
@@ -949,7 +994,7 @@ export function anemoneGeo(color = '#f3a6c8', tip = '#fde7f1', radius = 0.6, cou
 // ---------- 열대 산호초 ----------
 function buildClownfish() {
   const group = new THREE.Group();
-  const home = new THREE.Mesh(anemoneGeo('#e9a3c9', '#fff0f7', 0.7, 90), fishMat({ roughness: 0.7 }));
+  const home = new THREE.Mesh(anemoneGeo('#a85a6e', '#f2a7c4', 0.7, 110), fishMat({ roughness: 0.7 }));
   home.userData.fx = { sway: 0.12, swayH: 0.6 };
   group.add(home);
   const geo = fishGeo({
@@ -988,6 +1033,8 @@ function buildClownfish() {
     shy: 0, // 1 이면 말미잘 촉수 속으로 쏙
     animate(t) {
       const r = 0.55 - this.shy * 0.4;
+      const breathe = Math.sin(t * 0.45) * 0.04;
+      home.scale.set(1 + breathe - this.shy * 0.08, 1 - breathe * 0.6 + this.shy * 0.06, 1 + breathe - this.shy * 0.08);
       for (const [m, ph] of fish) {
         const a = t * 0.5 + ph;
         m.position.set(Math.cos(a) * r, 0.55 - this.shy * 0.13 + Math.sin(t * 0.9 + ph) * 0.15 * (1 - this.shy * 0.8), Math.sin(a) * r);

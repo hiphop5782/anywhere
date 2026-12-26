@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=306';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=306';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=306';
-import * as DECOR from './ocean-decor.js?v=306';
-import { createOceanAudio } from './ocean-audio.js?v=306';
-import { LITE } from './ocean-textures.js?v=306';
-import { createBehavior } from './ocean-behavior.js?v=306';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=306';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=306';
-import { fitOneLine } from './tour-ui.js?v=306';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=306';
-import { createOceanDex } from './ocean-dex.js?v=306';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=307';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=307';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=307';
+import * as DECOR from './ocean-decor.js?v=307';
+import { createOceanAudio } from './ocean-audio.js?v=307';
+import { LITE } from './ocean-textures.js?v=307';
+import { createBehavior } from './ocean-behavior.js?v=307';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=307';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=307';
+import { fitOneLine } from './tour-ui.js?v=307';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=307';
+import { createOceanDex } from './ocean-dex.js?v=307';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1788,11 +1788,14 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     return best;
   }
 
+  // 자동헤엄 중 한 친구를 보는 시간(초): 너무 빨리 바뀌면 어지러우니 넉넉히
+  const WATCH_KNOWN = 12;
+  const WATCH_NEW = 15;
   function startWatch(c, pinned = false) {
     // 다른 친구로 바꾸는데 새 친구 카드가 없으면(아직 못 만남) 이전 친구 카드는 닫음
     if (watch && watch.c !== c && !found.has(c.id)) closeWatchedCard();
     autoMode = 'watch';
-    watch = { c, left: pinned ? Infinity : found.has(c.id) ? 5 : 8, lost: 0, pinned };
+    watch = { c, left: pinned ? Infinity : found.has(c.id) ? WATCH_KNOWN : WATCH_NEW, lost: 0, pinned };
     watchedAt.set(c.id, time);
     markTracking();
     if (pinned && found.has(c.id)) showInfo(`🎥 ${c.data.emoji} ${c.data.name} 따라가는 중`, `${c.data.desc} (도감에서 한 번 더 누르면 그만 따라가요)`);
@@ -1826,7 +1829,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     watch = null;
     travelYaw = yaw;
     waypoint = null;
-    scanTimer = showMode ? TOUR_REST : 4; // 하나 보고 나면 잠시 둘러보며 헤엄
+    scanTimer = showMode ? TOUR_REST : 7; // 하나 보고 나면 잠시 둘러보며 헤엄
     markTracking();
   }
 
@@ -1992,7 +1995,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // ---------- 📺 순회 모드: 메뉴 없이 자동헤엄으로 바다를 차례로 돌며 구경 (카페·교실 화면용) ----------
   //   그 바다 도감의 친구를 하나씩 모두 찾아가 만나면 다음 바다로 (저장된 도감과는 따로, 들어갈 때마다 처음부터)
-  const TOUR_LOOK = 13; // 한 친구를 가까이서 보는 시간(초)
+  const TOUR_LOOK = 15; // 한 친구를 가까이서 보는 시간(초)
   const TOUR_REST = 8; // 친구 하나를 보고 나서 둘러보며 쉬엄쉬엄 헤엄치는 시간(초)
   const TOUR_STAY = 180; // 한 바다에 머무는 최소 시간(초). 친구를 일찍 다 만나도 이때까지는 더 구경
   const TOUR_TRIP = 45; // 찾아가다 포기하는 시간(초). 두 번 못 만나면 건너뜀
@@ -2167,7 +2170,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // ---------- 들어가기 / 나가기 ----------
   function enter(siteId) {
-    const next = DIVE_SITES.find((s) => s.id === siteId);
+    // 'random': 아무 바다나 (📺 순회 모드를 처음 켤 때 늘 같은 바다부터 나오지 않게)
+    const next = siteId === 'random' ? DIVE_SITES[Math.floor(Math.random() * DIVE_SITES.length)] : DIVE_SITES.find((s) => s.id === siteId);
     if (!next) return false;
     if (active) exit();
     site = next;
@@ -2867,7 +2871,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           // 다른 친구를 따라가며 카드를 보여 주는 중이면 카드는 그대로 두고 발견 소식만 알림
           if (watch && watch.c !== c && factId === watch.c.id) showInfo(`${c.data.emoji} 새 친구 발견! ${c.data.name}`, c.data.desc);
           else showCreature(c.id, true);
-          if (autoSwim && watch?.c === c) watch.left = Math.max(watch.left, 4);
+          if (autoSwim && watch?.c === c) watch.left = Math.max(watch.left, 10);
         } else if (c.seen > 0.6) {
           // 도감에 이미 있는 친구: 오늘의 미션(친구 만나기)에만 셈
           c.seen = 0;
