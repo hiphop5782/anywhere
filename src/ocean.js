@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=304';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=304';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=304';
-import * as DECOR from './ocean-decor.js?v=304';
-import { createOceanAudio } from './ocean-audio.js?v=304';
-import { LITE } from './ocean-textures.js?v=304';
-import { createBehavior } from './ocean-behavior.js?v=304';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=304';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=304';
-import { fitOneLine } from './tour-ui.js?v=304';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=304';
-import { createOceanDex } from './ocean-dex.js?v=304';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=306';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=306';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=306';
+import * as DECOR from './ocean-decor.js?v=306';
+import { createOceanAudio } from './ocean-audio.js?v=306';
+import { LITE } from './ocean-textures.js?v=306';
+import { createBehavior } from './ocean-behavior.js?v=306';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=306';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=306';
+import { fitOneLine } from './tour-ui.js?v=306';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=306';
+import { createOceanDex } from './ocean-dex.js?v=306';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -2387,20 +2387,24 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     pxNow = px;
   }
 
+  // 화면 흔들림: 큰 화면에서 멀미가 나지 않게 아주 살짝만. 📺 순회 모드(TV·녹화)에서는 서서히 꺼짐
+  let calm = 0;
   function updateCamera(speedK) {
     lookDir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     right.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    calm += ((showMode ? 1 : 0) - calm) * 0.03;
+    const sway = 1 - calm;
     // 오리발 차기에 맞춰 살짝 출렁이고, 물결에 몸이 조금씩 흔들림
-    const bob = Math.sin(kick) * 0.035 * speedK;
-    const surge = Math.sin(time * 0.31) * 0.05;
+    const bob = Math.sin(kick) * 0.012 * speedK * sway;
+    const surge = Math.sin(time * 0.31) * 0.025 * sway;
     camera.position.copy(pos).addScaledVector(right, surge);
-    camera.position.y += bob + Math.sin(time * 0.5) * 0.03;
+    camera.position.y += bob + Math.sin(time * 0.5) * 0.015 * sway;
     // 수면 가까이에서는 파도에 몸이 오르내림
     camera.position.y += Math.sin(time * 1.15) * 0.08 * THREE.MathUtils.smoothstep(pos.y, -0.9, -0.2);
     camera.rotation.set(
-      pitch + Math.sin(kick * 2) * 0.006 * speedK,
-      yaw + Math.sin(time * 0.23) * 0.008,
-      Math.sin(kick) * 0.018 * speedK + Math.sin(time * 0.37) * 0.012
+      pitch + Math.sin(kick * 2) * 0.002 * speedK * sway,
+      yaw + Math.sin(time * 0.23) * 0.004 * sway,
+      (Math.sin(kick) * 0.006 * speedK + Math.sin(time * 0.37) * 0.006) * sway
     );
     camera.updateMatrixWorld();
   }
