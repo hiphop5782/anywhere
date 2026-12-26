@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=300';
+import { LITE, oceanTexture } from './ocean-textures.js?v=302';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -2878,6 +2878,9 @@ export const CREATURE_BUILDERS = {
   crocodile: buildCrocodile,
   nileperch: lone('nileperch', 1.7, 0.26, '#8d999e', { swim: 0.09, swimFreq: 2.4 }),
   tilapia: riverSchool('tilapia', 26, '#7f877a', { spread: [2.4, 1.0, 2.4], len: 0.4, freq: 6, amp: 0.02, scale: [0.7, 1.15], swirl: 0.25 }),
+  // 이벤트용(도감에는 안 나옴): 엄마 틸라피아 한 마리와 그 둘레를 따라다니는 아기 떼
+  tilapiamom: riverSchool('tilapia', 1, '#7f877a', { spread: [0.001, 0.001, 0.001], len: 0.4, freq: 6, amp: 0.02, scale: [1.3, 1.3], swirl: 0 }),
+  tilapiababy: riverSchool('tilapia', 16, '#8d9585', { spread: [0.45, 0.2, 0.45], len: 0.4, freq: 14, amp: 0.02, scale: [0.13, 0.19], swirl: 0.7 }),
   elephantfish: lone('elephantfish', 0.6, 0.07, '#5d534b', { swim: 0.03, swimFreq: 4 }),
   boto: () => (glbNodes.boto ? pod('boto', [[0, 0, 0], [1.7, -0.5, 1.6, 0.8]], { swim: 0.14, swimLen: 2.3, swimFreq: 3, swimAxis: 'y' }) : stub(2.3, 0.26, '#d98f90', '#f6c3bd')),
   manatee: buildManatee,
