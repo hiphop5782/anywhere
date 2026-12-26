@@ -6,7 +6,7 @@
 //      rio-christ (코르코바두 전망대·8m 기단·30m 아르데코 구세주 예수상).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=312';
+import { envCube, setEnvNight } from './landmark-models.js?v=313';
 import { attachLocalReflection } from './local-reflection.js?v=310';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
@@ -1012,11 +1012,47 @@ export function buildSydneyOperaHero(model, hideNodes, cutTriangles = null) {
   return { root, setNight };
 }
 
+function makeMarbleAshlarTex() {
+  return cachedCanvasTex('marbleAshlar', 512, (ctx, S) => {
+    ctx.fillStyle = '#f1ede4';
+    ctx.fillRect(0, 0, S, S);
+    const rows = 8;
+    const cols = 4;
+    const rh = S / rows;
+    const cw = S / cols;
+    for (let r = 0; r < rows; r++) {
+      const off = (r % 2) * (cw * 0.5);
+      for (let c = -1; c <= cols; c++) {
+        const h = Math.sin(r * 17.3 + c * 29.7) * 43758.5;
+        const f = h - Math.floor(h);
+        const l = Math.round(230 + (f - 0.5) * 18);
+        ctx.fillStyle = `rgb(${l + 4}, ${l + 1}, ${l - 6})`;
+        ctx.fillRect(c * cw + off + 1.5, r * rh + 1.5, cw - 3, rh - 3);
+      }
+      ctx.fillStyle = 'rgba(130, 120, 108, 0.22)';
+      ctx.fillRect(0, r * rh, S, 1.4);
+    }
+    // Delicate translucent Makrana marble grey-gold veining
+    ctx.strokeStyle = 'rgba(155, 146, 134, 0.14)';
+    ctx.lineWidth = 2;
+    for (let v = 0; v < 14; v++) {
+      ctx.beginPath();
+      ctx.moveTo(0, (v * 39) % S);
+      ctx.bezierCurveTo(S * 0.35, ((v * 67 + 40) % S), S * 0.65, ((v * 23 + 90) % S), S, ((v * 51) % S));
+      ctx.stroke();
+    }
+  });
+}
+
 // =========================================================================
-// 5. 아그라 타지마할 정밀 고증 (마크라나 대리석 기단·이완·양파 돔·4대 미나렛·양측 적사암 사원)
+// 5. 아그라 타지마할 정밀 고증 (마크라나 대리석·차르바그 4분 정원·사이프러스 수로·다르와자 대문)
 // =========================================================================
-export function buildAgraTajHero(model, hideNodes) {
+export function buildAgraTajHero(model, hideNodes, cutTriangles = null) {
   hideNodes(model, /^(ReflectPool|Plinth|MainHall|Iwan|DomeDrum|OnionDome|MainFinial|Minaret)/);
+  if (typeof cutTriangles === 'function') {
+    // 현대 건물 충돌 제거 + 차르바그 대칭 수로 정원 위로 솟은 평탄화 지형 깎아내기
+    cutTriangles(model, /_(Bldgs|Roofs|Roads)\b/, (x, y, z) => Math.abs(x) < 168 && z > -75 && z < 325);
+  }
   const groundAt = makeRayGroundFinder(model);
   const gz = groundAt(0, 0, 2.0);
   const root = new THREE.Group();
@@ -1024,97 +1060,165 @@ export function buildAgraTajHero(model, hideNodes) {
   root.position.set(0, gz - 0.5, 0);
 
   const B = {};
+  const B_nouv = {};
   // 적사암 하부 광장 플랫폼 (300m) + 95m×95m×7m 마크라나 백대리석 상단 기단
-  addBox(B, 'sandstone', 295, 1.8, 125, 0, 0.9, 0);
-  addBox(B, 'marble', 95, 7.0, 95, 0, 5.3, 0);
+  addBoxUV(B, 'sandstone', 298, 2.0, 128, 0, 1.0, 0, 0, 0, 0, 0.05);
+  addBoxUV(B, 'marble', 95, 7.0, 95, 0, 5.4, 0, 0, 0, 0, 0.055);
+  // 대리석 난간 모서리 기둥 & 기단 몰딩
+  addBoxUV(B, 'marble', 96.5, 0.9, 96.5, 0, 8.8, 0, 0, 0, 0, 0.06);
 
-  // 모서리 꺾인 팔각 주묘당 (56×56×33m) + 4면 대형 피슈타크 아치(Pishtaq)
-  addBox(B, 'marble', 56, 32, 56, 0, 24.8, 0);
-  addBox(B, 'marble', 62, 32, 42, 0, 24.8, 0, Math.PI / 4);
+  // 모서리 꺾인 팔각 주묘당 (56×56×33m) + 4면 대형 피슈타크 아치 + 양측 상하 2층 아치 감실
+  addBoxUV(B, 'marble', 56, 32, 56, 0, 24.8, 0, 0, 0, 0, 0.06);
+  addBoxUV(B, 'marble', 62, 32, 42, 0, 24.8, 0, Math.PI / 4, 0, 0, 0.06);
   for (let side = 0; side < 4; side++) {
     const a = (side * Math.PI) / 2;
     const fx = Math.sin(a) * 28.4;
     const fz = Math.cos(a) * 28.4;
-    addBox(B, 'marble', 24, 36.5, 4.0, fx, 27.0, fz, a);
-    addBox(B, 'arch', 14.5, 24.0, 2.6, Math.sin(a) * 28.0, 21.5, Math.cos(a) * 28.0, a);
+    const tx = Math.cos(a), tz = -Math.sin(a);
+    addBoxUV(B, 'marble', 24, 36.5, 4.0, fx, 27.0, fz, a, 0, 0, 0.06);
+    addBoxUV(B, 'arch', 14.5, 24.0, 2.6, Math.sin(a) * 27.8, 21.5, Math.cos(a) * 27.8, a, 0, 0, 0.08);
+    // 좌우 2층 아치 니치(Iwans flanking bays)
+    for (const s of [-1, 1]) {
+      for (const yy of [16.5, 31.0]) {
+        addBoxUV(B, 'arch', 5.2, 8.6, 1.8, Math.sin(a) * 27.9 + tx * (s * 17.5), yy, Math.cos(a) * 27.9 + tz * (s * 17.5), a, 0, 0, 0.08);
+      }
+    }
   }
 
   // 원통형 드럼(12m) + 우아한 구근(양파) 중앙 돔(35m) + 금동 핀니얼 상륜
-  const drum = new THREE.CylinderGeometry(13.8, 14.2, 11.5, 24);
+  const drum = new THREE.CylinderGeometry(13.8, 14.2, 11.5, 28);
   drum.translate(0, 46.5, 0);
-  addPart(B, 'marble', drum);
-  const onionG = new THREE.SphereGeometry(16.2, 24, 16);
+  addPartUV(B, 'marble', drum, 0.05);
+  const onionG = new THREE.SphereGeometry(16.2, 28, 18);
   onionG.scale(1.0, 1.24, 1.0);
   onionG.translate(0, 62.5, 0);
-  addPart(B, 'marble', onionG);
+  addPartUV(B, 'marble', onionG, 0.05);
   const domeTip = new THREE.ConeGeometry(4.2, 10.5, 16);
   domeTip.translate(0, 82.0, 0);
-  addPart(B, 'marble', domeTip);
+  addPartUV(B, 'marble', domeTip, 0.05);
   addStrut(B, 'gold', [0, 84, 0], [0, 95, 0], 0.45, 6);
 
-  // 지붕 4모서리 차트리(Chhatri) 팔각 정자 돔
+  // 지붕 4모서리 차트리(Chhatri) 기둥 4각 개방 정자 돔
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const cx = sx * 19.5;
       const cz = sz * 19.5;
-      addBox(B, 'marble', 9.0, 6.5, 9.0, cx, 44.0, cz);
-      const chD = new THREE.SphereGeometry(5.2, 14, 10);
-      chD.translate(cx, 50.2, cz);
-      addPart(B, 'marble', chD);
+      for (const dx of [-3.2, 3.2]) {
+        for (const dz of [-3.2, 3.2]) {
+          addBoxUV(B, 'marble', 0.9, 6.2, 0.9, cx + dx, 43.8, cz + dz, 0, 0, 0, 0.1);
+        }
+      }
+      addBoxUV(B, 'marble', 9.2, 1.4, 9.2, cx, 47.0, cz, 0, 0, 0, 0.08);
+      const chD = new THREE.SphereGeometry(5.2, 16, 10);
+      chD.translate(cx, 50.6, cz);
+      addPartUV(B, 'marble', chD, 0.06);
       addStrut(B, 'gold', [cx, 54.8, cz], [cx, 58.2, cz], 0.25, 5);
     }
   }
 
-  // 4개 모서리 41.6m 가늘어지는 원통 미나렛 (3층 발코니 + 차트리)
+  // 4개 모서리 41.6m 미나렛 (3층 발코니 + 개방 차트리 돔)
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const mx = sx * 43.0;
       const mz = sz * 43.0;
       const mBase = new THREE.CylinderGeometry(3.8, 4.4, 4.0, 8);
       mBase.translate(mx, 10.8, mz);
-      addPart(B, 'marble', mBase);
-      const mShaft = new THREE.CylinderGeometry(2.1, 3.6, 36.0, 14);
+      addPartUV(B, 'marble', mBase, 0.08);
+      const mShaft = new THREE.CylinderGeometry(2.1, 3.6, 36.0, 16);
       mShaft.translate(mx, 30.8, mz);
-      addPart(B, 'marble', mShaft);
+      addPartUV(B, 'marble', mShaft, 0.08);
       for (const by of [21, 33, 45]) {
         const ring = new THREE.CylinderGeometry(3.6, 3.2, 1.2, 12);
         ring.translate(mx, by, mz);
-        addPart(B, 'marble', ring);
+        addPartUV(B, 'marble', ring, 0.08);
       }
       const topD = new THREE.SphereGeometry(2.6, 12, 8);
       topD.translate(mx, 50.8, mz);
-      addPart(B, 'marble', topD);
+      addPartUV(B, 'marble', topD, 0.08);
+      addStrut(B, 'gold', [mx, 53.0, mz], [mx, 55.2, mz], 0.16, 5);
     }
   }
 
-  // 양쪽 적사암 사원 (서측 모스크 & 동측 자왑 대칭 게스트하우스)
+  // 양쪽 적사암 모스크 & 자왑 (백대리석 돔 3기 + 3연 이완 아치 + 모서리 차트리 소첨탑·아치 회랑으로 박스감 제거)
   for (const sx of [-1, 1]) {
     const px = sx * 108;
-    addBox(B, 'sandstone', 22, 17, 52, px, 10.5, 0);
+    addBoxUV(B, 'sandstone', 22, 17.5, 52, px, 10.6, 0, 0, 0, 0, 0.06);
+    addBoxUV(B, 'marble', 22.8, 1.4, 52.8, px, 19.6, 0, 0, 0, 0, 0.06);
+    addBoxUV(B, 'marble', 21.5, 1.0, 51.5, px, 2.2, 0, 0, 0, 0, 0.06);
     for (const dz of [-14, 0, 14]) {
-      const d = new THREE.SphereGeometry(dz === 0 ? 6.5 : 4.5, 12, 8);
-      d.translate(px, dz === 0 ? 22.5 : 21.0, dz);
-      addPart(B, 'marble', d);
+      addBoxUV(B, 'arch', 1.8, dz === 0 ? 13.5 : 9.8, dz === 0 ? 11.0 : 7.2, px - sx * 10.4, dz === 0 ? 8.8 : 7.2, dz, 0, 0, 0, 0.08);
+      addBoxUV(B, 'marble', 1.2, dz === 0 ? 15.0 : 11.2, dz === 0 ? 12.6 : 8.4, px - sx * 10.9, dz === 0 ? 9.6 : 7.8, dz, 0, 0, 0, 0.08);
+      const d = new THREE.SphereGeometry(dz === 0 ? 7.0 : 4.8, 14, 10);
+      d.scale(1.0, 1.18, 1.0);
+      d.translate(px, dz === 0 ? 23.4 : 21.6, dz);
+      addPartUV(B, 'marble', d, 0.06);
+      addStrut(B, 'gold', [px, dz === 0 ? 30.2 : 26.5, dz], [px, dz === 0 ? 33.0 : 28.6, dz], 0.16, 5);
+    }
+    for (const cz of [-25, 25]) {
+      for (const cx of [-10, 10]) {
+        const pil = new THREE.CylinderGeometry(0.9, 1.1, 21, 8);
+        pil.translate(px + cx, 11.5, cz);
+        addPartUV(B, 'sandstone', pil, 0.08);
+        const cap = new THREE.SphereGeometry(1.4, 8, 6);
+        cap.translate(px + cx, 22.8, cz);
+        addPartUV(B, 'marble', cap, 0.08);
+      }
     }
   }
 
-  // 남측 무굴 차르바그 반사 수로 + 중앙 분수대
-  addBox(B, 'marble', 18, 0.8, 220, 0, 0.8, 165);
-  addBox(B, 'pool', 14.5, 0.9, 214, 0, 0.95, 165);
+  // 남측 무굴 차르바그 대칭 4분 정원(275m) + 사암 산책로 + 중앙 백대리석 수반 & 청록 반영 수로
+  addBoxUV(B, 'garden', 292, 1.6, 240, 0, 0.95, 178, 0, 0, 0, 0.04);
+  addBoxUV(B, 'sandstone', 28, 1.9, 238, 0, 1.05, 178, 0, 0, 0, 0.05);
+  addBoxUV(B, 'sandstone', 288, 1.9, 20, 0, 1.05, 178, 0, 0, 0, 0.05);
+  addBoxUV(B, 'marble', 24, 2.2, 22, 0, 1.18, 178, 0, 0, 0, 0.06);
+  addBoxUV(B, 'marble', 13.5, 2.05, 226, 0, 1.12, 176, 0, 0, 0, 0.06);
+  addBoxUV(B, 'pool', 9.2, 2.15, 218, 0, 1.18, 176, 0, 0, 0, 0.06);
+  addBoxUV(B, 'pool', 180, 2.10, 6.2, 0, 1.18, 178, 0, 0, 0, 0.06);
 
-  const marbleMat = new THREE.MeshStandardMaterial({ name: 'WhiteMarble', color: 0xf4f0e8, roughness: 0.42, metalness: 0.08, emissive: 0xd99b4e, emissiveIntensity: 0 });
-  const sandstoneMat = new THREE.MeshStandardMaterial({ name: 'TajSandstone', color: 0x9b4d3e, roughness: 0.86, emissive: 0x7c2d12, emissiveIntensity: 0 });
-  const archMat = new THREE.MeshStandardMaterial({ name: 'TajIwanShadow', color: 0x2c2623, roughness: 0.78, emissive: 0xfbbf24, emissiveIntensity: 0 });
+  // 다르와자-이-라우자 적사암 남대문 (Charbagh 정문 @ z = +296)
+  addBoxUV(B, 'sandstone', 44, 22, 16, 0, 11.5, 298, 0, 0, 0, 0.05);
+  addBoxUV(B, 'arch', 12, 15, 16.6, 0, 8.2, 298, 0, 0, 0, 0.07);
+  addBoxUV(B, 'marble', 44.6, 2.2, 16.6, 0, 22.8, 298, 0, 0, 0, 0.06);
+  for (let cx = -12; cx <= 12; cx += 6) {
+    const ch = new THREE.SphereGeometry(2.1, 10, 7);
+    ch.translate(cx, 25.4, 298);
+    addPartUV(B, 'marble', ch, 0.08);
+  }
+
+  // 수로 양쪽 줄지어 선 지중해/인도 사이프러스 나무 36그루
+  for (let cz = 74; cz <= 278; cz += 14) {
+    if (Math.abs(cz - 178) < 16) continue;
+    for (const sx of [-1, 1]) {
+      const tx = sx * 19.5;
+      const tr = new THREE.CylinderGeometry(0.28, 0.42, 4.2, 6);
+      tr.translate(tx, 3.6, cz);
+      addPart(B_nouv, 'bark', tr);
+      const cp = new THREE.ConeGeometry(2.1, 11.5, 8);
+      cp.translate(tx, 10.0, cz);
+      addPart(B_nouv, 'cypress', cp);
+    }
+  }
+
+  const marbleMat = new THREE.MeshStandardMaterial({ name: 'WhiteMarble', color: 0xf7f3eb, map: makeMarbleAshlarTex(), roughness: 0.44, metalness: 0.06, emissive: 0xd99b4e, emissiveIntensity: 0 });
+  const sandstoneMat = new THREE.MeshStandardMaterial({ name: 'TajSandstone', color: 0x9b4d3e, map: makeTravertineTex(), roughness: 0.86, emissive: 0x7c2d12, emissiveIntensity: 0 });
+  const archMat = new THREE.MeshStandardMaterial({ name: 'TajIwanShadow', color: 0x261f1c, roughness: 0.82, emissive: 0xd97706, emissiveIntensity: 0 });
   const goldMat = new THREE.MeshStandardMaterial({ name: 'TajFinialGold', color: 0xfacc15, roughness: 0.25, metalness: 0.85, emissive: 0xf59e0b, emissiveIntensity: 0 });
-  const poolMat = new THREE.MeshStandardMaterial({ name: 'TajPondWater', color: 0x165b73, roughness: 0.14, metalness: 0.35 });
-  flushBuckets(root, B, { marble: marbleMat, sandstone: sandstoneMat, arch: archMat, gold: goldMat, pool: poolMat }, 'TajMahal');
+  const poolMat = new THREE.MeshStandardMaterial({ name: 'TajCharbaghMirror', color: 0x165b73, roughness: 0.10, metalness: 0.45, envMap: envCube(), envMapIntensity: 1.05 });
+  const gardenMat = new THREE.MeshStandardMaterial({ name: 'TajCharbaghLawn', color: 0x425f31, map: makeRomanPiazzaTex(), roughness: 0.94 });
+  const barkMat = new THREE.MeshStandardMaterial({ name: 'TajCypressBark', color: 0x4d3426, roughness: 0.95 });
+  const cypressMat = new THREE.MeshStandardMaterial({ name: 'TajCypressLeaf', color: 0x2e4a27, roughness: 0.90 });
+
+  flushBucketsUV(root, B, { marble: marbleMat, sandstone: sandstoneMat, arch: archMat, gold: goldMat, pool: poolMat, garden: gardenMat }, 'TajMahal');
+  flushBuckets(root, B_nouv, { bark: barkMat, cypress: cypressMat }, 'TajTrees');
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
-    marbleMat.emissiveIntensity = 0.24 * lit;
-    sandstoneMat.emissiveIntensity = 0.16 * lit;
+    marbleMat.emissiveIntensity = 0.22 * lit;
+    sandstoneMat.emissiveIntensity = 0.14 * lit;
     archMat.emissiveIntensity = 0.55 * lit;
     goldMat.emissiveIntensity = 0.65 * lit;
+    cypressMat.color.setHex(0x2e4a27).lerp(new THREE.Color(0x161f1d), b * 0.8);
+    gardenMat.color.setHex(0x425f31).lerp(new THREE.Color(0x1b2321), b * 0.78);
   }
   setNight(0);
   return { root, setNight };
