@@ -529,15 +529,69 @@ def ray_common(sid, S, y_front, y_back, th, top_fn, bot_col, tail_len, tail_col,
 
 @species
 def build_stingray():
-    # 푸른점가오리: 황갈색 원반에 선명한 파란 점, 꼬리에 파란 줄 두 개
+    # 푸른점가오리(리본꼬리가오리): 앞뒤로 조금 긴 타원 원반, 가운데 몸통이 볼록, 위로 솟은 금빛 눈과 그 뒤 숨구멍,
+    # 크기가 제각각인 파란 점(옅은 테두리), 꼬리 양옆 파란 줄, 꼬리 아래 지느러미 주름, 꼬리 위 가시, 뒤쪽 배지느러미
+    S = 0.3
+    yf = lambda s: 0.36 * math.sqrt(max(0.0, 1 - s * s)) ** 0.8
+    yb = lambda s: -0.31 * math.sqrt(max(0.0, 1 - s * s)) ** 0.8
+    th_top = lambda s, v: 0.055 * (1 - s * s) ** 3 + 0.012 * (1 - s * s)
+    th_bot = lambda s, v: 0.018 * (1 - s * s) ** 1.6
+
+    def surf_z(x, y):
+        s = x / S
+        f, b = yf(s), yb(s)
+        v = min(max((f - y) / (f - b), 0.0), 1.0)
+        return th_top(s, v) * math.sqrt(v * (1 - v)) * 2
+
     def top(U, K, N):
-        col = mix(C('#a07c45'), C('#c49a5a'), N)
-        cen = random_centers(55, 12, 0.9)
+        rr = np.sqrt(((U - 0.5) * 1.1) ** 2 + (K - 0.52) ** 2)
+        base = mix(C('#c9a15c'), C('#8c6835'), smooth(0.42, 0.1, rr))
+        base = mix(base, C('#a47c45'), N * 0.5)
+        cen = random_centers(95, 21, 0.95)
         d1, d2, idx = cells_pattern(U, K, cen)
-        return mix(col, C('#2f7bf0'), smooth(0.03, 0.018, d1))
-    ray_common('stingray', 0.3, lambda s: 0.33 * math.sqrt(max(0, 1 - s * s)) ** 0.9, lambda s: -0.3 * math.sqrt(max(0, 1 - s * s)) ** 0.9,
-               0.045, top, '#f1ece0', 0.5, '#9a7a48', round_=True,
-               stripe=lambda U, K, N: np.where((np.abs(U - 0.25) < 0.06)[..., None] | (np.abs(U - 0.75) < 0.06)[..., None], C('#2f7bf0'), full(U.shape, C('#9a7a48'))))
+        size = 0.014 + 0.016 * ((idx * 37 % 11) / 10.0) * (1 - smooth(0.3, 0.5, rr) * 0.5)
+        halo = smooth(size + 0.012, size + 0.003, d1)
+        spot = smooth(size, size - 0.004, d1)
+        col = mix(base, C('#a9d6ff'), halo * 0.5)
+        return mix(col, C('#1c6ff0'), spot)
+
+    disc = ray_disc('disc', S, yf, yb, th_top, th_bot)
+    planar_uv(disc, 0, 1, (-S, S, yb(0), yf(0)))
+    finish(disc, mt('stingray_top', tex('stingray_top', top, 512, seed=31), rough=0.42, spec=0.6), mt('stingray_bot', col='#f1ece0', rough=0.6))
+    mat_by(disc, lambda c, n: 0 if c.z >= 0 else 1)
+    skin = mt('stingray_skin', col='#b48d50', rough=0.45)
+    parts = [disc]
+    # 눈: 원반 위로 볼록 솟은 눈두덩 위에 금빛 눈. 바로 뒤에 숨 쉬는 구멍(숨구멍)
+    for sx, nm in ((1, 'R'), (-1, 'L')):
+        ex, ey = sx * 0.052, yf(0) - 0.095
+        ez = surf_z(ex, ey)
+        lid = sphere(f'lid{nm}', (ex, ey, ez - 0.002), (0.024, 0.03, 0.016), 14, 10)
+        lid.data.materials.append(skin)
+        parts.append(lid)
+        parts += eye(f'eye{nm}', (ex, ey + 0.002, ez + 0.009), 0.016, '#d8b04a', (sx * 0.55, 0.35, 0.75), pupil_shape=(0.45, 0.62, 0.45))
+        sy = ey - 0.05
+        hole = sphere(f'spiracle{nm}', (sx * 0.058, sy, surf_z(sx * 0.058, sy) + 0.001), (0.011, 0.015, 0.004), 12, 8)
+        hole.data.materials.append(mt(f'spiracle{nm}_m', col='#2b1d10', rough=0.7))
+        parts.append(hole)
+    # 배지느러미: 원반 뒤 꼬리 뿌리 양옆에 작은 날개
+    for sx in (-1, 1):
+        parts.append(fin(f'pelvic{sx}', [(sx * 0.02, yb(0.1) + 0.03, -0.004), (sx * 0.09, yb(0.3) + 0.02, -0.004), (sx * 0.075, yb(0) - 0.035, -0.006), (sx * 0.028, yb(0) - 0.03, -0.005)], skin, 0.008, 0, 1))
+    # 꼬리: 원반 길이만큼, 뿌리는 굵고 납작. 양옆으로 파란 줄
+    y0 = yb(0) + 0.05
+    L = 0.44
+    tail_tex = tex('stingray_tail', lambda U, K, N: mix(full(U.shape, C('#a8834a')), C('#1c6ff0'),
+                   ((np.abs(U - 0.25) < 0.05) | (np.abs(U - 0.75) < 0.05)) * smooth(0.08, 0.18, K) * (1 - smooth(0.85, 0.97, K))), 256)
+    tail = loft('tail', [(0, y0, 0.012), (0, y0 - L * 0.3, 0.008), (0, y0 - L * 0.65, 0.003), (0, y0 - L, 0.0)],
+                [(0.034, 0.02, 0.012), (0.02, 0.012, 0.008), (0.01, 0.006, 0.005), (0.0015, 0.0015, 0.0015)], 10)
+    finish(tail, mt('stingray_tailm', tail_tex, rough=0.45))
+    parts.append(tail)
+    # 꼬리 아래 지느러미 주름 (리본처럼 뒤쪽 절반을 따라 붙음)
+    parts.append(fin('fold', [(0, y0 - L * 0.42, -0.002), (0, y0 - L * 0.96, -0.001), (0, y0 - L * 0.9, -0.016), (0, y0 - L * 0.55, -0.024)], mt('stingray_fold', col='#2c4f86', rough=0.5), 0.004, 0, 1))
+    # 꼬리 위 독가시
+    spine = loft('spine', [(0, y0 - L * 0.3, 0.014), (0, y0 - L * 0.38, 0.017), (0, y0 - L * 0.46, 0.019)], [(0.004, 0.003, 0.002), (0.0025, 0.002, 0.0015), (0.0005, 0.0005, 0.0005)], 6)
+    finish(spine, mt('stingray_spine', col='#e9dfc4', rough=0.35))
+    parts.append(spine)
+    export('stingray', [join(parts, 'body')])
 
 
 @species

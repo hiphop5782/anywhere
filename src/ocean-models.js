@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=309';
+import { LITE, oceanTexture } from './ocean-textures.js?v=310';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -571,7 +571,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 10;
+const GLB_VERSION = 11;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -900,6 +900,12 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
         const fz = f.z * long;
         d.position.set(f.x * wide + Math.sin(w1) * 0.5 - 0.5 * school.curve * fz * fz, f.y * wide + Math.sin(w3) * 0.25, fz + Math.cos(w2) * 0.5);
         dodge(f, dt);
+        if (school.floor) {
+          // 바위·산호를 만나면 그 위로 떠올랐다가 지나가면 천천히 제 높이로
+          const need = Math.max(0, school.floor(d.position.x, d.position.z) - d.position.y);
+          f.lift = (f.lift || 0) + (need - (f.lift || 0)) * Math.min(1, dt * (need > (f.lift || 0) ? 8 : 1.2));
+          d.position.y += Math.max(f.lift, need);
+        }
         fear = Math.max(fear, f.w);
         // 저마다 실제로 움직이는 쪽을 봄
         const vx = Math.cos(w1) * 0.5 * swirl - school.curve * fz * speed;
@@ -2255,7 +2261,7 @@ function buildHumpback() {
 }
 
 // 가오리: round=true 면 둥근 원반(바닥 가오리), 아니면 날개형(헤엄치는 가오리)
-function buildRay({ id, span, length, color, spot = null, spotK = 0.7, round = false, tail = 1.6, scale = 1 }) {
+function buildRay({ id, span, length, color, spot = null, spotK = 0.7, round = false, tail = 1.6, scale = 1, ripple = 0 }) {
   const rig = id && glbRig(id);
   if (rig) {
     rig.group.scale.setScalar(scale);
@@ -2264,6 +2270,13 @@ function buildRay({ id, span, length, color, spot = null, spotK = 0.7, round = f
       group: rig.group,
       animate: wingFlap(rig.group, (x, z, t) => {
         const u = x / half;
+        if (ripple) {
+          // 원반 가장자리 전체가 앞에서 뒤로 물결치며 나아감 (몸통 가운데는 거의 안 움직임)
+          if (z > length * 0.5) return 0;
+          const rr = Math.min(1.05, Math.hypot(u, z / (length * 0.5)));
+          const edge = Math.max(0, rr - 0.35) / 0.65;
+          return Math.sin(t * 2.2 - z * 9 - Math.abs(u) * 2) * ripple * edge * edge;
+        }
         return Math.sin(t * (round ? 1.6 : 1) - z * (round ? 6 : 1.4)) * (round ? 0.03 : 0.22 * span * 0.25) * u * u;
       }, length * 0.5)
     };
@@ -3119,7 +3132,7 @@ export const CREATURE_BUILDERS = {
   hammerhead: buildHammerhead,
   sunfish: buildSunfish,
   humpback: buildHumpback,
-  stingray: () => buildRay({ id: 'stingray', span: 0.6, length: 0.65, color: '#b08a52', spot: '#2563eb', spotK: 0.75, round: true, tail: 0.5, scale: 1.2 }),
+  stingray: () => buildRay({ id: 'stingray', span: 0.6, length: 0.56, color: '#b08a52', spot: '#2563eb', spotK: 0.75, round: true, tail: 0.5, scale: 1.2, ripple: 0.028 }),
   eagleray: () => buildRay({ id: 'eagleray', span: 2.4, length: 1.2, color: '#2a2f3a', spot: '#f8fafc', spotK: 0.8, tail: 2.6 }),
   batray: () => buildRay({ id: 'batray', span: 1.5, length: 0.9, color: '#3a3530', tail: 1.2 }),
   moray: buildMoray,
