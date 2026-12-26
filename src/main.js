@@ -21,7 +21,7 @@ import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES
 import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=304';
 import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=304';
 import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=304';
-import { createSpaceTour } from './space-tour.js?v=304';
+import { createSpaceTour } from './space-tour.js?v=305';
 import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=304';
 import {
   createSunTexture,

@@ -44,8 +44,8 @@ const EVENT_TIME = {
   'solar-storm': { dur: 56, ground: 0, progress: true, follow: 16, linger: 8 },
   dart: { dur: 52, ground: 0, progress: true, follow: 7, linger: 6 }
 };
-const PLANET_TIME = 30;
-const MOON_TIME = 20; // 위성은 조금 짧게
+const PLANET_TIME = 36; // 카메라가 날아가는 12초 뒤에 글이 뜨니 그만큼 더 머묾
+const MOON_TIME = 28; // 위성은 조금 짧게
 const FLY_TIME = 12; // 카메라가 다음 곳으로 옮겨 가는 시간 (급하게 휙 가지 않게)
 const BLEND_TIME = 8.5; // 이벤트 장면으로 들어가거나 땅→우주로 올라갈 때 부드럽게 이어 붙이는 시간
 const DAY = 86400000;
@@ -124,19 +124,91 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
 
-  function setTitle(main, sub) {
-    titleEl.classList.remove('show');
-    clearTimeout(titleEl._t);
-    titleEl._t = setTimeout(() => {
-      titleEl.querySelector('strong').textContent = main;
-      fitOneLine(titleEl.querySelector('strong'));
-      const subEl = titleEl.querySelector('span');
-      subEl.textContent = sub || '';
-      subEl.hidden = !sub; // 설명이 없으면 빈 줄도 안 남게
-      titleEl.classList.add('show');
-    }, 400);
+  // 제목·설명은 카메라가 다 옮겨 간 뒤에 띄움: 장면 시작 땐 숨기고 글만 준비해 두었다가 도착하면 revealCaption()
+  let pending = null;
+  let safeFrac = 0.6; // 화면 가운데에서 제목 아래·설명 위까지 남는 높이 (반높이 대비 비율)
+  let swapT = null;
+  let curLines = [];
+  let shown = null;
+  // 장면 도중 카메라가 다시 크게 옮겨 갈 때(땅 → 우주): 글을 잠깐 내렸다가 도착하면 다시 띄움
+  function holdCaption() {
+    if (!shown) return;
+    const p = cardEl.querySelector('p').textContent;
+    const lines = cardEl.classList.contains('show') && p ? [p] : [];
+    hideCaption();
+    pending = { ...shown, lines };
+    curLines = lines;
+    shown = null;
   }
-  function setCard(lines) {
+  window.addEventListener('resize', () => {
+    if (active && !pending) measureSafe(curLines);
+  });
+  function hideCaption() {
+    clearTimeout(titleEl._t);
+    clearTimeout(cardTimer);
+    titleEl.classList.remove('show');
+    cardEl.classList.remove('show');
+  }
+  function setCaption(main, sub, lines) {
+    hideCaption();
+    pending = { main, sub, lines };
+    curLines = lines;
+    shown = null;
+    // 앞 장면 글자가 사라지는 동안(1.4초)은 그대로 두고, 그 뒤에 새 글을 넣어 크기를 잼 (화면엔 안 보임)
+    clearTimeout(swapT);
+    swapT = setTimeout(() => {
+      if (pending && pending.main === main) {
+        fillTitle(main, sub);
+        measureSafe(lines);
+      }
+    }, 1500);
+    fillTitle(null);
+    measureSafe(lines, true);
+  }
+  function fillTitle(main, sub) {
+    if (main == null) return;
+    titleEl.querySelector('strong').textContent = main;
+    fitOneLine(titleEl.querySelector('strong'));
+    const subEl = titleEl.querySelector('span');
+    subEl.textContent = sub || '';
+    subEl.hidden = !sub; // 설명이 없으면 빈 줄도 안 남게
+  }
+  // 제목 아래 끝 ~ 설명 카드 위 끝 사이에 대상이 들어가도록, 그 사이 높이를 잼
+  function measureSafe(lines, guess = false) {
+    const H = window.innerHeight || 1;
+    let titleBottom;
+    if (guess) {
+      // 아직 앞 장면 글자가 남아 있을 때: 제목 한 줄 + 설명 한 줄 높이로 어림
+      const fs = Math.min(58, Math.max(28, window.innerWidth * 0.05));
+      const ss = Math.min(22, Math.max(15, window.innerWidth * 0.02));
+      titleBottom = H * 0.12 + fs * 1.25 + (pending?.sub ? ss * 1.5 + 6 : 0);
+    } else {
+      titleBottom = titleEl.getBoundingClientRect().bottom - 10; // .show 전엔 10px 아래로 내려가 있음
+    }
+    const p = cardEl.querySelector('p');
+    const keep = p.textContent;
+    let cardH = 0;
+    for (const l of lines || []) {
+      p.textContent = l;
+      cardH = Math.max(cardH, cardEl.offsetHeight);
+    }
+    if (cardEl.classList.contains('show')) p.textContent = keep;
+    const cardTop = cardH ? H * 0.93 - cardH : H;
+    const gap = H * 0.025; // 글자와 대상 사이 여유
+    const half = Math.min(H / 2 - titleBottom - gap, cardTop - gap - H / 2);
+    safeFrac = THREE.MathUtils.clamp(half / (H / 2), 0.3, 0.92);
+  }
+  function revealCaption() {
+    if (!pending) return;
+    const { main, sub, lines } = pending;
+    pending = null;
+    shown = { main, sub };
+    clearTimeout(swapT);
+    fillTitle(main, sub);
+    titleEl._t = setTimeout(() => titleEl.classList.add('show'), 60);
+    setCard(lines, 1600);
+  }
+  function setCard(lines, delay = 2600) {
     clearTimeout(cardTimer);
     cardEl.classList.remove('show');
     let k = 0;
@@ -149,7 +221,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
         cardTimer = setTimeout(next, 900);
       }, 9000);
     };
-    cardTimer = setTimeout(next, 2600);
+    cardTimer = setTimeout(next, delay);
   }
   function renderNews() {
     const list = upcomingSkyEvents(new Date(), 60).slice(0, 2);
@@ -202,13 +274,22 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   function bodyRadius(id) {
     return bodyEntries.get(id).mesh.getWorldScale(scaleV).x;
   }
+  // 제목·설명 카드에 가리지 않을 만큼 떨어지는 거리: 위아래는 글자 사이 높이에, 좌우는 화면 폭 안에 들어가게
+  function fitDist(r, ringed) {
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const aV = Math.atan(tanV * safeFrac);
+    const aH = Math.atan(tanV * camera.aspect * 0.9);
+    const rV = r * (ringed ? 1.3 : 1.04); // 고리는 비스듬히 봐서 위아래로 조금 더 큼
+    const rH = r * (ringed ? 2.5 : 1.04);
+    return Math.max(rV / Math.sin(aV), rH / Math.sin(aH));
+  }
   // 행성 주위를 도는 카메라 자리 (해 쪽에서 비스듬히: 낮과 밤 경계가 보이게)
   function orbitPose(id, time, outPos, outTarget) {
     bodyPos(id, outTarget);
     const r = bodyRadius(id);
     const e = bodyEntries.get(id);
     const ringed = e.data.hasRings;
-    const dist = r * (id === 'sun' ? 3.6 : ringed ? 6.2 : 4.3) + 0.6;
+    const dist = Math.max(r * (id === 'sun' ? 3.6 : ringed ? 6.2 : 4.3) + 0.6, fitDist(r, ringed));
     const sunAng = id === 'sun' ? 0 : Math.atan2(-outTarget.z, -outTarget.x);
     let ang = sunAng + 0.85 + time * 0.02;
     const parentId = e.data.type === 'moon' ? e.data.parentId : null;
@@ -296,15 +377,13 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     if (step.kind === 'overview') {
       state.isPlaying = true;
       state.speedMultiplier = 0.25;
-      setTitle('🌌 우리 태양계 여행');
-      setCard([]);
-      step.dur = 16;
+      setCaption('🌌 우리 태양계 여행', '', []);
+      step.dur = 22;
     } else if (step.kind === 'planet') {
       state.isPlaying = true;
       state.speedMultiplier = 0.04;
       const d = bodyEntries.get(step.id).data;
-      setTitle(`${d.emoji} ${d.name}`, d.nickname || '');
-      setCard([d.desc, d.fact].filter(Boolean));
+      setCaption(`${d.emoji} ${d.name}`, d.nickname || '', [d.desc, d.fact].filter(Boolean));
       step.dur = step.moon ? MOON_TIME : PLANET_TIME;
     } else {
       const cfg = EVENT_TIME[step.event];
@@ -320,13 +399,11 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       const desc = document.getElementById('event-desc')?.textContent || '';
       if (step.real) {
         const r = step.real;
-        setTitle(`${r.title}`, `${dateText(r.date)} (${whenText(r.diff)}) 실제로 일어나요`);
-        setCard([r.desc, desc].filter(Boolean));
+        setCaption(`${r.title}`, `${dateText(r.date)} (${whenText(r.diff)}) 실제로 일어나요`, [r.desc, desc].filter(Boolean));
       } else {
-        setTitle(title);
-        setCard([cleanDesc(desc)].filter(Boolean));
-        step.lastDesc = desc;
+        setCaption(title, '', [cleanDesc(desc)].filter(Boolean));
       }
+      step.lastDesc = desc;
     }
   }
 
@@ -356,6 +433,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       const k = ease(Math.min(1, t / FLY_TIME));
       camera.position.lerpVectors(fromPos, tmp, k);
       controls.target.lerpVectors(fromTarget, tmp2.set(0, 0, 0), k);
+      if (k >= 1) revealCaption();
     } else if (step.kind === 'planet') {
       orbitPose(step.id, t, tmp, tmp2);
       const k = ease(Math.min(1, t / FLY_TIME));
@@ -364,6 +442,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       const rWant = THREE.MathUtils.lerp(fromPos.length(), tmp.length(), k) * 0.92;
       if (k < 1 && camera.position.length() < rWant) camera.position.setLength(rWant);
       controls.target.lerpVectors(fromTarget, tmp2, k);
+      if (k >= 1) revealCaption();
     } else {
       const cfg = step.cfg;
       if (cfg.playAt && t >= cfg.playAt && !step.played) {
@@ -376,6 +455,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
         fromPos.copy(camera.position);
         fromTarget.copy(controls.target);
         eventsController.setEarthViewpoint(false); // 땅에서 본 다음 우주에서 보기
+        holdCaption();
         step.blendT = 0;
         step.vPos = null;
       }
@@ -395,6 +475,9 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
           bodyPos(cfg.followBody, focus);
           if (step.lastFocus) controls.target.add(tmp2.copy(focus).sub(step.lastFocus)); // 지구가 움직인 만큼 같이 이동
           step.lastFocus = (step.lastFocus || new THREE.Vector3()).copy(focus);
+          // 지구가 화면을 꽉 채우면 제목·설명이 지구를 덮으니, 글자 사이에 들어갈 만큼 천천히 물러남
+          const need = fitDist(bodyRadius(cfg.followBody), false);
+          if (tmp.length() < need) tmp.setLength(THREE.MathUtils.lerp(tmp.length(), need, 1 - Math.exp(-sDt * 0.8)));
         } else if (cfg.follow && eventsController.getFocus?.(focus)) {
           if (cfg.focusMix) focus.multiplyScalar(cfg.focusMix); // 해(원점) 쪽으로 당긴 지점을 봄
           const want = cfg.follow + (cfg.followScale ? focus.length() * cfg.followScale : 0);
@@ -418,9 +501,11 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
           if (k >= 1) step.blendT = -1;
         }
       }
+      // 카메라가 이벤트 자리에 닿으면 (땅에서 보는 장면은 바로 잘라 붙으니 잠깐 뒤에) 제목·설명
+      if (step.blendT < 0 && (step.lifted || !cfg.ground || t > 1.2)) revealCaption();
       // 이벤트 설명이 단계별로 바뀌면 자막도 바꿈
       const live = document.getElementById('event-desc')?.textContent || '';
-      if (!step.real && live && live !== step.lastDesc && t > 3) {
+      if (!step.real && !pending && live && live !== step.lastDesc && t > 3) {
         step.lastDesc = live;
         clearTimeout(cardTimer);
         cardEl.querySelector('p').textContent = cleanDesc(live);
@@ -467,10 +552,10 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     if (step && step.kind === 'event') eventsController.exitEvent();
     eventsController.setTourCamera?.(false);
     step = null;
-    clearTimeout(cardTimer);
-    clearTimeout(titleEl._t);
-    titleEl.classList.remove('show');
-    cardEl.classList.remove('show');
+    pending = null;
+    shown = null;
+    clearTimeout(swapT);
+    hideCaption();
     document.body.classList.remove('space-show');
     setAsteroidsHidden?.(false);
     state.isPlaying = saved.isPlaying;
