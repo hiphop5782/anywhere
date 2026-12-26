@@ -293,21 +293,22 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
 
   // 1) Roads -> vehicles + roadside streetlights
   if (roadMeshes.length > 0) {
-    const rGrid = rasterMeshGroup(roadMeshes, inv, minX, minZ, maxX, maxZ, 3.0, clipR * 0.96, [cx, cz]);
+    const rCell = Math.max(3.0, (clipR * 2) / 1100);
+    const rGrid = rasterMeshGroup(roadMeshes, inv, minX, minZ, maxX, maxZ, rCell, clipR * 0.96, [cx, cz]);
     if (rGrid) {
       const edgeDist = chamferDistOut(rGrid.occ, rGrid.nx, rGrid.nz, rGrid.cell, true);
       const rawRoutes = traceCenterlineCorridors(rGrid, edgeDist, {
-        minHalfW: 3.8,
+        minHalfW: rCell * 1.25,
         stepLen: 22,
         minLen: 95,
-        maxRoutes: 18,
+        maxRoutes: clipR > 1500 ? 22 : 18,
         yLift: 0.14,
         dedupeR: 32
       });
       for (const pts of rawRoutes) trafficRoutes.push(pts);
 
       // Well-spaced streetlights along outer edges of real asphalt roads
-      const { occ, topY, nx, nz, minX: rx0, minZ: rz0, cell: rCell } = rGrid;
+      const { occ, topY, nx, nz, minX: rx0, minZ: rz0, cell: gCell } = rGrid;
       const LAMP_SPACING = 44;
       const lCell = LAMP_SPACING;
       const lampSeen = new Set();
@@ -316,8 +317,8 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
           if (streetlights.length >= 135) break;
           const k = j * nx + i;
           if (!occ[k] || edgeDist[k] > 3.2 || topY[k] < -1e6) continue;
-          const lx = rx0 + i * rCell;
-          const lz = rz0 + j * rCell;
+          const lx = rx0 + i * gCell;
+          const lz = rz0 + j * gCell;
           if (hash2(lx * 0.13, lz * 0.17) > 0.65) continue;
           const gx = Math.round(lx / lCell);
           const gz = Math.round(lz / lCell);
@@ -376,9 +377,10 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
 
   // 3) Water -> river cruises / ferries strictly in deep open channels away from shores & land
   if (waterMeshes.length > 0) {
-    const wGrid = rasterMeshGroup(waterMeshes, inv, minX, minZ, maxX, maxZ, 10.0, clipR * 1.05, [cx, cz]);
+    const wCell = Math.max(10.0, (clipR * 2) / 500);
+    const wGrid = rasterMeshGroup(waterMeshes, inv, minX, minZ, maxX, maxZ, wCell, clipR * 1.05, [cx, cz]);
     if (wGrid) {
-      const lGrid = landMeshes.length > 0 ? rasterMeshGroup(landMeshes, inv, minX, minZ, maxX, maxZ, 10.0, clipR * 1.05, [cx, cz]) : null;
+      const lGrid = landMeshes.length > 0 ? rasterMeshGroup(landMeshes, inv, minX, minZ, maxX, maxZ, wCell, clipR * 1.05, [cx, cz]) : null;
       if (lGrid) {
         for (let k = 0; k < wGrid.occ.length; k++) {
           if (wGrid.occ[k] && lGrid.occ[k] && lGrid.topY[k] > wGrid.topY[k] - 0.15) {

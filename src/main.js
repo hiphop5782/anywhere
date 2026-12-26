@@ -3,26 +3,26 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=307';
+import { createPerfGovernor } from './perf-governor.js?v=309';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=307';
-import { CONSTELLATIONS } from './data/constellations.js?v=307';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=307';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=307';
-import { createSpaceEventsController } from './events.js?v=307';
-import { createCityDioramaController } from './city.js?v=307';
-import { createOceanController } from './ocean.js?v=307';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=307';
-import { DIVE_SITES } from './data/ocean.js?v=307';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=307';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=307';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=307';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=307';
-import { createSpaceTour } from './space-tour.js?v=307';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=307';
+import { CELESTIAL_BODIES } from './data/planets.js?v=309';
+import { CONSTELLATIONS } from './data/constellations.js?v=309';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=309';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=309';
+import { createSpaceEventsController } from './events.js?v=309';
+import { createCityDioramaController } from './city.js?v=309';
+import { createOceanController } from './ocean.js?v=309';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=309';
+import { DIVE_SITES } from './data/ocean.js?v=309';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=309';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=309';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=309';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=309';
+import { createSpaceTour } from './space-tour.js?v=309';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=309';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -120,9 +120,9 @@ function ensureCityComposer() {
   cityComposer.addPass(new RenderPass(scene, camera));
   cityBloomPass = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.26,
-    0.52,
-    0.92
+    0.24,
+    0.46,
+    0.94
   );
   cityComposer.addPass(cityBloomPass);
   cityComposer.addPass(new OutputPass());
@@ -4143,6 +4143,7 @@ function enterCityDiorama(landmark) {
   globeCitiesEl?.classList.add('hidden');
 
   cityController.enter(landmark);
+  if (skyLook?.group) skyLook.group.visible = false;
   perf.kick();
   syncCityModeMenuUI(true);
   if (globeTitleEl) globeTitleEl.textContent = `${landmark.emoji} ${landmark.name} (${landmark.city} · 3D 시뮬레이션)`;
@@ -4155,6 +4156,7 @@ function exitCityDiorama(restoreGlobe = true) {
   if (!state.cityMode) return;
   state.cityMode = false;
   cityController.exit();
+  if (skyLook?.group) skyLook.group.visible = true;
   disposeCityComposer();
   syncCityModeMenuUI(false);
   globeLandmarksBarEl?.classList.remove('city-sim-bar');
@@ -5417,16 +5419,17 @@ function applyShareParamsFromUrl() {
 
   if (mode === 'ocean') {
     enterEarthGlobeMode('earth');
-    // 📺 순회 모드 주소로 처음 들어오면(보던 자리 v 가 없으면) 첫 바다는 무작위
-    enterOceanDive(params.get('tv') === '1' && !params.get('v') ? 'random' : params.get('id'));
+    // 📺 순회 모드 주소(tv=1)로 들어오면 주소에 적힌 바다·자리와 상관없이 첫 바다는 늘 무작위
+    const tvStart = params.get('tv') === '1';
+    enterOceanDive(tvStart ? 'random' : params.get('id'));
     const pose = (params.get('v') || '').split('_').map(Number);
-    if (state.oceanMode && pose.length === 5 && pose.every(Number.isFinite)) {
+    if (state.oceanMode && !tvStart && pose.length === 5 && pose.every(Number.isFinite)) {
       oceanController.restorePose(pose);
     }
     if (state.oceanMode) {
       const wx = params.get('wx');
       oceanController.applyOptions({ weather: wx === 's' ? 'sunset' : wx === 'r' ? 'rain' : null, show: params.get('tv') === '1',
-        met: params.get('mt'),
+        met: tvStart ? '' : params.get('mt'),
         auto: params.get('as') === '1',
         follow: params.get('fl'),
         hidden: params.get('ui') === '0'
@@ -5722,7 +5725,8 @@ function animate() {
   if (!perf.beginFrame()) return; // 30fps 고정 단계: 이번 프레임은 건너뜀
   const dt = Math.min(clock.getDelta(), 0.05);
   planetLook.update(dt);
-  skyLook.update(dt, camera);
+  if (skyLook?.group) skyLook.group.visible = !state.cityMode;
+  if (!state.cityMode) skyLook.update(dt, camera);
   const now = state.realTimeMode ? new Date() : null;
   const utcHours = now
     ? now.getUTCHours() +
