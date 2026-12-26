@@ -490,10 +490,16 @@ def build_manta():
     finish(disc, mt('manta_top', tex('manta_top', manta_top, 512, seed=8), rough=0.55), mt('manta_bot', tex('manta_bot', manta_bot, 512, seed=9), rough=0.6))
     mat_by(disc, lambda c, n: 0 if c.z >= 0 else 1)
     dark = mt('manta_dark', col='#1d2128', rough=0.55)
-    lobes = [fin(f'lobe{s}', [(s * 0.28, 0.98, 0.02), (s * 0.48, 1.42, -0.06), (s * 0.4, 1.5, -0.08), (s * 0.22, 1.08, 0.0)], dark, 0.035, 0, 1) for s in (-1, 1)]
+    yf = lambda x: 1.0 - 1.4 * abs(x / S) ** 1.15  # 원반 앞 가장자리
+    # 머리지느러미: 뿌리를 원반 앞 가장자리 속에 묻어 몸에 붙임 (전에는 앞에 10cm 떠 있었음)
+    lobes = [fin(f'lobe{s}', [(s * 0.2, yf(0.2) - 0.06, 0.01), (s * 0.46, yf(0.46) - 0.06, 0.0), (s * 0.5, yf(0.46) + 0.44, -0.07), (s * 0.34, yf(0.34) + 0.42, -0.08)], dark, 0.035, 0, 1) for s in (-1, 1)]
     tail = loft('tail', [(0, -1.15, 0.05), (0, -2.0, 0.03), (0, -3.2, 0.0)], [(0.04, 0.04, 0.04), (0.022, 0.022, 0.022), (0.006, 0.006, 0.006)], 8)
     finish(tail, dark)
-    eyes = eye('eyeR', (0.52, 0.62, 0.06), 0.045, '#1a1a1a', (1, 0, 0.2)) + eye('eyeL', (-0.52, 0.62, 0.06), 0.045, '#1a1a1a', (-1, 0, 0.2))
+    # 눈: 머리 양옆, 머리지느러미 바로 뒤 가장자리에 반쯤 튀어나오게 (전에는 몸 속에 파묻혀 안 보였음)
+    eyes = []
+    for s, nm in ((1, 'R'), (-1, 'L')):
+        ex = 0.5
+        eyes += eye(f'eye{nm}', (s * ex, yf(ex) - 0.03, 0.03), 0.05, '#1a1a1a', (s, 0.5, 0.25))
     export('manta', [join([disc, *lobes, tail, *eyes], 'body')])
 
 

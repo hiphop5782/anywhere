@@ -3,26 +3,26 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=306';
+import { createPerfGovernor } from './perf-governor.js?v=307';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=306';
-import { CONSTELLATIONS } from './data/constellations.js?v=306';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=306';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=306';
-import { createSpaceEventsController } from './events.js?v=306';
-import { createCityDioramaController } from './city.js?v=306';
-import { createOceanController } from './ocean.js?v=306';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=306';
-import { DIVE_SITES } from './data/ocean.js?v=306';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=306';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=306';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=306';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=306';
-import { createSpaceTour } from './space-tour.js?v=306';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=306';
+import { CELESTIAL_BODIES } from './data/planets.js?v=307';
+import { CONSTELLATIONS } from './data/constellations.js?v=307';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=307';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=307';
+import { createSpaceEventsController } from './events.js?v=307';
+import { createCityDioramaController } from './city.js?v=307';
+import { createOceanController } from './ocean.js?v=307';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=307';
+import { DIVE_SITES } from './data/ocean.js?v=307';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=307';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=307';
+import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=307';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=307';
+import { createSpaceTour } from './space-tour.js?v=307';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=307';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -3943,7 +3943,7 @@ function renderDiveButtons(sites) {
   tour.className = 'globe-city-btn ocean-dive-back';
   tour.textContent = '📺 모든 바다 여행하기';
   tour.title = '저절로 헤엄치며 친구를 모두 만나면 다음 바다로 넘어가요';
-  tour.addEventListener('click', () => tvEnterOcean(DIVE_SITES[0].id, true));
+  tour.addEventListener('click', () => tvEnterOcean('random', true));
   globeCitiesEl.replaceChildren(
     ...sites.map((lm) => {
       const b = document.createElement('button');
@@ -5055,7 +5055,7 @@ function tvMainMenu() {
       })
     });
     if (showing) items.push({ label: '⏹️ 바다 여행 끝내기', run: () => clickById('btn-ocean-tv') });
-    else items.push({ label: '📺 바다 여행 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean(DIVE_SITES[0].id, true) });
+    else items.push({ label: '📺 바다 여행 모드', sub: '친구를 모두 만나면 다음 바다로 넘어가요', run: () => tvEnterOcean('random', true) });
     items.push({ label: '🌊 바다·강 골라서 구경', sub: '고른 곳에서 자동으로 헤엄쳐요', run: tvSeaMenu });
     const worldSights = TOURIST_LANDMARKS.filter((lm) => lm.id === 'seoul-tower' || lm.countryId !== 'kr');
     items.push({
@@ -5417,7 +5417,8 @@ function applyShareParamsFromUrl() {
 
   if (mode === 'ocean') {
     enterEarthGlobeMode('earth');
-    enterOceanDive(params.get('id'));
+    // 📺 순회 모드 주소로 처음 들어오면(보던 자리 v 가 없으면) 첫 바다는 무작위
+    enterOceanDive(params.get('tv') === '1' && !params.get('v') ? 'random' : params.get('id'));
     const pose = (params.get('v') || '').split('_').map(Number);
     if (state.oceanMode && pose.length === 5 && pose.every(Number.isFinite)) {
       oceanController.restorePose(pose);

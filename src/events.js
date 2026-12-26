@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { COUNTRIES, getCountrySkyHint } from './data/countries.js?v=27';
 import { createHorizonGroundTexture } from './textures.js?v=27';
-import { createCometTails } from './planet-look.js?v=306';
-import { buildVoyagerModel, buildMarsOrbiterModel, buildDanuriModel } from './probe-models.js?v=306';
-import { createEclipseShadow } from './eclipse-shadow.js?v=306';
-import { createExtraSpaceEvents } from './space-events-extra.js?v=306';
+import { createCometTails } from './planet-look.js?v=307';
+import { buildVoyagerModel, buildMarsOrbiterModel, buildDanuriModel } from './probe-models.js?v=307';
+import { createEclipseShadow } from './eclipse-shadow.js?v=307';
+import { createExtraSpaceEvents } from './space-events-extra.js?v=307';
 
 function createCometGlowTexture() {
   const canvas = document.createElement('canvas');

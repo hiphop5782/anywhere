@@ -258,10 +258,11 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
         gx = p.x;
         gz = p.z;
         turnRate = 2.2;
-        if (d < 9 && !m.seen) {
+        // 사냥꾼이 다이버 눈에 보일 만큼 가까울 때만 알리고, 카메라는 사냥꾼(상어)을 따라감
+        if (d < 9 && !m.seen && at(c).distanceTo(pos) < Math.min(16, c.data.see * 1.2)) {
           m.seen = true;
           const said = tellOnce(`hunt-${c.id}`, [`${c.data.emoji} ${c.data.name} 등장! 물고기 떼가 갈라져요`, '무리가 한꺼번에 흩어지면 포식자는 누구를 쫓을지 헷갈려요. 그래서 작은 물고기는 모여 다녀요.']);
-          if (at(m.prey).distanceTo(pos) < 24) spotlight(m.prey, 10, said);
+          spotlight(c, 12, said);
         }
         if (d < 1.6) {
           m.phase = 1;
