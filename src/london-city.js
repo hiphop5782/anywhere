@@ -1,7 +1,7 @@
 // 런던 광역 확장 & 주변 대명소 (london-bigben ±1km GLB 바깥 ±3.55km 시가지 + 버킹엄궁·세인트폴·더 샤드·타워브리지)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LONDON_BLDGS, LONDON_PARKS } from './data/london-surround.js?v=302';
+import { LONDON_BLDGS, LONDON_PARKS } from './data/london-surround.js?v=303';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
