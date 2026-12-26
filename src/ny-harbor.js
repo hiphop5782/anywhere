@@ -28,30 +28,48 @@ const PARKS = [
 const isPark = (x, z) => PARKS.some((f) => f(x, z));
 
 function windowTex(seed, glass) {
+  const S = 256;
   const c = document.createElement('canvas');
-  c.width = 64;
-  c.height = 64;
+  c.width = S;
+  c.height = S;
   const g = c.getContext('2d');
   const e = document.createElement('canvas');
-  e.width = 64;
-  e.height = 64;
+  e.width = S;
+  e.height = S;
   const ge = e.getContext('2d');
-  g.fillStyle = glass ? '#8ea4b8' : '#c9bfae';
-  g.fillRect(0, 0, 64, 64);
-  ge.fillStyle = '#000';
-  ge.fillRect(0, 0, 64, 64);
-  for (let j = 0; j < 4; j++) {
-    for (let i = 0; i < 4; i++) {
-      const x = i * 16 + (glass ? 1 : 3);
-      const y = j * 16 + 4;
-      const w = glass ? 14 : 10;
-      const h = glass ? 11 : 9;
-      g.fillStyle = glass ? '#3c5468' : '#38404a';
+  // Spandrel wall backdrop: deep slate-steel curtain frame vs masonry limestone/brownstone
+  g.fillStyle = glass ? '#5a6e82' : '#a89f91';
+  g.fillRect(0, 0, S, S);
+  ge.fillStyle = '#000000';
+  ge.fillRect(0, 0, S, S);
+  const cols = glass ? 6 : 5;
+  const rows = glass ? 6 : 5;
+  const cw = S / cols;
+  const rh = S / rows;
+  for (let j = 0; j < rows; j++) {
+    g.fillStyle = glass ? 'rgba(18, 28, 38, 0.58)' : 'rgba(54, 48, 42, 0.30)';
+    g.fillRect(0, j * rh, S, rh * 0.28);
+    for (let i = 0; i < cols; i++) {
+      const padX = glass ? 6.5 : 8.5;
+      const padY = glass ? 9.0 : 10.5;
+      const x = i * cw + padX;
+      const y = j * rh + padY;
+      const w = cw - padX * 2;
+      const h = rh - padY - 3;
+      const r = hash(i * 3.1 + seed, j * 7.3 + seed);
+      if (glass) {
+        g.fillStyle = r > 0.72 ? '#2c4257' : r > 0.35 ? '#1f3142' : '#162432';
+      } else {
+        g.fillStyle = r > 0.55 ? '#262d36' : '#1c2229';
+      }
       g.fillRect(x, y, w, h);
-      const r = hash(i + seed, j * 7 + seed);
-      if (r > 0.45) {
-        ge.fillStyle = r > 0.8 ? '#ffe2a8' : '#ffc977';
-        ge.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      g.fillRect(x, y, w, 1.5);
+      // 어두운 철골/석조 기둥이 우세하고 약 38% 창만 적정 휘도로 점등 -> 반전 백색화 없는 실사 마천루 야경
+      if (r > 0.62) {
+        const temp = hash(i * 11.7 + seed, j * 5.9 + seed);
+        ge.fillStyle = temp > 0.72 ? '#9ecbff' : temp > 0.32 ? '#ffd27d' : '#eaa452';
+        ge.fillRect(x + 1, y + 1, w - 2, h - 2);
       }
     }
   }
@@ -59,6 +77,7 @@ function windowTex(seed, glass) {
   const te = new THREE.CanvasTexture(e);
   for (const x of [t, te]) {
     x.wrapS = x.wrapT = THREE.RepeatWrapping;
+    x.anisotropy = 4;
     x.colorSpace = THREE.SRGBColorSpace;
   }
   return [t, te];
@@ -78,9 +97,9 @@ function buildLand() {
   const keep = (i, j) => Math.hypot(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs) < KEEP_R;
   const pos = [];
   const col = [];
-  const cUrban = new THREE.Color('#8d897e');
-  const cPark = new THREE.Color('#5d7f45');
-  const cEdge = new THREE.Color('#a7a194');
+  const cUrban = new THREE.Color('#66655f');
+  const cPark = new THREE.Color('#475f39');
+  const cEdge = new THREE.Color('#8e897d');
   const c = new THREE.Color();
   const quad = (ax, az, bx, bz, y, color) => {
     pos.push(ax, y, az, ax, y, bz, bx, y, az, bx, y, az, ax, y, bz, bx, y, bz);
@@ -152,8 +171,8 @@ function extrude(lists, P, h, kind) {
     let b = P[(k + 1) % n];
     if (!ccw) [a, b] = [b, a];
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const u1 = u + L / 14;
-    const v1 = h / 14;
+    const u1 = u + L / 28;
+    const v1 = h / 28;
     wpos.push(a[0], LAND_Y, a[1], b[0], LAND_Y, b[1], a[0], top, a[1], a[0], top, a[1], b[0], LAND_Y, b[1], b[0], top, b[1]);
     wuv.push(u, 0, u1, 0, u, v1, u, v1, u1, 0, u1, v1);
     u = u1;
@@ -242,7 +261,7 @@ export function buildNYHarbor(model, cutTriangles) {
     stone: windowTex(9, false),
     brick: windowTex(13, false)
   };
-  const tint = { glass: '#b9cddd', dark: '#5c6c7a', stone: '#e4dccb', brick: '#b0715a' };
+  const tint = { glass: '#a8bed0', dark: '#516272', stone: '#cbc2b1', brick: '#966350' };
   const mats = {};
   for (const k of ['glass', 'dark', 'stone', 'brick']) {
     mats[k] = new THREE.MeshStandardMaterial({
@@ -287,9 +306,12 @@ export function buildNYHarbor(model, cutTriangles) {
   return {
     root,
     setNight(b) {
-      night = THREE.MathUtils.smoothstep(b, 0.3, 0.85);
-      for (const k of ['glass', 'dark', 'stone', 'brick']) mats[k].emissiveIntensity = 1.1 * night;
-      if (mats.spire) mats.spire.emissiveIntensity = 0.6 * night;
+      night = THREE.MathUtils.smoothstep(b, 0.25, 0.85);
+      mats.glass.emissiveIntensity = 1.15 * night;
+      mats.dark.emissiveIntensity = 1.05 * night;
+      mats.stone.emissiveIntensity = 0.88 * night;
+      mats.brick.emissiveIntensity = 0.80 * night;
+      if (mats.spire) mats.spire.emissiveIntensity = 0.38 * night;
     }
   };
 }

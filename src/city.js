@@ -6,11 +6,11 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=310'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=311';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=311';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=312';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=312';
 import { createLandmarkHighlight } from './landmark-highlight.js?v=311';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=311';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=311';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=312';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=312';
 import { retoneCityGround } from './seoul-ground-tone.js?v=310';
 import { addRoadDetail } from './seoul-road-detail.js?v=310';
 import { addChunkInfill } from './seoul-infill.js?v=310';
@@ -3345,12 +3345,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             sky = mix(sky, cldLit + vec3(0.42, 0.34, 0.20) * pow(mu, 10.0) * (1.0 - tNight) * belly, cldMask * 0.92);
           }
 
-          // 밤 하늘 별빛 반짝임 (완전한 밤 구간에서만)
+          // 밤 하늘 별빛 반짝임 (큐브 투영 점광원으로 천정 왜곡·대각선 줄무늬 방지)
           if (tNight > 0.58 && h > 0.10) {
-            float stCell = _cHash2(floor(d.xz * 240.0 + d.y * 180.0));
-            if (stCell > 0.9945) {
-              float tw = 0.55 + 0.45 * sin(uCityTime * 2.4 + stCell * 900.0);
-              sky += vec3(0.85, 0.92, 1.0) * smoothstep(0.58, 0.95, tNight) * tw * smoothstep(0.10, 0.35, h) * 0.65;
+            vec3 _ad = abs(d);
+            vec2 _su = (_ad.y >= _ad.x && _ad.y >= _ad.z) ? (d.xz / _ad.y) : (_ad.x >= _ad.z ? d.zy / _ad.x : d.xy / _ad.z);
+            vec2 _sg = _su * 165.0;
+            vec2 _sid = floor(_sg);
+            vec2 _sf = fract(_sg) - 0.5;
+            float stCell = _cHash2(_sid);
+            if (stCell > 0.986) {
+              vec2 _sj = vec2(_cHash2(_sid + 13.7), _cHash2(_sid + 29.3)) - 0.5;
+              float _sd = length(_sf - _sj * 0.55);
+              float _pt = smoothstep(0.18, 0.02, _sd);
+              float tw = 0.60 + 0.40 * sin(uCityTime * 2.4 + stCell * 900.0);
+              sky += vec3(0.85, 0.92, 1.0) * smoothstep(0.58, 0.95, tNight) * _pt * tw * smoothstep(0.10, 0.35, h) * 0.72;
             }
           }
           gl_FragColor = vec4(sky, 1.0);
@@ -4311,10 +4319,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     DesertTerrainMat: [0x000000, 0x000000, 0, 0],
     EiffelGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
     ClockFace: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
-    ColosseumGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
+    ColosseumGlow: [0x000000, 0xf59e0b, 0.0, 1.25],
     TorchFlame: [0xe06d24, 0xe06d24, 1.10, 1.18],
     EiffelIron: [0x000000, 0xa35a12, 0, 0.18],
-    Travertine: [0x000000, 0xb57b24, 0, 0.18],
+    Travertine: [0x000000, 0x8f5b1a, 0, 0.10],
     Soapstone: [0x000000, 0xb57b24, 0, 0.18],
     Limestone: [0x000000, 0xb57b24, 0, 0.18],
     OperaShell: [0x000000, 0x94b8db, 0, 0.24],
@@ -4999,6 +5007,21 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     } else if (currentLandmarkId === 'kr-buyeo-gungnamji') {
       controls.target.set(190, 19, 160);
       camera.position.set(138, 42, 224);
+    } else if (currentLandmarkId === 'ny-liberty') {
+      // 리버티 여신상 전경 + 북동쪽(x>2000, z<-1800) 로어 맨해튼/원WTC 스카이라인이 배후에 서도록 남서측에서 조망
+      controls.target.set(125, 48, -110);
+      camera.position.set(-185, 86, 215);
+    } else if (currentLandmarkId === 'jp-kyoto-kiyomizu') {
+      // 기요미즈데라 목조무대(585, 88, 225)와 야사카 오층탑(67, 48, -197)이 함께 잡히는 히가시야마 파노라마
+      controls.target.set(340, 68, 55);
+      camera.position.set(-185, 165, 385);
+    } else if (currentLandmarkId === 'rome-colosseum') {
+      controls.target.set(-38, 22, -14);
+      camera.position.set(175, 108, 255);
+    } else if (currentLandmarkId === 'sydney-opera') {
+      // 오페라하우스 쉘 전면과 시드니 하버브리지 스카이라인을 함께 담는 항구 조망
+      controls.target.set(-18, 24, -18);
+      camera.position.set(225, 86, 175);
     } else {
       const d = isRealNamsan ? 480 : isBulguksa ? 76 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
       const tx = currentLandmarkId === 'rio-christ' ? -146 : isBulguksa ? -4 : 0;

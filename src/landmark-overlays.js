@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=310';
 import { applyPaving } from './world-pave.js?v=310';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=310';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=312';
 import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=310';
 import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=310';
 import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=310';
@@ -13,11 +13,11 @@ import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathed
 import { buildBusanSurround } from './busan-surround.js?v=310';
 import { buildBusanCore } from './busan-core.js?v=310';
 import { buildHarborBridge } from './busan-harbor-bridge.js?v=310';
-import { buildNYHarbor } from './ny-harbor.js?v=310';
+import { buildNYHarbor } from './ny-harbor.js?v=312';
 import { buildSungnyemunSite } from './sungnyemun-site.js?v=310';
 import { attachLocalReflection } from './local-reflection.js?v=310';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=310';
-import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero } from './overseas-heroes.js?v=310';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=312';
+import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero } from './overseas-heroes.js?v=312';
 import { buildParisSurround } from './paris-city.js?v=310';
 import { buildLondonSurround } from './london-city.js?v=310';
 
@@ -371,7 +371,7 @@ export function applyLandmarkOverlay(id, model) {
     register(model, buildRomeColosseumHero(model, hideNodes));
     touched = true;
   } else if (id === 'sydney-opera') {
-    register(model, buildSydneyOperaHero(model, hideNodes));
+    register(model, buildSydneyOperaHero(model, hideNodes, cutTriangles));
     touched = true;
   } else if (id === 'agra-tajmahal') {
     register(model, buildAgraTajHero(model, hideNodes));
