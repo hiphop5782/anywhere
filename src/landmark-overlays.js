@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=310';
 import { applyPaving } from './world-pave.js?v=310';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=313';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=314';
 import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=310';
 import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=310';
 import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=310';
@@ -13,12 +13,12 @@ import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathed
 import { buildBusanSurround } from './busan-surround.js?v=310';
 import { buildBusanCore } from './busan-core.js?v=310';
 import { buildHarborBridge } from './busan-harbor-bridge.js?v=310';
-import { buildNYHarbor } from './ny-harbor.js?v=313';
+import { buildNYHarbor } from './ny-harbor.js?v=314';
 import { buildSungnyemunSite } from './sungnyemun-site.js?v=310';
 import { attachLocalReflection } from './local-reflection.js?v=310';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=313';
-import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero } from './overseas-heroes.js?v=313';
-import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero } from './city-heroes-extra.js?v=313';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=314';
+import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero, buildGizaHero } from './overseas-heroes.js?v=314';
+import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero, buildJapanCityHero } from './city-heroes-extra.js?v=314';
 import { buildParisSurround } from './paris-city.js?v=310';
 import { buildLondonSurround } from './london-city.js?v=310';
 
@@ -380,6 +380,12 @@ export function applyLandmarkOverlay(id, model) {
     touched = true;
   } else if (id === 'rio-christ') {
     register(model, buildRioChristHero(model, hideNodes));
+    touched = true;
+  } else if (id === 'giza-pyramid') {
+    register(model, buildGizaHero(model, hideNodes, cutTriangles));
+    touched = true;
+  } else if (/^(jp-|tokyo-tower)/.test(id)) {
+    register(model, buildJapanCityHero(id, model, cutTriangles));
     touched = true;
   } else if (id === 'sg-marina-bay') {
     register(model, buildMarinaBayHero(model, hideNodes));

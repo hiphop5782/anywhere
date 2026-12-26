@@ -6,7 +6,7 @@
 //      rio-christ (코르코바두 전망대·8m 기단·30m 아르데코 구세주 예수상).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=313';
+import { envCube, setEnvNight } from './landmark-models.js?v=314';
 import { attachLocalReflection } from './local-reflection.js?v=310';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
@@ -1225,7 +1225,7 @@ export function buildAgraTajHero(model, hideNodes, cutTriangles = null) {
 }
 
 // =========================================================================
-// 6. 리우 코르코바두 구세주 예수상 정밀 고증 (해발 710m 산정·8m 석재 기단·30m 아르데코 예수상)
+// 6. 리우 코르코바두 구세주 예수상 정밀 고증 (정교한 아르데코 동석 조각상·코르코바두 능선 착지 기단)
 // =========================================================================
 export function buildRioChristHero(model, hideNodes) {
   hideNodes(model, /^(SummitDeck|Pedestal|Robe|OutstretchedArms|Head)/);
@@ -1235,49 +1235,164 @@ export function buildRioChristHero(model, hideNodes) {
   const gz = groundAt(px, pz, 208.0);
   const root = new THREE.Group();
   root.name = 'RioChristHero';
-  root.position.set(px, gz - 1.5, pz);
+  root.position.set(px, gz - 1.8, pz);
   root.rotation.y = (-18 * Math.PI) / 180;
 
   const B = {};
-  // 코르코바두 산정 원형 전망대 & 2단 테라스
-  const deck = new THREE.CylinderGeometry(22.0, 25.0, 3.6, 20);
-  deck.translate(0, 1.8, 0);
-  addPart(B, 'granite', deck);
+  // 산정 바위에 밀착된 테라스 전망대 + 깊은 석축 하단 스커트(떠 보이지 않게 -8m까지 내림)
+  const deck = new THREE.CylinderGeometry(17.5, 20.5, 9.5, 24);
+  deck.translate(0, -1.2, 0);
+  addPartUV(B, 'granite', deck, 0.08);
+  const deckTop = new THREE.CylinderGeometry(16.8, 17.5, 0.8, 24);
+  deckTop.translate(0, 3.8, 0);
+  addPartUV(B, 'granite', deckTop, 0.08);
 
-  // 8m 계단식 아르데코 예배당 기단
-  addBox(B, 'pedestal', 11.5, 4.0, 11.5, 0, 5.6, 0);
-  addBox(B, 'pedestal', 9.2, 4.2, 9.2, 0, 9.7, 0);
+  // 8m 아르데코 예배당 계단식 화강암 기단
+  addBoxUV(B, 'pedestal', 11.2, 4.0, 11.2, 0, 5.8, 0, 0, 0, 0, 0.09);
+  addBoxUV(B, 'pedestal', 8.8, 4.2, 8.8, 0, 9.9, 0, 0, 0, 0, 0.09);
 
-  // 30m 동석(Soapstone) 아르데코 구세주 예수상 (바닥 11.8m -> 머리 41.8m)
-  const torsoLower = new THREE.CylinderGeometry(3.2, 4.6, 15.0, 12);
-  torsoLower.translate(0, 19.3, 0);
-  addPart(B, 'soapstone', torsoLower);
-  const torsoUpper = new THREE.CylinderGeometry(3.5, 3.2, 10.5, 12);
-  torsoUpper.translate(0, 31.8, 0);
-  addPart(B, 'soapstone', torsoUpper);
-  // 28m 벌린 양팔 + 늘어진 소매 드레이프
-  addBox(B, 'soapstone', 28.0, 2.4, 2.6, 0, 35.4, 0);
-  for (const s of [-1, 1]) {
-    addBox(B, 'soapstone', 9.5, 2.8, 1.8, s * 8.2, 33.4, 0, 0, 0, s * -0.18);
+  // 30m 동석(Soapstone) 아르데코 구세주 예수상 (아르데코 주름 성의·소매 드레이프·조각된 두상과 성심)
+  const robe = new THREE.CylinderGeometry(3.0, 4.4, 16.0, 14);
+  robe.translate(0, 19.8, 0);
+  addPartUV(B, 'soapstone', robe, 0.14);
+  const chest = new THREE.CylinderGeometry(3.4, 3.0, 9.8, 14);
+  chest.translate(0, 32.5, 0);
+  addPartUV(B, 'soapstone', chest, 0.14);
+  // 세로 아르데코 성의 주름 리브 + 성심(Sacred Heart) 돋을새김
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    addBoxUV(B, 'soapstone', 0.65, 22.0, 0.9, Math.sin(a) * 3.4, 24.5, Math.cos(a) * 3.4, a, 0, 0, 0.14);
   }
-  const neck = new THREE.CylinderGeometry(1.3, 1.8, 1.8, 10);
-  neck.translate(0, 37.8, 0);
-  addPart(B, 'soapstone', neck);
-  const head = new THREE.SphereGeometry(2.1, 14, 12);
-  head.scale(0.92, 1.25, 1.0);
-  head.translate(0, 40.2, 0.35);
-  addPart(B, 'soapstone', head);
+  addBoxUV(B, 'soapstone', 1.5, 2.0, 1.0, 0, 32.2, 3.2, 0, 0, 0, 0.15);
 
-  const graniteMat = new THREE.MeshStandardMaterial({ name: 'RioGraniteDeck', color: 0x64748b, roughness: 0.88 });
-  const pedMat = new THREE.MeshStandardMaterial({ name: 'RioPedestal', color: 0x94a3b8, roughness: 0.80, emissive: 0xd97706, emissiveIntensity: 0 });
-  const soapMat = new THREE.MeshStandardMaterial({ name: 'Soapstone', color: 0xd8dee6, roughness: 0.56, metalness: 0.08, emissive: 0xfde68a, emissiveIntensity: 0 });
-  flushBuckets(root, B, { granite: graniteMat, pedestal: pedMat, soapstone: soapMat }, 'Christ');
+  // 가늘어지는 28m 양팔·넓은 소매 드레이프·양손
+  for (const s of [-1, 1]) {
+    const arm = new THREE.CylinderGeometry(0.95, 1.45, 13.5, 10);
+    arm.rotateZ(s * (Math.PI / 2));
+    arm.translate(s * 7.2, 35.8, 0);
+    addPartUV(B, 'soapstone', arm, 0.14);
+    addBoxUV(B, 'soapstone', 2.4, 1.5, 0.85, s * 14.6, 35.7, 0.1, 0, 0, 0, 0.18);
+    // 늘어지는 삼각 소매 자락
+    const drape = new THREE.CylinderGeometry(0.4, 2.6, 9.2, 8);
+    drape.rotateZ(s * 1.15);
+    drape.translate(s * 7.8, 33.6, 0);
+    addPartUV(B, 'soapstone', drape, 0.14);
+  }
+  const neck = new THREE.CylinderGeometry(1.15, 1.65, 1.8, 12);
+  neck.translate(0, 38.0, 0.1);
+  addPartUV(B, 'soapstone', neck, 0.14);
+  const head = new THREE.SphereGeometry(2.05, 16, 12);
+  head.scale(0.88, 1.24, 0.96);
+  head.rotateX(0.18);
+  head.translate(0, 40.3, 0.45);
+  addPartUV(B, 'soapstone', head, 0.14);
+
+  const stoneTex = makeTravertineTex();
+  const graniteMat = new THREE.MeshStandardMaterial({ name: 'RioGraniteDeck', color: 0x767067, map: stoneTex, roughness: 0.90 });
+  const pedMat = new THREE.MeshStandardMaterial({ name: 'RioPedestal', color: 0x9e9588, map: stoneTex, roughness: 0.82, emissive: 0xd97706, emissiveIntensity: 0 });
+  const soapMat = new THREE.MeshStandardMaterial({ name: 'Soapstone', color: 0xc9d1db, map: stoneTex, roughness: 0.62, metalness: 0.06, emissive: 0xfde68a, emissiveIntensity: 0 });
+  flushBucketsUV(root, B, { granite: graniteMat, pedestal: pedMat, soapstone: soapMat }, 'Christ');
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
-    soapMat.emissiveIntensity = 0.42 * lit;
-    pedMat.emissiveIntensity = 0.28 * lit;
+    soapMat.emissiveIntensity = 0.36 * lit;
+    pedMat.emissiveIntensity = 0.22 * lit;
   }
   setNight(0);
   return { root, setNight };
+}
+
+// =========================================================================
+// 7. 기자 대피라미드 & 대스핑크스 (계단식 석회암 블록·카프레 상단 매끈한 화강암 외피·사막 고원 정리)
+// =========================================================================
+export function buildGizaHero(model, hideNodes, cutTriangles = null) {
+  hideNodes(model, /^(Khufu|Khafre|Menkaure|Sphinx|ov_giza_pyramid_Water)/);
+  if (typeof cutTriangles === 'function') {
+    // 피라미드 고원 위 잘못 침범한 현대 건물 제거 (동쪽 기자 시가지 x > +430 제외)
+    cutTriangles(model, /_(Bldgs|Roofs)\b/, (x, y, z) => x < 420 && z > -220 && z < 980);
+  }
+  // 건조 사막 고원의 청회색 아스팔트·배수로·잔여 청색 지형 버텍스를 모래 석회암 톤으로 순화
+  model.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.name === 'ov_giza_pyramid_Terrain' && o.geometry?.getAttribute('color')) {
+      const col = o.geometry.getAttribute('color');
+      let chg = 0;
+      for (let i = 0; i < col.count; i++) {
+        const cr = col.getX(i), cg = col.getY(i), cb = col.getZ(i);
+        if (cb > cr * 0.88 || cg > cr * 1.02) {
+          col.setXYZ(i, 0.56, 0.44, 0.29);
+          chg++;
+        }
+      }
+      if (chg > 0) col.needsUpdate = true;
+    }
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      if (!m) continue;
+      if (m.name === 'RoadAsphalt' || m.name === 'ParkingAsphalt') {
+        m.color.setHex(0x8a775b); m.roughness = 0.94; m.needsUpdate = true;
+      } else if (m.name === 'TrailPath') {
+        m.color.setHex(0x9b8667); m.roughness = 0.95; m.needsUpdate = true;
+      }
+    }
+  });
+  const groundAt = makeRayGroundFinder(model);
+  const root = new THREE.Group();
+  root.name = 'GizaHero';
+  const B = {};
+
+  function buildSteppedPyramid(cx, cz, baseHalf, totalH, hasCasingCap) {
+    const gy = groundAt(cx, cz, 4.0) - 1.5;
+    const steps = 16;
+    const capFrac = hasCasingCap ? 0.72 : 1.0;
+    for (let s = 0; s < steps; s++) {
+      const f0 = s / steps;
+      const f1 = (s + 1) / steps;
+      if (hasCasingCap && f0 >= capFrac) break;
+      const hw = baseHalf * (1.0 - (f0 + f1) * 0.5) * 2.0;
+      const sh = (totalH / steps) * 1.06;
+      const sy = gy + (f0 + f1) * 0.5 * totalH;
+      addBoxUV(B, 'limestone', hw, sh, hw, cx, sy, cz, 0, 0, 0, 0.045);
+    }
+    if (hasCasingCap) {
+      const capY = gy + totalH * capFrac;
+      const capH = totalH * (1.0 - capFrac);
+      const capR = baseHalf * (1.0 - capFrac) * Math.SQRT2;
+      const capG = new THREE.CylinderGeometry(0.4, capR, capH, 4, 1);
+      capG.rotateY(Math.PI / 4);
+      capG.translate(cx, capY + capH * 0.5, cz);
+      addPartUV(B, 'turaCap', capG, 0.05);
+    } else {
+      addBoxUV(B, 'goldCap', 3.4, 2.2, 3.4, cx, gy + totalH - 1.2, cz, 0, 0, 0, 0.1);
+    }
+  }
+
+  // 쿠푸(230x138m @ 0,0), 카프레(215x136m @ -333,361), 멘카우레(105x62m @ -619,746)
+  buildSteppedPyramid(0, 0, 112, 138, false);
+  buildSteppedPyramid(-333, 361, 105, 136, true);
+  buildSteppedPyramid(-619, 746, 52, 62, false);
+
+  // 대스핑크스 (@ 324, 440, 길이 73m x 높이 20m — 뻗은 앞발·사자 몸통·네메스 두건 두상)
+  {
+    const sx = 324, sz = 440;
+    const sgy = groundAt(sx, sz, 4.0) - 0.5;
+    const yaw = 0.22;
+    const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    addBoxUV(B, 'limestone', 52, 11.5, 16, sx, sgy + 5.8, sz, yaw, 0, 0, 0.07);
+    addBoxUV(B, 'limestone', 28, 3.4, 4.8, sx + fx * 30, sgy + 1.8, sz + fz * 30 - 5.2, yaw, 0, 0, 0.08);
+    addBoxUV(B, 'limestone', 28, 3.4, 4.8, sx + fx * 30, sgy + 1.8, sz + fz * 30 + 5.2, yaw, 0, 0, 0.08);
+    // 네메스 두건 플랩(양옆 사다리꼴 날개)·풍화된 두상·수평 석회암 층
+    addBoxUV(B, 'limestone', 9.0, 11.2, 13.8, sx + fx * 16.5, sgy + 15.2, sz + fz * 16.5, yaw, 0, 0, 0.08);
+    const skull = new THREE.CylinderGeometry(3.8, 4.4, 9.2, 10);
+    skull.translate(sx + fx * 19.5, sgy + 17.8, sz + fz * 19.5);
+    addPartUV(B, 'limestone', skull, 0.08);
+    addBoxUV(B, 'limestone', 4.6, 5.2, 7.6, sx + fx * 22.8, sgy + 16.6, sz + fz * 22.8, yaw, 0, 0, 0.09);
+    addBoxUV(B, 'limestone', 1.4, 4.2, 2.8, sx + fx * 35, sgy + 2.5, sz + fz * 35, yaw, 0, 0, 0.12);
+  }
+
+  const limeMat = new THREE.MeshStandardMaterial({ name: 'GizaLimestone', color: 0xc8ab7e, map: makeTravertineTex(), roughness: 0.90 });
+  const turaMat = new THREE.MeshStandardMaterial({ name: 'KhafreTuraCasing', color: 0xe3d6bd, map: makeMarbleAshlarTex(), roughness: 0.72 });
+  const capMat = new THREE.MeshStandardMaterial({ name: 'KhufuCapStone', color: 0xd9a84e, roughness: 0.42, metalness: 0.35 });
+  flushBucketsUV(root, B, { limestone: limeMat, turaCap: turaMat, goldCap: capMat }, 'Giza');
+
+  return { root, setNight() {} };
 }

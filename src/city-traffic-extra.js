@@ -375,8 +375,8 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
     }
   }
 
-  // 3) Water -> river cruises / ferries strictly in deep wide rivers/bays (skip closed fountain lakes & dry Taj ponds)
-  if (waterMeshes.length > 0 && id !== 'dubai-burj' && id !== 'agra-tajmahal') {
+  // 3) Water -> river cruises / ferries strictly in deep wide rivers/bays (skip closed fountain lakes, dry Taj ponds & castle moats)
+  if (waterMeshes.length > 0 && id !== 'dubai-burj' && id !== 'agra-tajmahal' && id !== 'jp-osaka-castle' && id !== 'jp-himeji-castle') {
     const wCell = Math.max(10.0, (clipR * 2) / 500);
     const wGrid = rasterMeshGroup(waterMeshes, inv, minX, minZ, maxX, maxZ, wCell, clipR * 1.05, [cx, cz]);
     if (wGrid) {

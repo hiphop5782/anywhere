@@ -6,15 +6,15 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=310'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=313';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=313';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=314';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=314';
 import { createLandmarkHighlight } from './landmark-highlight.js?v=311';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=313';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=313';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=314';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=314';
 import { retoneCityGround } from './seoul-ground-tone.js?v=310';
 import { addRoadDetail } from './seoul-road-detail.js?v=310';
 import { addChunkInfill } from './seoul-infill.js?v=310';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=313';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=314';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -718,6 +718,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       uniform float uHorizonHillAmp;
       uniform float uHorizonInnerR;
       uniform float uIsOceanHorizon;
+      uniform float uIsDesert;
       varying vec3 vCityWorldPos;
       ${passNormal ? 'varying vec3 vCityWorldNorm;' : ''}
       ${_CITY_NOISE_GLSL}
@@ -745,7 +746,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       float _hDist = length(_hWp.xz - uDioramaCenter);
       float _hRamp = smoothstep(uHorizonInnerR, uHorizonInnerR * 2.5, _hDist);
       float _hElev = (_cFbm2(_hWp.xz * 0.00046) * 0.68 + _cFbm2(_hWp.xz * 0.0014 + 5.1) * 0.32) * uHorizonHillAmp * _hRamp;
-      _hWp.y += _hElev;
+      float _hPeakRamp = smoothstep(uHorizonInnerR * 1.5, uHorizonInnerR * 6.8, _hDist);
+      float _hRidgeN = pow(1.0 - abs(_cFbm2(_hWp.xz * 0.00024 + 2.3) * 2.0 - 1.0), 1.35);
+      float _hMtnPeak = _hRidgeN * mix(480.0, 42.0, uIsDesert) * _hPeakRamp * step(10.0, uHorizonHillAmp);
+      _hWp.y += _hElev + _hMtnPeak;
       // 산골 도시(해인사·부여 등)는 가장자리 산이 골짜기보다 높아 지평선 바닥이 마을을 덮음 → 디오라마 안쪽에선 밑으로 내림 (클로드)
       if (uCircularMask > 0.5 && uIsOceanHorizon < 0.5) {
         _hWp.y -= (1.0 - smoothstep(uHorizonInnerR * 0.62, uHorizonInnerR * 0.8, _hDist)) * 900.0;
@@ -876,13 +880,18 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
               diffuseColor.rgb = mix(diffuseColor.rgb, _edgeBase, smoothstep(0.74, 0.92, _dRadTer));
             }
           ` : `
-            float _hHillShade = smoothstep(14.0, 160.0, vCityWorldPos.y);
+            float _hDistC = length(_tw - uDioramaCenter);
+            float _hSuburbMask = (1.0 - smoothstep(uHorizonInnerR * 0.92, uHorizonInnerR * 2.35, _hDistC)) * (1.0 - _desertVal);
+            float _hHillShade = smoothstep(22.0, 290.0, vCityWorldPos.y);
             float _hPatch = _cHash2(floor(_tw * 0.0028));
+            float _hPlot = _cHash2(floor(_tw * 0.018));
             float _hWood = smoothstep(0.38, 0.75, _cFbm2(_tw * 0.0014 + 3.1));
             vec3 _hField = mix(vec3(0.13, 0.21, 0.11), vec3(0.19, 0.22, 0.13), _hPatch);
             _hField = mix(_hField, vec3(0.075, 0.155, 0.075), _hWood * 0.65);
+            vec3 _hSuburbCol = mix(vec3(0.22, 0.23, 0.21), vec3(0.30, 0.28, 0.24), _hPlot);
+            _hField = mix(_hField, _hSuburbCol, _hSuburbMask * 0.56);
             vec3 _ridgeTarget = mix(_hField * mix(0.82, 1.12, _tMacro), vec3(0.07, 0.16, 0.08) * _turfVar, _hHillShade * 0.55);
-            diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _isGreen * (1.0 - _desertVal) * (0.58 + 0.32 * _hHillShade));
+            diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _isGreen * (1.0 - _desertVal) * (0.58 + 0.34 * _hHillShade));
             if (_desertVal > 0.5) {
               float _hDuneCrest = sin(_tw.x * 0.012 + _tw.y * 0.007 + _tMacro * 4.5) * 0.5 + 0.5;
               float _hDuneSub = _cFbm2(_tw * 0.0035 + 8.1);
@@ -4410,7 +4419,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const mn = m.name || '';
         const spec = SIMPLE_GLOW_SPECS[mn];
         if (spec) {
-          _applyEmissiveBlend(m, spec[0], spec[1], spec[2], spec[3], lightT);
+          if ((mn === 'JpSkytreeIkiCyan' || mn === 'JpSkytreeMiyabiPurple') && currentLandmarkId !== 'jp-tokyo-asakusa') {
+            _applyEmissiveBlend(m, 0x000000, 0x244663, 0.0, 0.26, lightT);
+          } else {
+            _applyEmissiveBlend(m, spec[0], spec[1], spec[2], spec[3], lightT);
+          }
           continue;
         }
         if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
@@ -4723,6 +4736,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     'jp-sapporo-odori': [[-242, -274, 150], [211, -117, 70], [440, 41, 130]],
     'jp-himeji-castle': [[0, 0, 150], [-120, 30, 75]],
     'jp-nara-todaiji': [[0, 0, 110], [0, 340, 60], [-980, 820, 55]],
+    'giza-pyramid': [[-220, 340, 560]],
     'dubai-burj': [[0, 0, 125]],
     'agra-tajmahal': [[0, 80, 340]],
     'sg-marina-bay': [[0, 45, 145], [-167, -278, 70], [367, 245, 145]],
@@ -5059,6 +5073,30 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       // 금문교 남북 주탑(±580m)이 좌측 메뉴를 피해 모두 프레임 안에 들어오는 정측면 3/4 해협 조망
       controls.target.set(0, 72, 0);
       camera.position.set(1080, 245, 220);
+    } else if (currentLandmarkId === 'giza-pyramid') {
+      // 쿠푸·카프레·멘카우레 3대 피라미드와 대스핑크스가 한 화면 대각선 구도로 들어오는 사막 파노라마
+      controls.target.set(-110, 62, 320);
+      camera.position.set(780, 260, 910);
+    } else if (currentLandmarkId === 'rio-christ') {
+      // 코르코바두 산정 구세주 예수상 정면을 아래에서 올려다보며 양팔과 산맥을 함께 조망
+      controls.target.set(-146, 224, -49);
+      camera.position.set(-188, 252, 68);
+    } else if (currentLandmarkId === 'tokyo-tower') {
+      // 333m 도쿄 타워 첨탑 상공 여백과 시바공원·조조지를 함께 조망
+      controls.target.set(0, 152, 0);
+      camera.position.set(355, 200, 410);
+    } else if (currentLandmarkId === 'jp-tokyo-asakusa') {
+      // 센소지·스미다강·아사히 빌딩 너머 634m 도쿄 스카이트리까지 한눈에 잡히는 구도
+      controls.target.set(-30, 58, -15);
+      camera.position.set(-1040, 258, -365);
+    } else if (currentLandmarkId === 'jp-himeji-castle') {
+      // 히메지성 대천수각·소천수각·히메야마 숲과 내해자를 근접 강조
+      controls.target.set(-15, 34, 8);
+      camera.position.set(195, 98, 225);
+    } else if (currentLandmarkId === 'jp-sapporo-odori') {
+      // 삿포로 TV탑과 오도리 공원 녹지·시계탑·구 홋카이도청 적벽돌 청사 방향 조망
+      controls.target.set(60, 42, -55);
+      camera.position.set(590, 145, 260);
     } else if (currentLandmarkId === 'rome-colosseum') {
       controls.target.set(-38, 22, -14);
       camera.position.set(175, 108, 255);

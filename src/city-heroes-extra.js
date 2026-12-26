@@ -1,7 +1,7 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=313';
+import { envCube } from './landmark-models.js?v=314';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -835,4 +835,219 @@ export function buildHKHarbourHero(model) {
     }
   });
   return { root, setNight() {} };
+}
+
+// =========================================================================
+// 6. 일본 주요 도시·성곽 공원 & 건물 외관·야간 네온·횡단보도 통합 실사 보강
+// =========================================================================
+export function buildJapanCityHero(id, model, cutTriangles = null) {
+  if (id === 'jp-sapporo-odori' && typeof cutTriangles === 'function') {
+    // 오도리 공원 중앙 축(TV탑 하부 포함) 위 잘못 생성된 주차장·주차선·주차차량 제거
+    cutTriangles(model, /_(Parking|ParkingLines|Vehicles)\b/, (x, y, z) => x > -520 && x < 480 && z > 2 && z < 82);
+  }
+  const groundAt = makeRayGroundFinder(model);
+  const root = new THREE.Group();
+  root.name = `JapanHero_${id}`;
+  const glassTex = makeDubaiGlassTex();
+  const granTex = makeSillaGraniteTex();
+  const env = envCube();
+
+  const makeClockTex = () => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0c131d'; g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = '#334155'; g.lineWidth = 8; g.strokeRect(4, 4, 248, 120);
+    g.fillStyle = '#111827'; g.fillRect(16, 16, 224, 96);
+    g.fillStyle = '#34d399'; g.font = 'bold 74px monospace';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('12:08', 128, 66);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  };
+
+  // 1) 백색·네온 단색 재질 정밀 다듬기 (인터컨티넨탈 돛단배, 코쿤 타워, 풋타운/히카리에 기단, 히로시마 평화박물관, 오사카성 이시가키)
+  model.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    for (const m of (Array.isArray(o.material) ? o.material : [o.material])) {
+      const mn = m.name || '';
+      if (mn === 'JpGranitePlinth' || mn === 'TowerWhite') {
+        m.color.setHex(id === 'jp-osaka-castle' ? 0x7b756b : 0x928a7d);
+        m.map = granTex;
+        m.roughness = 0.88;
+        m.needsUpdate = true;
+      } else if ((mn === 'JpWhiteClapboard' && (id === 'jp-yokohama-minato' || id === 'jp-tokyo-shibuya'))
+        || (mn === 'JpSkytreeWhite' && (id === 'jp-tokyo-shinjuku' || id === 'jp-yokohama-minato'))
+        || (mn === 'JpShikkuiPlaster' && id === 'jp-yokohama-minato')) {
+        // 인터컨티넨탈 돛단배·코스모클록·109 곡면 커튼월 실버-펄 외피
+        m.color.setHex(mn === 'JpShikkuiPlaster' ? 0xcad6e0 : 0xb8ccd8);
+        m.map = glassTex;
+        m.roughness = 0.18;
+        m.metalness = 0.56;
+        m.envMap = env;
+        m.envMapIntensity = 1.15;
+        m.needsUpdate = true;
+      } else if ((mn === 'JpSkytreeIkiCyan' || mn === 'JpSkytreeMiyabiPurple') && id !== 'jp-tokyo-asakusa') {
+        m.color.setHex(0x4a6980);
+        m.map = glassTex;
+        m.roughness = 0.18;
+        m.metalness = 0.60;
+        m.needsUpdate = true;
+      } else if (mn === 'JpConcreteBrut' && (id === 'jp-hiroshima-peace' || id === 'jp-tokyo-shibuya')) {
+        m.color.setHex(id === 'jp-tokyo-shibuya' ? 0x7a766e : 0x8c877c);
+        m.map = id === 'jp-tokyo-shibuya' ? glassTex : granTex;
+        m.roughness = id === 'jp-tokyo-shibuya' ? 0.34 : 0.88;
+        m.metalness = id === 'jp-tokyo-shibuya' ? 0.38 : 0.05;
+        m.needsUpdate = true;
+      }
+    }
+  });
+
+  // 2) 공원·성곽 구역 지형 버텍스 잔디 녹화 & 나무 군락 (오사카성·히메지성·히로시마 평화공원·시바공원·오도리공원)
+  const minParkY = id === 'jp-sapporo-odori' ? -3.5 : 0.8;
+  const minTreeY = id === 'jp-sapporo-odori' ? -3.2 : 2.2;
+  const paintOvalPark = (cx, cz, rx, rz) => {
+    const ter = model.getObjectByName(`${id.replace(/-/g, '_')}_Terrain`) || model.getObjectByName(`ov_${id.replace(/-/g, '_')}_Terrain`);
+    const colA = ter?.geometry?.getAttribute('color');
+    const posA = ter?.geometry?.getAttribute('position');
+    if (!colA || !posA) return;
+    let mod = 0;
+    for (let i = 0; i < posA.count; i++) {
+      const vx = posA.getX(i), vy = posA.getY(i), vz = posA.getZ(i);
+      if (vy < minParkY) continue;
+      const dO = Math.hypot((vx - cx) / rx, (vz - cz) / rz);
+      if (dO < 1.0) {
+        const bl = Math.max(0, Math.min(1, (1.0 - dO) * 2.2));
+        const lr = colA.getX(i), lg = colA.getY(i), lb = colA.getZ(i);
+        colA.setXYZ(i, lr + (0.042 - lr) * bl, lg + (0.105 - lg) * bl, lb + (0.034 - lb) * bl);
+        mod++;
+      }
+    }
+    if (mod > 0) colA.needsUpdate = true;
+  };
+
+  const groves = [];
+  if (id === 'jp-osaka-castle') {
+    paintOvalPark(0, 0, 320, 320);
+    groves.push({ cx: 0, cz: 0, rx: 280, rz: 280, avoidR: 55, n: 190 });
+  } else if (id === 'jp-himeji-castle') {
+    paintOvalPark(0, 0, 260, 260);
+    groves.push({ cx: 0, cz: 0, rx: 230, rz: 230, avoidR: 48, n: 220 });
+  } else if (id === 'jp-hiroshima-peace') {
+    paintOvalPark(-85, 110, 125, 195);
+    groves.push({ cx: -85, cz: 110, rx: 110, rz: 175, avoidR: 35, n: 160 });
+  } else if (id === 'jp-sapporo-odori') {
+    paintOvalPark(90, 41, 380, 42);
+    groves.push({ cx: 90, cz: 41, rx: 350, rz: 26, avoidR: 18, n: 165 });
+  } else if (id === 'tokyo-tower') {
+    paintOvalPark(95, 55, 190, 165);
+    groves.push({ cx: 95, cz: 55, rx: 175, rz: 150, avoidR: 46, n: 120 });
+  }
+
+  const trunkPts = [];
+  const crownPts = [];
+  let seed = 42;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (const g of groves) {
+    for (let k = 0; k < g.n; k++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(rnd());
+      const px = g.cx + Math.cos(a) * g.rx * r;
+      const pz = g.cz + Math.sin(a) * g.rz * r;
+      if (Math.hypot(px - g.cx, pz - g.cz) < g.avoidR) continue;
+      const gy = groundAt(px, pz, -99);
+      if (gy < minTreeY) continue;
+      const sc = 0.72 + rnd() * 0.65;
+      trunkPts.push([px, gy, pz, sc, rnd() * Math.PI * 2]);
+      crownPts.push([px, gy + 5.2 * sc, pz, sc, rnd()]);
+    }
+  }
+  const parkBarkMat = new THREE.MeshStandardMaterial({ name: 'JpParkBark', color: 0x563b2d, roughness: 0.94 });
+  const parkLeafMat = new THREE.MeshStandardMaterial({ name: 'JpParkLeaf', color: 0xffffff, roughness: 0.88 });
+  if (trunkPts.length > 0) {
+    const tG = new THREE.CylinderGeometry(0.24, 0.42, 5.5, 6);
+    tG.translate(0, 2.75, 0);
+    const tI = new THREE.InstancedMesh(tG, parkBarkMat, trunkPts.length);
+    tI.name = `JpParkTrunks_${id}`;
+    const c1 = new THREE.SphereGeometry(2.6, 8, 6); c1.scale(1.1, 0.72, 1.0);
+    const c2 = new THREE.SphereGeometry(1.9, 7, 5); c2.scale(1.0, 0.75, 1.0); c2.translate(1.0, 0.8, 0.7);
+    const cG = mergeGeometries([c1, c2]);
+    cG.computeVertexNormals();
+    const cI = new THREE.InstancedMesh(cG, parkLeafMat, crownPts.length);
+    cI.name = `JpParkLeaves_${id}`;
+    cI.castShadow = !LITE;
+    cI.receiveShadow = true;
+    const d = new THREE.Object3D();
+    const col = new THREE.Color();
+    const hasSakura = id === 'jp-osaka-castle' || id === 'jp-himeji-castle' || id === 'tokyo-tower';
+    for (let i = 0; i < trunkPts.length; i++) {
+      const [px, py, pz, sc, yaw] = trunkPts[i];
+      d.position.set(px, py - 0.2, pz);
+      d.rotation.set(0, yaw, 0);
+      d.scale.setScalar(sc);
+      d.updateMatrix();
+      tI.setMatrixAt(i, d.matrix);
+      const [, cy, , csc, tv] = crownPts[i];
+      d.position.set(px, cy, pz);
+      d.updateMatrix();
+      cI.setMatrixAt(i, d.matrix);
+      if (hasSakura && tv > 0.78) col.setRGB(0.84, 0.62, 0.68); // 은은한 봄 벚꽃 수종 변주
+      else col.setRGB(0.18 + tv * 0.10, 0.34 + (1 - tv) * 0.08, 0.14 + tv * 0.05);
+      cI.setColorAt(i, col);
+    }
+    tI.instanceMatrix.needsUpdate = true;
+    cI.instanceMatrix.needsUpdate = true;
+    if (cI.instanceColor) cI.instanceColor.needsUpdate = true;
+    root.add(tI, cI);
+  }
+
+  // 3) 시부야 스크램블 횡단보도(GLB 중심 0,0) + QFront 및 삿포로 오도리공원 잔디·TV탑 디지털 시계
+  const B = {};
+  const clockTex = id === 'jp-sapporo-odori' ? makeClockTex() : null;
+  const deckGlowMat = new THREE.MeshStandardMaterial({
+    name: 'JpHeroNeon',
+    color: clockTex ? 0xdfffe8 : 0xe2e8f0,
+    map: clockTex || glassTex,
+    roughness: 0.28,
+    emissive: clockTex ? 0x10b981 : 0xffe4a0,
+    emissiveMap: clockTex || null,
+    emissiveIntensity: clockTex ? 0.55 : 0,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({ name: 'JpCrosswalk', color: 0xe2e6ec, roughness: 0.72, emissive: 0x94a3b8, emissiveIntensity: 0 });
+  const lawnMat = new THREE.MeshStandardMaterial({ name: 'OdoriParkLawn', color: 0x2f5a2d, roughness: 0.94 });
+  if (id === 'jp-tokyo-shibuya') {
+    // Scramble 교차로는 (-18..+18, -18..+18) 중앙 광장에 위치 (QFront 전광판은 GLB JpShibuyaNeon 활용)
+    const gy = groundAt(0, 0, 14.0) + 0.18;
+    for (const [ang, len] of [[0.18, 38], [-1.36, 36], [0.94, 44], [-0.60, 42]]) {
+      for (let s = -4; s <= 4; s++) {
+        addBoxUV(B, 'stripe', 1.6, 0.14, len, Math.cos(ang) * (s * 3.0), gy, Math.sin(ang) * (s * 3.0), -ang, 0, 0, 0.1);
+      }
+    }
+  } else if (id === 'jp-sapporo-odori') {
+    for (let bx = -240; bx <= 360; bx += 72) {
+      const ly = groundAt(bx, 41, 14.0);
+      if (ly >= -3.5) addBoxUV(B, 'lawn', 64, 0.36, 30, bx, ly + 0.32, 41, 0, 0, 0, 0.04);
+    }
+    const towerGround = groundAt(440, 41, 14.0);
+    if (towerGround >= -3.5) addBoxUV(B, 'lawn', 44, 0.32, 34, 440, towerGround + 0.28, 41, 0, 0, 0, 0.05);
+    const gy = groundAt(440, 41, 14.0);
+    for (const dir of [-1, 1]) {
+      addBoxUV(B, 'neon', 1.6, 5.4, 11.2, 440 + dir * 8.2, gy + 79, 41, 0, 0, 0, 0.1);
+      addBoxUV(B, 'neon', 11.2, 5.4, 1.6, 440, gy + 79, 41 + dir * 8.2, 0, 0, 0, 0.1);
+    }
+    addBoxUV(B, 'deckGlowGlass', 19.6, 9.6, 19.6, 440, gy + 92, 41, 0, 0, 0, 0.06);
+  }
+  const deckGlassMat = new THREE.MeshStandardMaterial({ name: 'SapporoDeckGlass', color: 0x3b5870, map: glassTex, roughness: 0.14, metalness: 0.6, envMap: env, emissive: 0xffd890, emissiveIntensity: 0 });
+  flushBucketsUV(root, B, { stripe: stripeMat, neon: deckGlowMat, deckGlowGlass: deckGlassMat, lawn: lawnMat }, `JapanAccent_${id}`);
+
+  function setNight(b) {
+    const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
+    parkLeafMat.color.setHex(0xffffff).lerp(new THREE.Color(0x283236), THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.78);
+    lawnMat.color.setHex(0x2f5a2d).lerp(new THREE.Color(0x132215), THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.72);
+    deckGlowMat.emissiveIntensity = clockTex ? (0.55 + 0.75 * lit) : (1.05 * lit);
+    stripeMat.emissiveIntensity = 0.22 * lit;
+    deckGlassMat.emissiveIntensity = 0.85 * lit;
+  }
+  setNight(0);
+  return { root, setNight };
 }
