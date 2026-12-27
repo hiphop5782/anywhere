@@ -8,9 +8,9 @@
 // 재질별로 한 덩어리로 합쳐 그려서 그리기 호출은 열 몇 번뿐.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=331';
-import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=331';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=331';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=332';
+import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=332';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=332';
 
 // 궁궐 틀: 가운데·축 기울기·반폭(u: 동서, v: 남북). 남쪽(+v)이 광화문
 export const PALACE = { cx: -1035, cz: -3190, yaw: 0.04, U: 262, V: 428 };
@@ -113,7 +113,7 @@ export function makeGroundSampler(model, x0, z0, x1, z1, step = 24, nameRe = /Te
 }
 
 // 마사토(밝은 황토빛 모래 마당)
-function gravelTex() {
+export function gravelTex() {
   const r = rng(31);
   return canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#a3957a';
@@ -146,7 +146,7 @@ function lawnTex() {
   });
 }
 // 박석: 크기 제각각인 거친 화강암 판석. 512px = 8m
-function bakseokTex() {
+export function bakseokTex() {
   const r = rng(77);
   return canvasTex(512, 512, (g, w, h) => {
     g.fillStyle = '#6f6a61';
@@ -204,7 +204,7 @@ function waterMat(name) {
   return new THREE.MeshStandardMaterial({ name, color: '#1d3d3a', roughness: 0.08, metalness: 0.35, emissive: '#ffcc88', emissiveIntensity: 0 });
 }
 
-function ensureIndexed(geo) {
+export function ensureIndexed(geo) {
   if (!geo.index) {
     const n = geo.attributes.position.count;
     const idx = new (n > 65535 ? Uint32Array : Uint16Array)(n);

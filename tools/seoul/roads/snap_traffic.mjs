@@ -5,10 +5,11 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { Surface } from './surface.mjs';
 import { buildRoadIndex, roadMatchesAt } from './build_traffic.mjs';
+import { mask } from './asphalt.mjs';
 const [, , NET, GDIR, FILE] = process.argv;
 const S = new Surface(NET, GDIR);
 const mod = await import(pathToFileURL(path.resolve(FILE)).href);
-const index = buildRoadIndex(S.net);
+const index = buildRoadIndex(S.net), paved = mask(['road', 'bridge'], 1);
 // 원래 높이에 가장 가까운 길(같은 높이면 진행 방향이 맞는 길)의 노면 높이
 const road = (x, z, y, dx = 0, dz = 0) => {
   const l = roadMatchesAt(index, [x, y, z], 0.3, 4);
@@ -27,6 +28,8 @@ const routes = mod.SEOUL_TRAFFIC_ROUTES.map((pts) => {
     P.push(pts[i].slice());
   }
   for (let i = 0; i < P.length; i++) { const p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], y = road(p[0], p[2], p[1], b[0] - a[0], b[2] - a[2]); if (y === null) miss++; else { moved = Math.max(moved, Math.abs(y - p[1])); p[1] = y; } }
+  // 마지막으로 실제 깔린 노면에 앉힘 (교차로 안은 길 토막 높이와 다를 수 있음). 층이 바뀌지 않게 가까운 높이만
+  for (const p of P) { const q = paved.get(p[0], p[2])?.reduce((m, y) => (Math.abs(y - p[1]) < Math.abs(m - p[1]) ? y : m)); if (q !== undefined && Math.abs(q - p[1]) < 2.2) p[1] = q; }
   // 높이 튐 없이 살짝 고르고 점 솎기
   const Y = P.map((p) => p[1]);
   P.forEach((p, i) => { if (i && i < P.length - 1) p[1] = Math.max(Y[i], (Y[i - 1] + Y[i + 1]) / 2); });

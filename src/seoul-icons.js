@@ -3,8 +3,8 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 윤곽은 OpenStreetMap 기여자 © ODbL.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGroundSampler } from './gyeongbokgung.js?v=331';
-import { attachLocalReflection } from './local-reflection.js?v=331';
+import { makeGroundSampler } from './gyeongbokgung.js?v=332';
+import { attachLocalReflection } from './local-reflection.js?v=332';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 
@@ -295,7 +295,7 @@ export function buildDDP(model) {
 }
 export function clearOldDDP(model, cutTriangles) {
   const near = (x, z, m) => polyInside(x, z, DDP_OUTLINE) || polyEdgeDist(x, z, DDP_OUTLINE) < m;
-  cutTriangles(model, /Landmarks/, (x, y, z) => x > 1790 && x < 1995 && z > -1915 && z < -1595 && near(x, z, 40) && y > -30);
+  cutTriangles(model, /Landmarks/, (x, y, z) => x > 1790 && x < 2004 && z > -1915 && z < -1590 && y > -30); // 옛 은색 덩어리 셋·바닥판·장미 기둥 전부 (끝 조각이 흰 판으로 남던 것)
   cutTriangles(model, /Bldgs|Roofs/, (x, y, z) => near(x, z, 1));
 }
 

@@ -1,25 +1,26 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=331';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=332';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=331'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=331';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=331';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=331';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=331';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=331';
-import { retoneCityGround } from './seoul-ground-tone.js?v=331';
-import { addRoadDetail } from './seoul-road-detail.js?v=331';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=331';
-import { fadeTo } from './city-spot-fade.js?v=331';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=331';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=331';
-import { addChunkInfill } from './seoul-infill.js?v=331';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=331';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=331';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=332'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=332';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=332';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=332';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=332';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=332';
+import { retoneCityGround } from './seoul-ground-tone.js?v=332';
+import { addRoadDetail } from './seoul-road-detail.js?v=332';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=332';
+import { fadeTo } from './city-spot-fade.js?v=332';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=332';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=332';
+import { addChunkInfill } from './seoul-infill.js?v=332';
+import { tidyStreets } from './road-tidy.js?v=332';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=332';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=332';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -2255,17 +2256,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     for (let rIdx = 0; rIdx < parsedRoutes.length; rIdx++) {
       const route = parsedRoutes[rIdx];
       const isExpressway = route.totalLen > 2400;
-      const countOnRoute = Math.max(3, Math.min(isExpressway ? 85 : 14, Math.round(route.totalLen / 165)));
+      // 광화문광장 옆 세종대로: 예전엔 버스가 길에 박혀 서 있던 자리 → 달리는 버스를 더 자주
+      const isSejongro = enableBanpoFountain && route.pts.some((p) => p[0] > -1080 && p[0] < -860 && p[2] < -2100 && p[2] > -2680);
+      const countOnRoute = isSejongro
+        ? Math.max(6, Math.min(90, Math.round(route.totalLen / 85)))
+        : Math.max(3, Math.min(isExpressway ? 85 : 14, Math.round(route.totalLen / 165)));
       for (let k = 0; k < countOnRoute; k++) {
-        const isBus = (k === 0 && rIdx < 12) || (rIdx % 3 === 0 && k % 4 === 2);
+        const isBus = (k === 0 && rIdx < 12) || (rIdx % 3 === 0 && k % 4 === 2) || (isSejongro && k % 3 === 1);
         vehicles.push({
           route,
           isBus,
           colorHex: isBus ? busColors[(rIdx + k) % busColors.length] : carColors[(rIdx * 5 + k * 3) % carColors.length],
           offset: (k / countOnRoute) * route.totalLen,
-          speed: isExpressway
-            ? (isBus ? 17.5 + ((rIdx + k) % 3) * 1.4 : 21.0 + ((rIdx + k) % 4) * 2.1)
-            : (isBus ? 9.5 + ((rIdx + k) % 3) * 1.2 : 12.0 + ((rIdx + k) % 4) * 1.8)
+          // 같은 차로를 달리는 차끼리는 속도가 같아야 앞차를 뚫고 지나가지 않음
+          speed: isExpressway ? 18.5 + (rIdx % 4) * 1.6 : 10.5 + (rIdx % 4) * 1.4
         });
       }
     }
@@ -2280,6 +2284,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     sedanCabGeo.translate(0, 1.08, -0.15);
     const busBodyGeo = new THREE.BoxGeometry(2.46, 2.75, 9.2);
     busBodyGeo.translate(0, 1.56, 0);
+
+    const busWinGeo = new THREE.BoxGeometry(2.5, 0.92, 8.7); // 옆 창문 띠와 앞유리
+    busWinGeo.translate(0, 2.0, 0.27);
 
     const hlLeft = new THREE.BoxGeometry(0.44, 0.28, 0.26);
     hlLeft.translate(-0.62, 0.62, 0);
@@ -2326,12 +2333,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const sedanMesh = new THREE.InstancedMesh(sedanBodyGeo, vehPaintMat, Math.max(1, sedans.length));
     const sedanCabMesh = new THREE.InstancedMesh(sedanCabGeo, vehGlassMat, Math.max(1, sedans.length));
     const busMesh = new THREE.InstancedMesh(busBodyGeo, busPaintMat, Math.max(1, buses.length));
+    const busWinMesh = new THREE.InstancedMesh(busWinGeo, vehGlassMat, Math.max(1, buses.length));
     const hlMesh = new THREE.InstancedMesh(headlightPairGeo, headlightMat, Math.max(1, totalVeh));
     const tlMesh = new THREE.InstancedMesh(taillightPairGeo, taillightMat, Math.max(1, totalVeh));
     const beamMesh = new THREE.InstancedMesh(beamGeo, beamMat, Math.max(1, totalVeh));
     const tailGlowMesh = new THREE.InstancedMesh(tailGlowGeo, tailGlowMat, Math.max(1, totalVeh));
 
-    [sedanMesh, sedanCabMesh, busMesh, hlMesh, tlMesh, beamMesh, tailGlowMesh].forEach((im) => {
+    [sedanMesh, sedanCabMesh, busMesh, busWinMesh, hlMesh, tlMesh, beamMesh, tailGlowMesh].forEach((im) => {
       im.frustumCulled = false;
     });
 
@@ -2342,7 +2350,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (buses.length > 0 && busMesh.instanceColor) busMesh.instanceColor.needsUpdate = true;
 
     if (sedans.length > 0) group.add(sedanMesh, sedanCabMesh);
-    if (buses.length > 0) group.add(busMesh);
+    if (buses.length > 0) group.add(busMesh, busWinMesh);
     if (totalVeh > 0) group.add(hlMesh, tlMesh, beamMesh, tailGlowMesh);
 
     // 3. Articulated Multi-Car Seoul Trains (KTX-1, KTX-Sancheon, ITX, Metro Line 1, Gyeongui, Mugunghwa, AREX)
@@ -2707,6 +2715,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           dummy.scale.set(fade, fade, fade);
           dummy.updateMatrix();
           if (v.isBus) {
+            busWinMesh.setMatrixAt(bIdx, dummy.matrix);
             busMesh.setMatrixAt(bIdx++, dummy.matrix);
           } else {
             sedanMesh.setMatrixAt(sIdx, dummy.matrix);
@@ -2737,7 +2746,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           sedanMesh.instanceMatrix.needsUpdate = true;
           sedanCabMesh.instanceMatrix.needsUpdate = true;
         }
-        if (buses.length > 0) busMesh.instanceMatrix.needsUpdate = true;
+        if (buses.length > 0) busMesh.instanceMatrix.needsUpdate = busWinMesh.instanceMatrix.needsUpdate = true;
         hlMesh.instanceMatrix.needsUpdate = true;
         tlMesh.instanceMatrix.needsUpdate = true;
         beamMesh.instanceMatrix.needsUpdate = true;
@@ -4781,6 +4790,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     });
     applyLandmarkOverlay(id, model);
     upgradeGlbTrees(model, id, { envUniforms: envShaderUniforms, lite: isLite, isDiorama: true });
+    tidyStreets(model, id); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
     // 외곽 확장 그룹(파리 센강/도로, 런던 템스강/도로 등)에도 실사 물·노면·지붕 셰이더 적용
     model.traverse((o) => {
       if (o.userData?.overlay && o !== model) enhanceCityBuildingMaterials(o, id);
@@ -4864,7 +4874,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=331`,
+      `./src/assets/models/${id}.glb?v=332`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => f)((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4922,6 +4932,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           seoulBackdrop.attach(model);
           seoulBackdrop.addChunk(id, model);
           upgradeGlbTrees(model, 'seoul-tower', { envUniforms: envShaderUniforms, lite: new URLSearchParams(location.search).get('lite') === '1' });
+          tidyStreets(model); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
           loadSeoulTrafficData().then((data) => {
             if (!active || seq !== loadSeq || seoulRefModel !== model) return;
             seoulTraffic = buildSeoulStreetlightsAndTraffic(model, data);
@@ -4933,7 +4944,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=331', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=332', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4954,7 +4965,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=331', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=332', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4999,7 +5010,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=331`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=332`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5310,7 +5321,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=331`,
+        `./src/assets/models/${chunk.id}.glb?v=332`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -5353,6 +5364,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           invalidateObstacleCache();
           seoulBackdrop.addChunk(chunk.id, cModel);
           upgradeGlbTrees(cModel, chunk.id, { envUniforms: envShaderUniforms, lite: new URLSearchParams(location.search).get('lite') === '1' });
+          tidyStreets(cModel); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
           batchStaticMeshes(cModel); // 건물 조각 합치기 (그리기 횟수 줄임, perf-governor.js)
           setTimeout(() => {
             if (!active || seq !== loadSeq) return;

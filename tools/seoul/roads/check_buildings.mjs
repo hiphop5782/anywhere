@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Surface } from './surface.mjs';
 import { parts } from './parts.mjs';
+import { mask } from './asphalt.mjs';
 const [, , NET, GDIR, OUT] = process.argv;
-const S = new Surface(NET, GDIR), rows = [];
+const S = new Surface(NET, GDIR), rows = [], paved = mask(['road', 'bridge'], 1); // paved: 교차로를 메운 노면까지 실제로 깔린 자리
 
 const G = 1.5;
 // 실제로 다른 곳에 진짜 건물이 있어 지워도 되는 어림 명소 탑
@@ -41,15 +42,21 @@ function footprint(T, ts) {
 }
 // 자리를 (dx,dz) 옮겼을 때 노면에 걸친 칸 수. sh = 길 가장자리에서 봐주는 폭
 function onRoad(o, dx, dz, sh, stop = 1e9) {
-  let n = 0, el = 0, sample = null; const y0 = o.B[2], y1 = o.B[3];
+  let n = 0, el = 0, pave = 0, sample = null; const y0 = o.B[2], y1 = o.B[3];
   for (const [x, z] of o.cells) {
     const h = S.hit(x + dx, z + dz, null, null, sh, (r, k) => { const y = (r.p[k][1] + r.p[k - 1][1]) / 2; return y > y0 - 2 && y < y1 - 2; });
-    if (!h) continue;
+    if (!h) {
+      const q = paved.get(x + dx, z + dz)?.find((y) => y > y0 - 2 && y < y1 - 2);
+      if (q === undefined) continue;
+      pave++;
+      if (sh < 2) { n++; if (q > (S.ground.height(x + dx, z + dz) ?? q) + 4) el++; if (n >= stop) break; }
+      continue;
+    }
     n++; sample = h; const y = (h[0].p[h[1]][1] + h[0].p[h[1] - 1][1]) / 2;
     if (y > (S.ground.height(x + dx, z + dz) ?? y) + 4) el++;
     if (n >= stop) break;
   }
-  return { n, el, sample };
+  return { n, el, sample, pave };
 }
 const hull = (pts) => { const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (L) => { const h = []; for (const q of L) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; }; return half(p).concat(half(p.reverse())); };
 const fixes = {}, stat = {}; let left = 0, huts = 0;
@@ -68,6 +75,16 @@ for (const c of S.ground.chunks) {
     if (kind === 'landmarks') { // 몸통·지붕·간판이 따로 떨어져 있으니 겹치는 것끼리 한 건물로
       for (let again = true; again;) { again = false; for (let i = 0; i < P.length; i++) for (let j = P.length - 1; j > i; j--) { const a = P[i].B, q = P[j].B; if (a[0] < q[1] - 0.3 && q[0] < a[1] - 0.3 && a[4] < q[5] - 0.3 && q[4] < a[5] - 0.3) { P[i] = { kind, T, ts: P[i].ts.concat(P[j].ts), ...footprint(T, P[i].ts.concat(P[j].ts)) }; P.splice(j, 1); again = true; } } }
     }
+    else { // 1층 상가와 위층이 따로 떨어진 건물: 평면 자리가 같고 위아래로 맞닿으면 한 건물로
+      const G2 = new Map(), key = (B) => `${Math.round((B[0] + B[1]) / 2)},${Math.round((B[4] + B[5]) / 2)}`, keep = [];
+      for (const o of P.sort((a, b) => a.B[2] - b.B[2])) {
+        const [i, j] = key(o.B).split(',').map(Number); let m = null;
+        for (let a = -1; a <= 1 && !m; a++) for (let b = -1; b <= 1 && !m; b++) m = (G2.get(`${i + a},${j + b}`) || []).find((q) => [0, 1, 4, 5].every((k) => Math.abs(q.B[k] - o.B[k]) < 0.8) && o.B[2] < q.B[3] + 1) || null;
+        if (m) { m.ts = m.ts.concat(o.ts); m.B[2] = Math.min(m.B[2], o.B[2]); m.B[3] = Math.max(m.B[3], o.B[3]); if (o.cells.length > m.cells.length) m.cells = o.cells; continue; }
+        keep.push(o); const k = key(o.B); if (!G2.has(k)) G2.set(k, []); G2.get(k).push(o);
+      }
+      P = keep;
+    }
     all.push(...P);
   }
   const occ = new Map(), ok = (x, z) => Math.floor(x / 2) * 100003 + Math.floor(z / 2);
@@ -78,7 +95,7 @@ for (const c of S.ground.chunks) {
     if (o.kind === 'landmarks' && x1 - x0 < 6 && z1 - z0 < 6 && y0 < -24) continue; // 옛 다리 교각: build_meshes 가 지움
     const dup = (o.kind === 'landmarks' && near(DUP, c.id, cx, cz)) || near(COVER, c.id, cx, cz);
     const deep = onRoad(o, 0, 0, 2.6);
-    if (!deep.n && !dup) {
+    if (!deep.n && deep.pave < 4 && !dup) {
       const y = S.ground.height(cx, cz) ?? y0;
       if (o.kind === 'bldgs' && y1 - y0 > 5 && y > 45 && o.cells.length * G * G < 1500 && !nearRoad(cx, cz) && steep(cx, cz, y) && !KEEP.some(([a, b, R]) => Math.hypot(a - cx, b - cz) < R) && all.filter((q) => q.kind === 'bldgs' && Math.hypot((q.B[0] + q.B[1]) / 2 - cx, (q.B[4] + q.B[5]) / 2 - cz) < 110).length < 9) { (huts++, fixes[c.id] ||= []).push({ k: 'b', op: 'cap', y: +(Math.max(y, y0) + 4.2).toFixed(2), y0: +(y0 - 0.3).toFixed(2), y1: +(y1 + 6).toFixed(2), hull: hull(o.ts.flatMap((t) => [0, 3, 6].map((v) => [o.T[t * 9 + v], o.T[t * 9 + v + 2]]))).flatMap((p) => p.map((v) => +v.toFixed(2))) }); }
       continue;
@@ -86,7 +103,7 @@ for (const c of S.ground.chunks) {
     const area = o.cells.length * G * G, on = onRoad(o, 0, 0, 0.6), base = S.ground.height(cx, cz) ?? y0;
     let fix = null;
     if (dup) fix = { op: 'cut' };
-    else if (deep.el > deep.n * 0.6 && on.n < o.cells.length * 0.5) { const y = (deep.sample[0].p[deep.sample[1]][1]) - 1.6; fix = y > base + 3 ? { op: 'cap', y: +y.toFixed(2) } : null; }
+    else if (deep.n && deep.el > deep.n * 0.6 && on.n < o.cells.length * 0.5) { const y = (deep.sample[0].p[deep.sample[1]][1]) - 1.6; fix = y > base + 3 ? { op: 'cap', y: +y.toFixed(2) } : null; }
     else if (o.kind === 'bldgs' && area > 2200 && y1 - y0 < 22 && on.n > o.cells.length * 0.4) fix = { op: 'lift', y: +(Math.max(base, y0) + 7.5).toFixed(2) }; // 길 위 고가역: 기둥 위로
     if (!fix) {
       const R = o.kind === 'landmarks' || area > 2000 ? 70 : 16, st = area > 2000 ? 3 : 1;
@@ -103,7 +120,11 @@ for (const c of S.ground.chunks) {
         break find;
       }
     }
-    if (!fix && area < 1200 && on.n > o.cells.length * 0.12) fix = { op: 'cut' };
+    if (!fix && (area < 1200 ? on.n > o.cells.length * 0.12 || area < 300 : o.kind === 'bldgs' && area < 3000 && on.n > o.cells.length * 0.15)) fix = { op: 'cut' };
+    if (!fix) for (let k = 0.97; k > 0.77 && !fix; k -= 0.02) { // 옮길 데 없는 큰 건물: 모서리만 걸쳤으면 제자리에서 조금 줄임
+      const c = { ...o, cells: o.cells.map(([x, z]) => [cx + (x - cx) * k, cz + (z - cz) * k]) };
+      if (onRoad(c, 0, 0, 0.6, 3).n < 3) fix = { op: 'fit', c: [+cx.toFixed(2), +cz.toFixed(2)], s: +k.toFixed(2) };
+    }
     if (fix?.op === 'lift') { // 고가역 기둥: 찻길이 아닌 자리에 13m 넘게 띄워
       fix.cols = [];
       for (const [x, z] of o.cells) if (!S.hit(x, z, null, null, -1.2) && !fix.cols.some((p) => Math.hypot(p[0] - x, p[1] - z) < 13)) fix.cols.push([+x.toFixed(1), +z.toFixed(1), +((S.ground.height(x, z) ?? base) - 0.5).toFixed(1)]);
@@ -111,7 +132,7 @@ for (const c of S.ground.chunks) {
     const h = deep.sample?.[0];
     if (!fix) left++;
     const op = fix ? fix.op : '못고침'; stat[op] = (stat[op] || 0) + 1;
-    rows.push({ op, id: c.id, kind: o.kind, x: Math.round(cx), z: Math.round(cz), h: Math.round(y1 - y0), area: Math.round(area), deep: Math.round(deep.n * G * G), road: h ? h.n || h.c : '-', d: fix?.d });
+    rows.push({ op, id: c.id, kind: o.kind, x: Math.round(cx), z: Math.round(cz), h: Math.round(y1 - y0), area: Math.round(area), deep: Math.round((deep.n + deep.pave) * G * G), road: h ? h.n || h.c : '-', d: fix?.d });
     if (fix) (fixes[c.id] ||= []).push({ k: o.kind === 'bldgs' ? 'b' : 'l', ...fix, y0: +(y0 - 0.3).toFixed(2), y1: +(y1 + 6).toFixed(2), hull: hull(o.ts.flatMap((t) => [0, 3, 6].map((v) => [o.T[t * 9 + v], o.T[t * 9 + v + 2]]))).flatMap((p) => p.map((v) => +v.toFixed(2))) });
   }
 }

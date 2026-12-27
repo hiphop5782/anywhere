@@ -2,11 +2,11 @@
 // 원본 GLB 의 도로 띠는 (1) 청크 경계선을 따라 가짜 직선 도로가 생기고 (2) 골목·진입로까지 다 있고 (3) 상하행·교차로가 겹쳐
 // 차선이 어긋났음 → 불러온 사본에서 도로 메시의 모양만 새것으로 바꿈. GLB 파일은 그대로.
 import * as THREE from 'three';
-import { dressHanok } from './hanok-roofs.js?v=331';
-import { cutTriangles } from './landmark-overlays.js?v=331';
+import { dressHanok } from './hanok-roofs.js?v=332';
+import { cutTriangles } from './landmark-overlays.js?v=332';
 
 const DIR = './src/assets/roads/';
-const VER = 17;
+const VER = 20;
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 const cache = new Map();
 
@@ -245,20 +245,28 @@ function fixBuildings(model, list) {
       for (let t = 0; t < idx.count; t += 3) {
         const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
         const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+        let pick = -1, score = -1e9;
         for (let q = 0; q < L.length; q++) {
           const f = L[q], B = f.box;
           if (x < B[0] || x > B[1] || z < B[2] || z > B[3]) continue;
           const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
           if (y < f.y0 || y > f.y1 || !inHull(f.hull, x, z, 0.4)) continue;
-          tag[a] = tag[b] = tag[c] = q;
-          if (f.op === 'cut') { cut = true; idx.setX(t + 1, a); idx.setX(t + 2, a); } // 넓이 0 삼각형으로 접음
-          break;
+          if (![a, b, c].every((v) => inHull(f.hull, pos.getX(v), pos.getZ(v), 0.7))) continue;
+          // 맞붙은 두 건물의 사이 벽: 벽이 등지고 선 쪽(바깥 방향의 반대편) 건물 것
+          const ux = pos.getX(b) - pos.getX(a), uy = pos.getY(b) - pos.getY(a), uz = pos.getZ(b) - pos.getZ(a), vx = pos.getX(c) - pos.getX(a), vy = pos.getY(c) - pos.getY(a), vz = pos.getZ(c) - pos.getZ(a);
+          const nx = uy * vz - uz * vy, nz = ux * vy - uy * vx, s = ((x - (B[0] + B[1]) / 2) * nx + (z - (B[2] + B[3]) / 2) * nz) / (Math.hypot(nx, nz) + 1e-6);
+          if (s > score) { score = s; pick = q; }
+        }
+        if (pick >= 0) {
+          tag[a] = tag[b] = tag[c] = pick;
+          if (L[pick].op === 'cut') { cut = true; idx.setX(t + 1, a); idx.setX(t + 2, a); } // 넓이 0 삼각형으로 접음
         }
       }
       for (let i = 0; i < pos.count; i++) {
         const f = L[tag[i]];
         if (!f || f.op === 'cut') continue;
         if (f.op === 'move') pos.setXYZ(i, pos.getX(i) + f.d[0], pos.getY(i) + f.d[1], pos.getZ(i) + f.d[2]);
+        else if (f.op === 'fit') pos.setXYZ(i, f.c[0] + (pos.getX(i) - f.c[0]) * f.s, pos.getY(i), f.c[1] + (pos.getZ(i) - f.c[1]) * f.s);
         else if (f.op === 'lift') { const h = f.y1 - 6 - f.y0; pos.setY(i, f.y + ((pos.getY(i) - f.y0) * Math.max(5, h * 0.62)) / h); }
         else if (f.op === 'cap') pos.setY(i, Math.min(pos.getY(i), f.y));
         moved = true;
