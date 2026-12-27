@@ -6,8 +6,9 @@
 //      rio-christ (코르코바두 전망대·8m 기단·30m 아르데코 구세주 예수상).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=317';
-import { attachLocalReflection } from './local-reflection.js?v=317';
+import { envCube, setEnvNight } from './landmark-models.js?v=320';
+import { attachLocalReflection } from './local-reflection.js?v=320';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=320';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -728,26 +729,30 @@ export function buildRomeColosseumHero(model, hideNodes) {
     }
   }
 
-  // 지중해 우산소나무 (Pinus pinea) 7그루 — 피아짜 외곽 포럼 방면
-  for (const [px, pz, sc] of [
+  // 지중해 우산소나무 (Pinus pinea) 7그루 — 고정밀 솔잎 다발·수피 적용
+  const { urbanPine } = getBotanicalTreeTemplates();
+  const { heroMat } = getBotanicalMaterials();
+  const depthMat = getBotanicalDepthMaterial();
+  const colPines = [
     [-118, 62, 1.05], [-104, 88, 0.92], [-152, -18, 1.12], [-156, -78, 0.98],
     [122, -55, 1.04], [116, 62, 0.94], [-72, -104, 1.0]
-  ]) {
-    const h = 15.5 * sc;
-    const trunk = new THREE.CylinderGeometry(0.35 * sc, 0.55 * sc, h * 0.72, 7);
-    trunk.translate(px, h * 0.36, pz);
-    addPart(B, 'bark', trunk);
-    for (const [dx, dy, dz, rx, ry] of [
-      [0, h * 0.78, 0, 5.8, 2.2],
-      [-2.2, h * 0.72, 1.6, 3.8, 1.7],
-      [2.1, h * 0.74, -1.5, 4.0, 1.8]
-    ]) {
-      const cap = new THREE.SphereGeometry(rx * sc, 10, 7);
-      cap.scale(1.0, ry / rx, 1.0);
-      cap.translate(px + dx * sc, dy, pz + dz * sc);
-      addPart(B, 'pine', cap);
-    }
-  }
+  ];
+  const pineIm = new THREE.InstancedMesh(urbanPine, heroMat, colPines.length);
+  pineIm.name = 'ColosseumTrees';
+  pineIm.userData.sharedTreeAsset = true;
+  pineIm.castShadow = !LITE;
+  pineIm.receiveShadow = true;
+  if (depthMat && pineIm.castShadow) pineIm.customDepthMaterial = depthMat;
+  const pineD = new THREE.Object3D();
+  colPines.forEach(([px, pz, sc], idx) => {
+    pineD.position.set(px, -0.1, pz);
+    pineD.rotation.set(0, idx * 1.1, 0);
+    pineD.scale.set(sc * 2.1, sc * 2.35, sc * 2.1);
+    pineD.updateMatrix();
+    pineIm.setMatrixAt(idx, pineD.matrix);
+  });
+  pineIm.instanceMatrix.needsUpdate = true;
+  root.add(pineIm);
 
   const travMat = new THREE.MeshStandardMaterial({
     name: 'Travertine',
@@ -771,17 +776,10 @@ export function buildRomeColosseumHero(model, hideNodes) {
   const hypoMat = new THREE.MeshStandardMaterial({ name: 'RomeHypogeum', color: 0x6f5944, roughness: 0.92 });
   const darkVaultMat = new THREE.MeshStandardMaterial({ name: 'ColosseumVaultShadow', color: 0x201814, roughness: 0.92, emissive: 0xd97706, emissiveIntensity: 0 });
   const glowMat = new THREE.MeshStandardMaterial({ name: 'ColosseumGlow', color: 0x422a18, roughness: 0.72, emissive: 0xf59e0b, emissiveIntensity: 0 });
-  const barkMat = new THREE.MeshStandardMaterial({ name: 'RomePineBark', color: 0x5c4033, roughness: 0.95 });
-  const pineMat = new THREE.MeshStandardMaterial({ name: 'RomeUmbrellaPine', color: 0x3f5e36, roughness: 0.88 });
 
-  // UV 버킷과 무UV 식재 버킷 분리 플러시
   const B_uv = {};
-  const B_nouv = {};
   for (const k of ['travertine', 'piazza', 'brick', 'sand', 'timber', 'hypo', 'darkVault', 'innerGlow']) {
     if (B[k]) B_uv[k] = B[k];
-  }
-  for (const k of ['bark', 'pine']) {
-    if (B[k]) B_nouv[k] = B[k];
   }
   flushBucketsUV(root, B_uv, {
     travertine: travMat,
@@ -793,14 +791,12 @@ export function buildRomeColosseumHero(model, hideNodes) {
     darkVault: darkVaultMat,
     innerGlow: glowMat
   }, 'Colosseum');
-  flushBuckets(root, B_nouv, { bark: barkMat, pine: pineMat }, 'ColosseumTrees');
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
     travMat.emissiveIntensity = 0.09 * lit;
     darkVaultMat.emissiveIntensity = 0.38 * lit;
     glowMat.emissiveIntensity = 1.45 * lit;
-    pineMat.color.setHex(0x3f5e36).lerp(new THREE.Color(0x1b2220), b * 0.85);
   }
   setNight(0);
   return { root, setNight };

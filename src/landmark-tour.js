@@ -2,7 +2,7 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=317';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=320';
 import {
   detectTourLocale,
   setTourLocale,
@@ -10,8 +10,8 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=317';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=317';
+} from './data/tour-i18n.js?v=320';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=320';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -166,26 +166,41 @@ const SEOUL_SPOTS_TRAD = [
 ];
 
 // 명소 사이는 천천히 날아가며 주변 경치를 보여 주고, 장면마다 충분히 머묾 (클로드: 빨랐던 전환을 예전 속도로 되돌림)
-const TURN_SEC = 2.0;
+const TURN_SEC = 1.6;
 const ANGLE1_SEC = 5.5;
 const CUT_HALF_SEC = 0.6;
 const ANGLE2_SEC = 6.0;
 const LONG_ASCEND_SEC = 2.6;
 const LONG_DESCEND_SEC = 6.2;
 const FADE_OUT_SEC = 1.4;
-// 명소 소개: 도착해서 살짝 다가간 뒤 360도 천천히 한 바퀴 돌며 전경을 보여 줌 (클로드)
+// 명소 소개: 도착해서 살짝 다가간 뒤 천천히 돌며 전경을 보여 줌
 const ARRIVE_SEC = 4.0;
 const ORBIT_SEC = 34.0;
 const ORBIT_STEPS = 96;
-// 첫 장면이 앞 고층 빌딩에 가리는 명소는 도착 방향을 돌려 둠 (도) — 시청: 서울광장 쪽에서 신청사·구청사가 함께 보이게
-const TOUR_ARRIVE_TURN = { cityhall: 180 };
+const TOUR_ARRIVE_TURN = {};
 // 이동 길에 고층 빌딩이 너무 많이 막고 있으면(이만큼 넘게 솟아야 하면) 날지 않고 페이드로 넘어감
-const HOP_FADE_LIFT = 55;
+const HOP_FADE_LIFT = 62;
 const HOP_FADE_SEC = 0.7;
 
 const ease = (x) => {
   const c = Math.max(0, Math.min(1, x));
   return c * c * (3 - 2 * c);
+};
+
+const ease5 = (x) => {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * c * (c * (c * 6 - 15) + 10);
+};
+
+const catmullScalar = (p0, p1, p2, p3, t) => {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return 0.5 * (
+    2 * p1 +
+    (-p0 + p2) * t +
+    (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+    (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+  );
 };
 
 export function createLandmarkTour({
@@ -264,6 +279,7 @@ export function createLandmarkTour({
   let wakeLock = null;
   let savedDamping = true;
   let savedAutoSpin = false;
+  let cityControlsProfile = null;
   let landmarkStartedNight = false;
   let manualTimeOverride = false;
   let singleSpotFlipped = false;
@@ -429,13 +445,48 @@ export function createLandmarkTour({
     });
   }
 
+  function captureCityControlsProfile() {
+    cityControlsProfile = {
+      enabled: controls.enabled,
+      minDistance: controls.minDistance,
+      maxDistance: controls.maxDistance,
+      maxPolarAngle: controls.maxPolarAngle
+    };
+  }
+
+  function applyScriptedControlsLock() {
+    controls.enabled = false;
+    controls.enableDamping = false;
+    controls.minDistance = 0.5;
+    controls.maxDistance = Infinity;
+    controls.maxPolarAngle = Math.PI * 0.96;
+  }
+
+  function releaseScriptedControls(allowDamping = savedDamping) {
+    const prof = cityControlsProfile;
+    if (prof) {
+      controls.minDistance = prof.minDistance;
+      controls.maxDistance = prof.maxDistance;
+      controls.maxPolarAngle = prof.maxPolarAngle;
+    }
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = allowDamping;
+    controls.enabled = prof ? prof.enabled : true;
+  }
+
+  function applyTourCameraFrame() {
+    camera.lookAt(controls.target);
+    camera.updateMatrixWorld();
+  }
+
   function revealSpotCard() {
     const lm = playlist[lmIdx];
     const spot = subSpots[subIdx];
     if (!lm || !spot) return;
     cardShownForCurSpot = true;
     highlightTarget = 1;
-    lastRenderedSpotKey = `${lm.id}:${spot.id}`;
+    lastRenderedSpotKey = `${locale}:${lm.id}:${spot.id}`;
     const cap = getSpotCaption(spot, lm.desc || '', locale);
     spotTitleEl.textContent = cap.name;
     spotDescEl.textContent = cap.desc;
@@ -486,24 +537,29 @@ export function createLandmarkTour({
     return true;
   }
 
-  // 장면을 미리 짤 때 쓰는 촘촘한 가림 검사 (매 프레임용 isSightlineClear 는 6점이라 빌딩 사이로 새는 일이 있었음)
+  // 장면을 미리 짤 때 쓰는 촘촘한 가림 검사 (대상 기념물 자체는 빼고 앞쪽 시야만 검사)
   function isViewClearDense(camPos, targetVec, isTight) {
-    // 명소 한가운데뿐 아니라 양옆(넓은 건물 전체)까지 보이는지 봄
+    const distXZ = Math.hypot(targetVec.x - camPos.x, targetVec.z - camPos.z);
+    if (distXZ < 12) return true;
     const sx = -(targetVec.z - camPos.z);
     const sz = targetVec.x - camPos.x;
-    const sl = Math.hypot(sx, sz) || 1;
-    const side = isTight ? 0 : 28;
+    const sl = distXZ || 1;
+    const side = isTight ? 0 : Math.min(12, Math.max(4, sl * 0.12));
+    // Stop checking 12-16m before target center so statue/monument pedestal doesn't occlude itself
+    const endF = Math.min(0.84, Math.max(0.45, 1 - (isTight ? 10 : 16) / distXZ));
+    const probeRad = isTight ? 1.2 : Math.min(4.5, Math.max(2.0, distXZ * 0.06));
     for (const k of side ? [0, 1, -1] : [0]) {
       const tx = targetVec.x + (sx / sl) * side * k;
       const tz = targetVec.z + (sz / sl) * side * k;
-      const aimY = targetVec.y + (isTight ? 2 : 8);
-      for (let i = 2; i <= 22; i++) {
-        const f = i / 24;
+      const aimY = targetVec.y + (isTight ? 2 : Math.min(8, sl * 0.04 + 2));
+      for (let i = 2; i <= 18; i++) {
+        const f = (i / 20) * endF;
+        if (f <= 0.04) continue;
         const px = THREE.MathUtils.lerp(camPos.x, tx, f);
         const pz = THREE.MathUtils.lerp(camPos.z, tz, f);
         const py = THREE.MathUtils.lerp(camPos.y, aimY, f);
-        const surf = cityController.getSurfaceHeightAt?.(px, pz, isTight ? 1.5 : 10, true) ?? -50;
-        if (surf > py - 4) return false;
+        const surf = cityController.getSurfaceHeightAt?.(px, pz, probeRad, true) ?? -50;
+        if (surf > py - 2.0) return false;
       }
     }
     return true;
@@ -525,36 +581,48 @@ export function createLandmarkTour({
     const heroOff = new THREE.Vector3().subVectors(heroPos, tgt);
     const baseDist = Math.max(isStreetSpot ? 8 : 24, heroOff.length());
 
-    // Angle 1 arrival camera: align along forward incoming vector when tight, or preset hero view on wide/street hops
+    // Keep authored hero front perspective intact; adjust azimuth slightly before climbing if foreground buildings clip sightline
     let a1Start = heroPos.clone();
-    if (fromPosVec && !isStreetSpot && arriveTurn === undefined) {
-      const incoming = new THREE.Vector3().subVectors(tgt, fromPosVec);
-      incoming.y = 0;
-      const incLen = incoming.length();
-      const heroDirXZ = new THREE.Vector3(heroPos.x - tgt.x, 0, heroPos.z - tgt.z);
-      const heroHoriz = Math.max(12, heroDirXZ.length());
-      if (incLen > 10 && incLen < 220) {
-        // Inside close courtyards/squares, arrive cleanly nose-first from previous side to avoid U-turn loops
-        incoming.normalize();
-        const pullBack = Math.max(36, Math.min(180, heroHoriz * 1.1));
-        a1Start.set(tgt.x - incoming.x * pullBack, Math.max(resolved.oy, tgt.y + pullBack * 0.42), tgt.z - incoming.z * pullBack);
+    const surfPad = isStreetSpot ? 1.1 : isCloseTemple ? 5 : 10;
+    const clampSurfaceY = (v) => {
+      const s = cityController.getSurfaceHeightAt?.(v.x, v.z, isStreetSpot ? 1.5 : 4) ?? -50;
+      if (s > -40) v.y = Math.max(v.y, s + surfPad);
+    };
+    clampSurfaceY(a1Start);
+
+    if (!isStreetSpot && !isViewClearDense(a1Start, tgt, isTightView)) {
+      let picked = null;
+      for (const deg of [14, -14, 28, -28]) {
+        const cand = heroOff.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, THREE.MathUtils.degToRad(deg)).add(tgt);
+        clampSurfaceY(cand);
+        if (isViewClearDense(cand, tgt, isTightView)) {
+          picked = cand;
+          break;
+        }
+      }
+      if (picked) {
+        a1Start = picked;
+      } else {
+        const maxSteps = baseDist < 120 ? 5 : 16;
+        for (let k = 0; k < maxSteps && !isViewClearDense(a1Start, tgt, isTightView); k++) a1Start.y += 5;
       }
     }
-    const surfPad = isStreetSpot ? 1.1 : isCloseTemple ? 5 : 10;
-    const surfA1 = cityController.getSurfaceHeightAt?.(a1Start.x, a1Start.z, isStreetSpot ? 1.5 : 4) ?? -50;
-    if (surfA1 > -40) a1Start.y = Math.max(a1Start.y, surfA1 + surfPad);
 
-    // Gentle straight nose-first push-in along Angle 1 sightline (ZERO sideways drift)
+    // Gentle straight nose-first push-in along Angle 1 sightline
     const minPullStop = isStreetSpot ? Math.max(8, baseDist * 0.72) : Math.max(isCloseTemple ? 18 : 28, baseDist * 0.55);
     const a1Len = Math.max(1, a1Start.distanceTo(tgt));
     const pushRatio1 = a1Len > minPullStop ? Math.min(isStreetSpot ? 0.14 : 0.20, (a1Len - minPullStop) / a1Len) : (isStreetSpot ? 0.05 : 0.08);
     const a1End = new THREE.Vector3().lerpVectors(a1Start, tgt, pushRatio1);
-    const surfA1End = cityController.getSurfaceHeightAt?.(a1End.x, a1End.z, isStreetSpot ? 1.5 : 4) ?? -50;
-    if (surfA1End > -40) a1End.y = Math.max(a1End.y, surfA1End + surfPad);
-    // 도착 첫 장면에서 명소가 앞 건물에 가리면(서울역·시청 등) 보일 때까지 조금씩 높임 (클로드)
-    if (!isStreetSpot) {
-      for (let k = 0; k < 14 && !isViewClearDense(a1Start, tgt, isTightView); k++) a1Start.y += 12;
-      for (let k = 0; k < 14 && !isViewClearDense(a1End, tgt, isTightView); k++) a1End.y += 12;
+    clampSurfaceY(a1End);
+    if (!isStreetSpot && !isViewClearDense(a1End, tgt, isTightView)) {
+      const maxStepsEnd = baseDist < 120 ? 5 : 16;
+      for (let k = 0; k < maxStepsEnd && !isViewClearDense(a1End, tgt, isTightView); k++) a1End.y += 5;
+    }
+
+    const orbit = isStreetSpot ? null : planOrbit(tgt, a1End, isTightView);
+    if (orbit && orbit.startY > a1End.y) {
+      a1End.y = orbit.startY;
+      if (a1Start.y < a1End.y - 6) a1Start.y = Math.max(a1Start.y, a1End.y - 4);
     }
 
     // Angle 2: Deliberate alternate framing (curbside low angle for street showcase, else side/bird's-eye/reverse)
@@ -582,19 +650,15 @@ export function createLandmarkTour({
           off.y = Math.max(off.y + 0.5, 1.5);
         }
       } else if (deg === 0 && i === rotAnglesDeg.length - 1) {
-        // Fallback: guaranteed clear elevated overhead perspective
         off.set(heroOff.x * 0.85, Math.max(heroOff.y + (isCloseTemple ? 24 : 95), baseHoriz * 0.72), heroOff.z * 0.85);
       } else if (style === 1) {
-        // Elevated Bird's-Eye Descent
         off.x *= 0.85;
         off.z *= 0.85;
         off.y = Math.max(off.y + (isCloseTemple ? 20 : 85), baseHoriz * 0.68);
       } else if (style === 2) {
-        // Reverse Skyline Establishing Shot
         off.multiplyScalar(1.22);
         off.y = Math.max(off.y + (isCloseTemple ? 14 : 45), baseHoriz * 0.45);
       } else {
-        // Side-Hero Dramatic Framing (keep elevated in dense Seoul downtown unless street/wide square)
         const minSideH = lm.id === 'seoul-tower' ? Math.max(off.y, 48) : off.y;
         off.y = minSideH;
       }
@@ -612,7 +676,6 @@ export function createLandmarkTour({
     const pushRatio2 = a2Len > minPullStop ? Math.min(isStreetSpot ? 0.16 : 0.22, (a2Len - minPullStop) / a2Len) : (isStreetSpot ? 0.06 : 0.10);
     const a2End = new THREE.Vector3().lerpVectors(a2Start, tgt, pushRatio2);
     if (!isStreetSpot && style === 1) {
-      // Gentle crane descent along Angle 2 forward push-in
       a2End.y = Math.max(a2End.y - (isCloseTemple ? 6 : 20), (cityController.getSurfaceHeightAt?.(a2End.x, a2End.z, 4) ?? -50) + (isCloseTemple ? 6 : 16));
     } else {
       const s2 = cityController.getSurfaceHeightAt?.(a2End.x, a2End.z, isStreetSpot ? 1.5 : 4) ?? -50;
@@ -626,58 +689,105 @@ export function createLandmarkTour({
         const g = cityController.getSurfaceHeightAt?.(xz[0], xz[1], 1.5) ?? -50;
         return new THREE.Vector3(xz[0], Math.max(g > -40 ? g : 2, 1.2) + eyeShot.eye, xz[1]);
       };
-      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true, isStreetSpot, orbit: isStreetSpot ? null : planOrbit(tgt, a1End, isTightView) };
+      return { tgt, a1Start, a1End, a2Start: at(eyeShot.from), a2End: at(eyeShot.to), a2Tgt: new THREE.Vector3(...eyeShot.look), a2Eye: true, isStreetSpot, orbit };
     }
-    return { tgt, a1Start, a1End, a2Start, a2End, isStreetSpot, orbit: isStreetSpot ? null : planOrbit(tgt, a1End, isTightView) };
+    return { tgt, a1Start, a1End, a2Start, a2End, isStreetSpot, orbit };
   }
 
-  // 360도 한 바퀴 길: 반지름·높이는 도착 장면 그대로, 건물에 막히는 쪽은 미리 높여 두고 부드럽게 이음 (튕김 없음)
+  // 궤도 계획: 거리 유지(과도한 안쪽 수축 방지) + 협곡 롤러코스터 방지 + 순환 큐빅 보간
   function planOrbit(tgt, from, isTight) {
     const dx = from.x - tgt.x;
     const dz = from.z - tgt.z;
-    // 너무 멀면 앞 빌딩에 가리기 쉬워서 조금 당겨 돎
-    const r = THREE.MathUtils.clamp(Math.hypot(dx, dz), isTight ? 30 : 60, isTight ? 140 : 210);
+    const rawR = Math.hypot(dx, dz);
+    const r = Math.max(isTight ? 26 : 42, Math.min(1800, rawR));
     const a0 = Math.atan2(dx, dz);
     const baseY = from.y;
-    const ys = new Float32Array(ORBIT_STEPS);
+    const reqY = new Float32Array(ORBIT_STEPS);
     const p = new THREE.Vector3();
     for (let i = 0; i < ORBIT_STEPS; i++) {
       const a = a0 + (i / ORBIT_STEPS) * Math.PI * 2;
       p.set(tgt.x + Math.sin(a) * r, baseY, tgt.z + Math.cos(a) * r);
-      const surf = cityController.getSurfaceHeightAt?.(p.x, p.z, 10) ?? -50;
-      if (surf > -40) p.y = Math.max(p.y, surf + (isTight ? 8 : 18));
-      for (let k = 0; k < 14 && !isViewClearDense(p, tgt, isTight); k++) p.y += 12;
-      ys[i] = p.y;
+      const surf = cityController.getSurfaceHeightAt?.(p.x, p.z, 7) ?? -50;
+      if (surf > -40) p.y = Math.max(p.y, surf + (isTight ? 6 : 14));
+      for (let k = 0; k < 20 && !isViewClearDense(p, tgt, isTight); k++) p.y += 6;
+      reqY[i] = p.y;
     }
-    // 높여야 하는 곳은 앞뒤로 넓히고(미리 오르기) 몇 번 부드럽게 (둥근 길이라 끝과 처음이 이어짐)
-    let cur = Float32Array.from(ys);
-    for (let pass = 0; pass < 2; pass++) {
-      const nx = new Float32Array(ORBIT_STEPS);
-      for (let i = 0; i < ORBIT_STEPS; i++) {
-        let m = cur[i];
-        for (let j = -4; j <= 4; j++) m = Math.max(m, cur[(i + j + ORBIT_STEPS) % ORBIT_STEPS] - Math.abs(j) * 3);
-        nx[i] = m;
+
+    let maxReq = baseY;
+    for (let i = 0; i < ORBIT_STEPS; i++) maxReq = Math.max(maxReq, reqY[i]);
+
+    // Check unobstructed forward sector near a0 when surrounding skyline would force extreme rollercoaster climbs
+    let clearCW = 0;
+    while (clearCW < ORBIT_STEPS - 1 && reqY[clearCW + 1] <= baseY + 20) clearCW++;
+    let clearCCW = 0;
+    while (clearCCW < ORBIT_STEPS - 1 && reqY[(ORBIT_STEPS - 1 - clearCCW + ORBIT_STEPS) % ORBIT_STEPS] <= baseY + 20) clearCCW++;
+
+    if (maxReq - baseY > 36 && Math.max(clearCW, clearCCW) >= 16) {
+      const dir = clearCW >= clearCCW ? 1 : -1;
+      const stepsArc = Math.min(48, Math.max(clearCW, clearCCW));
+      const arcYs = new Float32Array(stepsArc + 1);
+      for (let i = 0; i <= stepsArc; i++) {
+        const idx = (i * dir + ORBIT_STEPS) % ORBIT_STEPS;
+        arcYs[i] = reqY[idx];
       }
-      cur = nx;
+      for (let pass = 0; pass < 14; pass++) {
+        const nx = new Float32Array(stepsArc + 1);
+        nx[0] = arcYs[0];
+        nx[stepsArc] = arcYs[stepsArc];
+        for (let i = 1; i < stepsArc; i++) {
+          nx[i] = Math.max(arcYs[i], arcYs[i - 1] * 0.25 + arcYs[i] * 0.5 + arcYs[i + 1] * 0.25);
+        }
+        arcYs.set(nx);
+      }
+      const spanRad = dir * (stepsArc / ORBIT_STEPS) * Math.PI * 2;
+      const dur = Math.max(12.0, ORBIT_SEC * (Math.abs(spanRad) / (Math.PI * 2)));
+      return { r, a0, ys: arcYs, spanRad, dur, closed: false, startY: arcYs[0] };
     }
-    for (let pass = 0; pass < 4; pass++) {
+
+    // Full 360 orbit with wide circular smoothing to eliminate up/down rollercoaster bobbing
+    const cur = new Float32Array(ORBIT_STEPS);
+    for (let i = 0; i < ORBIT_STEPS; i++) {
+      let m = reqY[i];
+      for (let j = -5; j <= 5; j++) {
+        const w = 1.0 - (Math.abs(j) / 6) * 0.45;
+        m = Math.max(m, reqY[(i + j + ORBIT_STEPS) % ORBIT_STEPS] - (1 - w) * 8);
+      }
+      cur[i] = m;
+    }
+    for (let pass = 0; pass < 24; pass++) {
       const nx = new Float32Array(ORBIT_STEPS);
       for (let i = 0; i < ORBIT_STEPS; i++) {
         const a = cur[(i - 1 + ORBIT_STEPS) % ORBIT_STEPS];
         const b = cur[(i + 1) % ORBIT_STEPS];
-        nx[i] = Math.max(ys[i], a * 0.25 + cur[i] * 0.5 + b * 0.25);
+        nx[i] = Math.max(reqY[i], a * 0.25 + cur[i] * 0.5 + b * 0.25);
       }
-      cur = nx;
+      cur.set(nx);
     }
-    return { r, a0, ys: cur };
+    return { r, a0, ys: cur, spanRad: Math.PI * 2, dur: ORBIT_SEC, closed: true, startY: cur[0] };
   }
 
   function sampleOrbit(orbit, tgt, t, out) {
-    const f = (((t % 1) + 1) % 1) * ORBIT_STEPS;
-    const i0 = Math.floor(f) % ORBIT_STEPS;
-    const i1 = (i0 + 1) % ORBIT_STEPS;
-    const y = THREE.MathUtils.lerp(orbit.ys[i0], orbit.ys[i1], f - Math.floor(f));
-    const a = orbit.a0 + t * Math.PI * 2;
+    const u = Math.max(0, Math.min(1, t));
+    const ys = orbit.ys;
+    let y;
+    if (orbit.closed) {
+      const n = ys.length;
+      const f = (((u % 1) + 1) % 1) * n;
+      const i1 = Math.floor(f) % n;
+      const i0 = (i1 - 1 + n) % n;
+      const i2 = (i1 + 1) % n;
+      const i3 = (i1 + 2) % n;
+      y = catmullScalar(ys[i0], ys[i1], ys[i2], ys[i3], f - Math.floor(f));
+    } else {
+      const maxIdx = ys.length - 1;
+      const f = u * maxIdx;
+      const i1 = Math.min(maxIdx, Math.floor(f));
+      const i0 = Math.max(0, i1 - 1);
+      const i2 = Math.min(maxIdx, i1 + 1);
+      const i3 = Math.min(maxIdx, i1 + 2);
+      y = catmullScalar(ys[i0], ys[i1], ys[i2], ys[i3], f - Math.floor(f));
+    }
+    const a = orbit.a0 + u * orbit.spanRad;
     out.set(tgt.x + Math.sin(a) * orbit.r, y, tgt.z + Math.cos(a) * orbit.r);
     return out;
   }
@@ -688,7 +798,7 @@ export function createLandmarkTour({
     const dist = p0.distanceTo(p3);
     const isStreetSpot = !!targetPlan.isStreetSpot;
     const isCloseTemple = lm.id === 'kr-gyeongju-bulguksa' || lm.id === 'kr-hapcheon-haeinsa';
-    const clearPad = isStreetSpot ? 2.2 : isCloseTemple ? 10 : Math.min(28, 16 + dist * 0.008);
+    const clearPad = isStreetSpot ? 2.0 : isCloseTemple ? 9 : Math.min(26, 14 + dist * 0.008);
 
     const depDir = new THREE.Vector3().subVectors(p3, p0);
     depDir.y = 0;
@@ -700,95 +810,107 @@ export function createLandmarkTour({
     if (arrDir.lengthSq() < 1e-4) arrDir.copy(depDir);
     arrDir.normalize();
 
-    // Gently climb slightly as we turn onto the forward flight heading
-    const turnLift = isCloseTemple ? 4 : Math.min(28, Math.max(10, dist * 0.02));
-    const turnToPos = new THREE.Vector3(
-      p0.x + depDir.x * Math.min(18, dist * 0.08),
-      Math.max(p0.y + turnLift, (cityController.getSurfaceHeightAt?.(p0.x, p0.z, 5) ?? -50) + (isCloseTemple ? 6 : 16)),
-      p0.z + depDir.z * Math.min(18, dist * 0.08)
-    );
-
-    const climbBump = isCloseTemple ? Math.min(14, dist * 0.05) : Math.min(110, 18 + dist * 0.03);
+    const align = depDir.dot(arrDir);
+    const cruiseBoost = isCloseTemple ? Math.min(10, dist * 0.04) : Math.min(72, 12 + dist * 0.022);
     let p1, p2;
     if (dist < 150) {
-      p1 = new THREE.Vector3().lerpVectors(turnToPos, p3, 0.34);
-      p1.y += climbBump * 0.6;
-      p2 = new THREE.Vector3().lerpVectors(turnToPos, p3, 0.68);
-      p2.y += climbBump * 0.6;
+      p1 = new THREE.Vector3().lerpVectors(p0, p3, 0.34);
+      p1.y += cruiseBoost * 0.45;
+      p2 = new THREE.Vector3().lerpVectors(p0, p3, 0.68);
+      p2.y += cruiseBoost * 0.45;
+    } else if (align >= 0.15) {
+      const h1 = THREE.MathUtils.clamp(dist * 0.30, 36, 320);
+      const h2 = THREE.MathUtils.clamp(dist * 0.28, 32, 280);
+      p1 = new THREE.Vector3(p0.x + depDir.x * h1, THREE.MathUtils.lerp(p0.y, p3.y, 0.32) + cruiseBoost, p0.z + depDir.z * h1);
+      p2 = new THREE.Vector3(p3.x - arrDir.x * h2, THREE.MathUtils.lerp(p0.y, p3.y, 0.68) + cruiseBoost * 0.85, p3.z - arrDir.z * h2);
     } else {
-      const handle = THREE.MathUtils.clamp(dist * 0.34, 48, 420);
-      p1 = new THREE.Vector3(
-        turnToPos.x + depDir.x * handle,
-        Math.max(turnToPos.y, p3.y) * 0.5 + turnToPos.y * 0.5 + climbBump,
-        turnToPos.z + depDir.z * handle
+      // Skirt cleanly around destination perimeter so camera approaches front-facing axis instead of flying past/through target
+      const sideXZ = new THREE.Vector3(-arrDir.z, 0, arrDir.x);
+      const sideSign = (p0.x - targetPlan.tgt.x) * sideXZ.x + (p0.z - targetPlan.tgt.z) * sideXZ.z >= 0 ? 1 : -1;
+      const heroHoriz = Math.max(40, Math.hypot(p3.x - targetPlan.tgt.x, p3.z - targetPlan.tgt.z));
+      const skirtR = Math.max(heroHoriz * 1.15, Math.min(240, dist * 0.34));
+      const shoulder = new THREE.Vector3(
+        targetPlan.tgt.x + sideXZ.x * sideSign * skirtR,
+        Math.max(p0.y, p3.y) + cruiseBoost,
+        targetPlan.tgt.z + sideXZ.z * sideSign * skirtR
       );
-      p2 = new THREE.Vector3(
-        p3.x - arrDir.x * handle,
-        Math.max(turnToPos.y, p3.y) * 0.5 + p3.y * 0.5 + climbBump * 0.85,
-        p3.z - arrDir.z * handle
-      );
+      const h2 = Math.min(180, heroHoriz * 0.85, dist * 0.32);
+      p1 = new THREE.Vector3().lerpVectors(p0, shoulder, 0.62);
+      p1.y = Math.max(p1.y, Math.max(p0.y, p3.y) + cruiseBoost * 0.9);
+      p2 = new THREE.Vector3(p3.x - arrDir.x * h2, Math.max(p3.y + cruiseBoost * 0.45, shoulder.y * 0.6 + p3.y * 0.4), p3.z - arrDir.z * h2);
     }
 
-    const bez = new THREE.CubicBezierCurve3(turnToPos, p1, p2, p3);
+    const bez = new THREE.CubicBezierCurve3(p0, p1, p2, p3);
     const STEPS = 120;
     const pts = [];
     const baseLift = new Float32Array(STEPS + 1);
     for (let i = 0; i <= STEPS; i++) {
       const u = i / STEPS;
       const pt = bez.getPoint(u);
-      const edgeFade = Math.min(1, Math.min(u, 1 - u) / 0.14);
-      const rad = (isStreetSpot ? 0.9 : 2.0) + (isStreetSpot ? 4.0 : 16.0) * edgeFade;
+      const edgeFade = THREE.MathUtils.smoothstep(Math.min(u, 1 - u), 0.0, 0.16);
+      const rad = (isStreetSpot ? 0.9 : 2.0) + (isStreetSpot ? 3.5 : 14.0) * edgeFade;
       const surf = cityController.getSurfaceHeightAt?.(pt.x, pt.z, rad) ?? -50;
       const minEndPad = isStreetSpot ? 1.1 : 4.0;
       const margin = minEndPad + (clearPad - minEndPad) * edgeFade;
       const minY = surf > -40 ? surf + margin : -1e6;
-      baseLift[i] = Math.max(0, minY - pt.y);
+      baseLift[i] = u === 0 || u === 1 ? 0 : Math.max(0, minY - pt.y);
       pts.push(pt);
     }
 
-    // Smooth climb envelope over adjacent steps so aircraft clears skyline cleanly without kinks
     const widened = new Float32Array(STEPS + 1);
     for (let i = 0; i <= STEPS; i++) {
       let ml = baseLift[i];
-      for (let j = -7; j <= 7; j++) {
+      for (let j = -10; j <= 10; j++) {
         const idx = THREE.MathUtils.clamp(i + j, 0, STEPS);
-        ml = Math.max(ml, baseLift[idx] * (1.0 - Math.abs(j) * 0.06));
+        const w = 0.5 + 0.5 * Math.cos((Math.abs(j) / 11) * Math.PI);
+        ml = Math.max(ml, baseLift[idx] * w);
       }
       widened[i] = ml;
     }
     const smoothed = new Float32Array(STEPS + 1);
     smoothed.set(widened);
-    for (let pass = 0; pass < 8; pass++) {
+    for (let pass = 0; pass < 28; pass++) {
       const nxt = new Float32Array(STEPS + 1);
-      nxt[0] = baseLift[0];
-      nxt[STEPS] = baseLift[STEPS];
+      nxt[0] = 0;
+      nxt[STEPS] = 0;
       for (let i = 1; i < STEPS; i++) {
         nxt[i] = Math.max(baseLift[i], smoothed[i - 1] * 0.25 + smoothed[i] * 0.5 + smoothed[i + 1] * 0.25);
       }
       smoothed.set(nxt);
     }
+    let maxLift = 0;
     for (let i = 0; i <= STEPS; i++) {
       pts[i].y += smoothed[i];
+      maxLift = Math.max(maxLift, smoothed[i]);
     }
 
-    const lookAheadDist = THREE.MathUtils.clamp(dist * 0.35, 95, 420);
-    // Initial forward target tangent at u = 0 so Turn phase lands seamlessly facing straight ahead
-    const turnToTgt = computeForwardLookTarget(pts, 0, lookAheadDist, targetPlan.tgt);
+    const turnToTgt = new THREE.Vector3();
+    computeFlightLookTarget(pts, 0, p0, fromTgt, targetPlan.tgt, dist, turnToTgt);
+    const curAimXZ = tmpA.subVectors(fromTgt, p0);
+    curAimXZ.y = 0;
+    const initAimXZ = tmpB.subVectors(turnToTgt, p0);
+    initAimXZ.y = 0;
+    let yawDiff = Math.PI * 0.4;
+    if (curAimXZ.lengthSq() > 1e-4 && initAimXZ.lengthSq() > 1e-4) {
+      curAimXZ.normalize();
+      initAimXZ.normalize();
+      yawDiff = Math.acos(THREE.MathUtils.clamp(curAimXZ.dot(initAimXZ), -1, 1));
+    }
+    const turnDur = yawDiff < 0.14 ? 0.45 : THREE.MathUtils.clamp(0.55 + (yawDiff / Math.PI) * 1.25, 0.65, TURN_SEC);
 
     const dur = isCloseTemple
-      ? THREE.MathUtils.clamp(Math.max(8.5, dist / 28), 8.5, 14.5)
-      : THREE.MathUtils.clamp(Math.max(8.5, dist / 95), 8.5, 19.5);
+      ? THREE.MathUtils.clamp(Math.max(8.0, dist / 28), 8.0, 14.0)
+      : THREE.MathUtils.clamp(Math.max(8.0, dist / 95), 8.0, 19.0);
 
-    let maxLift = 0;
-    for (let i = 0; i <= STEPS; i++) maxLift = Math.max(maxLift, smoothed[i]);
     return {
       pts,
       maxLift,
-      lookAheadDist,
+      dist,
+      turnDur,
       dur,
       turnFromPos: p0,
       turnFromTgt: fromTgt.clone(),
-      turnToPos: pts[0].clone(),
+      turnToPos: p0.clone(),
       turnToTgt
     };
   }
@@ -796,25 +918,55 @@ export function createLandmarkTour({
   function sampleFlightPoint(pts, u, outVec) {
     const maxIdx = pts.length - 1;
     const f = THREE.MathUtils.clamp(u, 0, 1) * maxIdx;
-    const i0 = Math.floor(f);
-    const i1 = Math.min(maxIdx, i0 + 1);
-    outVec.lerpVectors(pts[i0], pts[i1], f - i0);
+    const i1 = Math.min(maxIdx, Math.floor(f));
+    const i0 = Math.max(0, i1 - 1);
+    const i2 = Math.min(maxIdx, i1 + 1);
+    const i3 = Math.min(maxIdx, i1 + 2);
+    const t = f - Math.floor(f);
+    outVec.set(
+      catmullScalar(pts[i0].x, pts[i1].x, pts[i2].x, pts[i3].x, t),
+      catmullScalar(pts[i0].y, pts[i1].y, pts[i2].y, pts[i3].y, t),
+      catmullScalar(pts[i0].z, pts[i1].z, pts[i2].z, pts[i3].z, t)
+    );
+    return outVec;
   }
 
-  function computeForwardLookTarget(pts, u, lookDist, finalTgt) {
-    sampleFlightPoint(pts, u, tmpA);
-    sampleFlightPoint(pts, Math.min(1, u + 0.06), tmpB);
-    tmpDir.subVectors(tmpB, tmpA);
+  // Stabilized target-aware gaze curve: ignores vertical spline bumps (zero pitch wobble) & locks smoothly onto destination
+  function computeFlightLookTarget(pts, u, camPos, fromTgt, finalTgt, dist, outVec) {
+    sampleFlightPoint(pts, Math.max(0, u - 0.04), tmpA);
+    sampleFlightPoint(pts, Math.min(1, u + 0.04), tmpB);
+    tmpDir.set(tmpB.x - tmpA.x, 0, tmpB.z - tmpA.z);
+    const toTgtX = finalTgt.x - camPos.x;
+    const toTgtZ = finalTgt.z - camPos.z;
+    const toTgtHoriz = Math.hypot(toTgtX, toTgtZ);
     if (tmpDir.lengthSq() < 1e-4) {
-      tmpDir.subVectors(finalTgt, tmpA);
+      tmpDir.set(toTgtX, 0, toTgtZ);
     }
-    tmpDir.normalize();
-    const out = new THREE.Vector3(
-      tmpA.x + tmpDir.x * lookDist,
-      tmpA.y + tmpDir.y * lookDist - lookDist * 0.22,
-      tmpA.z + tmpDir.z * lookDist
-    );
-    return out;
+    if (tmpDir.lengthSq() > 1e-4) tmpDir.normalize();
+    else tmpDir.set(0, 0, -1);
+
+    const tDirX = toTgtHoriz > 1e-3 ? toTgtX / toTgtHoriz : tmpDir.x;
+    const tDirZ = toTgtHoriz > 1e-3 ? toTgtZ / toTgtHoriz : tmpDir.z;
+    const lockU = dist < 500 ? 0.30 : dist > 1400 ? 0.65 : 0.45;
+    const wLock = ease5(Math.min(1, u / lockU));
+    const initBias = dist < 500 ? 0.62 : 0.30;
+    const dirBlend = initBias + (1 - initBias) * wLock;
+    let gx = THREE.MathUtils.lerp(tmpDir.x, tDirX, dirBlend);
+    let gz = THREE.MathUtils.lerp(tmpDir.z, tDirZ, dirBlend);
+    const gLen = Math.hypot(gx, gz);
+    if (gLen > 1e-4) {
+      gx /= gLen;
+      gz /= gLen;
+    } else {
+      gx = tDirX;
+      gz = tDirZ;
+    }
+    const baseDist = THREE.MathUtils.clamp(Math.max(toTgtHoriz, dist * 0.35), 40, 420);
+    const lookDist = THREE.MathUtils.lerp(baseDist, Math.max(8, toTgtHoriz), wLock);
+    const gazeY = THREE.MathUtils.lerp(fromTgt.y, finalTgt.y, THREE.MathUtils.smoothstep(u, 0.0, lockU));
+    tmpC.set(camPos.x + gx * lookDist, gazeY, camPos.z + gz * lookDist);
+    outVec.lerpVectors(tmpC, finalTgt, wLock);
+    return outVec;
   }
 
   function startSpotStage(spotIdx, snapCamera = false) {
@@ -825,6 +977,7 @@ export function createLandmarkTour({
     if (!lm || !spot) return;
 
     cityController.prefetchSpot?.(spot);
+    if (subIdx + 1 < subSpots.length) cityController.prefetchSpot?.(subSpots[subIdx + 1]);
     cityController.setActiveSpotId?.(spot.id);
     fadeEl.classList.remove('cut');
 
@@ -834,10 +987,9 @@ export function createLandmarkTour({
       spotStage = 'angle1';
       camera.position.copy(shotPlan.a1Start);
       controls.target.copy(shotPlan.tgt);
-      controls.update();
+      applyTourCameraFrame();
       cityController.syncCameraVisuals?.();
     } else {
-      // Departing previous place: fade its caption out cleanly while hiding next place's text until visible
       hideSpotCard();
       const fromPos = camera.position.clone();
       const fromTgt = controls.target.clone();
@@ -856,7 +1008,6 @@ export function createLandmarkTour({
         flyDur = flightData.dur;
         flyLift = 0;
         if (flightData.maxLift > HOP_FADE_LIFT && !shotPlan.isStreetSpot) {
-          // 빌딩 숲을 넘느라 크게 솟구치거나 튕기느니, 화면을 잠깐 어둡게 했다가 다음 명소에서 밝힘
           spotStage = 'fadeHop';
           fadeEl.classList.remove('cut');
           fadeEl.classList.add('on');
@@ -869,7 +1020,7 @@ export function createLandmarkTour({
     if (!manualTimeOverride && (NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight) && subSpots.length >= 2) {
       const progress = subSpots.length <= 1 ? 0 : subIdx / (subSpots.length - 1);
       const targetBlend = landmarkStartedNight ? 1 - progress : progress;
-      const dur = snapCamera ? 0 : ((flightData?.dur || LONG_ASCEND_SEC + LONG_DESCEND_SEC) + TURN_SEC + 1.5) / tourSpeedScale;
+      const dur = snapCamera ? 0 : ((flightData?.dur || LONG_ASCEND_SEC + LONG_DESCEND_SEC) + (flightData?.turnDur || TURN_SEC) + 1.5) / tourSpeedScale;
       cityController.setNightBlend?.(targetBlend, dur);
     }
 
@@ -983,8 +1134,16 @@ export function createLandmarkTour({
     const lm = playlist[lmIdx];
     if (phase === 'loading') {
       phaseT += dt;
-      const ready = (cityController.isLoaded?.() && phaseT >= 0.05) || phaseT >= 2.2;
+      const baseReady = Boolean(cityController.isLoaded?.());
+      if (baseReady && subSpots[0]) {
+        cityController.prefetchSpot?.(subSpots[0]);
+        if (subSpots[1]) cityController.prefetchSpot?.(subSpots[1]);
+      }
+      const spotReady = baseReady && (cityController.isSpotReady ? cityController.isSpotReady(subSpots[0]) : true);
+      const ready = (spotReady && phaseT >= 0.08) || (baseReady && phaseT >= 3.2) || phaseT >= 4.2;
       if (ready) {
+        captureCityControlsProfile();
+        applyScriptedControlsLock();
         phase = 'touring';
         phaseT = 0;
         startSpotStage(0, true);
@@ -1036,37 +1195,25 @@ export function createLandmarkTour({
     }
 
     if (spotStage === 'turn' && flightData) {
-      const k = ease(Math.min(1, stageT / TURN_SEC));
+      const durTurn = flightData.turnDur || TURN_SEC;
+      const k = ease5(Math.min(1, stageT / durTurn));
       camera.position.lerpVectors(flightData.turnFromPos, flightData.turnToPos, k);
       controls.target.lerpVectors(flightData.turnFromTgt, flightData.turnToTgt, k);
-      if (stageT >= TURN_SEC) {
+      if (stageT >= durTurn) {
         spotStage = 'fly';
         stageT = 0;
       }
     } else if (spotStage === 'fly' && flightData) {
-      const u = ease(Math.min(1, stageT / flyDur));
+      const u = ease5(Math.min(1, stageT / flyDur));
       sampleFlightPoint(flightData.pts, u, camera.position);
-      const flyMargin = shotPlan?.isStreetSpot ? THREE.MathUtils.lerp(8.0, 1.1, THREE.MathUtils.smoothstep(u, 0.55, 0.98)) : 8.0;
-      const dynRad = shotPlan?.isStreetSpot && u > 0.7 ? 1.5 : 6;
-      // 바로 아래와 조금 앞 길을 함께 보고, 필요한 높이로 부드럽게 오르내림 (딱 붙여 올리면 튕겨 보였음)
-      let need = 0;
-      for (const ahead of [0, 0.025, 0.05]) {
-        sampleFlightPoint(flightData.pts, Math.min(1, u + ahead), tmpC);
-        const sAh = cityController.getSurfaceHeightAt?.(tmpC.x, tmpC.z, dynRad) ?? -50;
-        if (sAh > -40) need = Math.max(need, sAh + flyMargin - tmpC.y);
-      }
-      flyLift += (need - flyLift) * Math.min(1, rawDt * (need > flyLift ? 3.0 : 0.8));
-      camera.position.y += Math.max(0, flyLift);
+      const arrivalSafeFade = 1.0 - THREE.MathUtils.smoothstep(u, 0.76, 0.98);
+      const dynRad = shotPlan?.isStreetSpot ? 1.5 : 4.5;
       const dynSurf = cityController.getSurfaceHeightAt?.(camera.position.x, camera.position.z, dynRad) ?? -50;
-      if (dynSurf > -40 && camera.position.y < dynSurf + 1.0) camera.position.y = dynSurf + 1.0; // 뚫고 들어가는 것만 막음
-
-      const fwdLook = computeForwardLookTarget(flightData.pts, u, flightData.lookAheadDist, shotPlan.tgt);
-      if (u > 0.60) {
-        const blend = ease((u - 0.60) / 0.40);
-        controls.target.lerpVectors(fwdLook, shotPlan.tgt, blend);
-      } else {
-        controls.target.copy(fwdLook);
-      }
+      const minFloor = dynSurf > -40 ? dynSurf + (shotPlan?.isStreetSpot ? 1.1 : 3.0) : -1e6;
+      const neededFloor = Math.max(0, (minFloor - camera.position.y) * arrivalSafeFade);
+      flyLift = Math.max(flyLift * Math.max(0, 1 - rawDt * 2.2), neededFloor) * arrivalSafeFade;
+      camera.position.y += flyLift;
+      computeFlightLookTarget(flightData.pts, u, camera.position, flightData.turnFromTgt, shotPlan.tgt, flightData.dist, controls.target);
 
       if (!cardShownForCurSpot && u >= 0.88) {
         tmpA.subVectors(controls.target, camera.position).normalize();
@@ -1080,6 +1227,8 @@ export function createLandmarkTour({
       if (stageT >= flyDur) {
         spotStage = 'angle1';
         stageT = 0;
+        camera.position.copy(shotPlan.a1Start);
+        controls.target.copy(shotPlan.tgt);
         if (!cardShownForCurSpot) revealSpotCard();
       }
     } else if (spotStage === 'fadeHop') {
@@ -1092,16 +1241,16 @@ export function createLandmarkTour({
         revealSpotCard();
       }
     } else if (spotStage === 'longAscend' && flightData) {
-      const k = ease(Math.min(1, stageT / LONG_ASCEND_SEC));
+      const k = ease5(Math.min(1, stageT / LONG_ASCEND_SEC));
       camera.position.copy(flightData.turnFromPos);
       camera.position.y += k * 75;
       controls.target.copy(flightData.turnFromTgt);
+      controls.target.y += k * 14;
       if (stageT >= LONG_ASCEND_SEC - FADE_OUT_SEC) {
         fadeEl.classList.remove('cut');
         fadeEl.classList.add('on');
       }
       if (stageT >= LONG_ASCEND_SEC) {
-        // Snap gently behind forward landing approach line behind curtain
         tmpDir.subVectors(shotPlan.tgt, shotPlan.a1Start).normalize();
         const startLand = shotPlan.a1Start.clone().addScaledVector(tmpDir, -85);
         startLand.y = Math.max(shotPlan.a1Start.y + 60, (cityController.getSurfaceHeightAt?.(startLand.x, startLand.z, 6) ?? -50) + 22);
@@ -1113,7 +1262,7 @@ export function createLandmarkTour({
         stageT = 0;
       }
     } else if (spotStage === 'longDescend' && flightData) {
-      const k = ease(Math.min(1, stageT / LONG_DESCEND_SEC));
+      const k = ease5(Math.min(1, stageT / LONG_DESCEND_SEC));
       camera.position.lerpVectors(flightData.landFrom, shotPlan.a1Start, k);
       controls.target.copy(shotPlan.tgt);
       if (!cardShownForCurSpot && k >= 0.62) {
@@ -1130,7 +1279,7 @@ export function createLandmarkTour({
     } else if (spotStage === 'angle1') {
       if (!cardShownForCurSpot) revealSpotCard();
       const a1Sec = shotPlan.orbit ? ARRIVE_SEC : ANGLE1_SEC;
-      const k = ease(Math.min(1, stageT / a1Sec));
+      const k = ease5(Math.min(1, stageT / a1Sec));
       camera.position.lerpVectors(shotPlan.a1Start, shotPlan.a1End, k);
       controls.target.copy(shotPlan.tgt);
       if (stageT >= a1Sec && shotPlan.orbit) {
@@ -1139,20 +1288,17 @@ export function createLandmarkTour({
       } else if (stageT >= a1Sec) {
         spotStage = 'cutOut';
         stageT = 0;
-        fadeEl.classList.remove('cut'); // 두 번째 장면으로도 부드럽게 페이드
+        fadeEl.classList.remove('cut');
         fadeEl.classList.add('on');
       }
     } else if (spotStage === 'orbit') {
-      // 천천히 한 바퀴: 처음·끝은 살살, 도착 장면 높이에서 막힌 쪽 높이로 부드럽게 넘어감
-      const p = Math.min(1, stageT / ORBIT_SEC);
-      const t = p * p * (3 - 2 * p);
-      sampleOrbit(shotPlan.orbit, shotPlan.tgt, t, tmpC);
-      const blendIn = THREE.MathUtils.smoothstep(stageT, 0, 3.0);
-      camera.position.lerpVectors(shotPlan.a1End, tmpC, blendIn);
+      const durOrbit = shotPlan.orbit.dur || ORBIT_SEC;
+      const p = Math.min(1, stageT / durOrbit);
+      const t = ease5(p);
+      sampleOrbit(shotPlan.orbit, shotPlan.tgt, t, camera.position);
       controls.target.copy(shotPlan.tgt);
-      if (stageT >= ORBIT_SEC) {
+      if (stageT >= durOrbit) {
         if (shotPlan.a2Eye) {
-          // 광화문 등 정밀 모델은 한 바퀴 뒤 사람 눈높이 장면도 보여 줌
           spotStage = 'cutOut';
           stageT = 0;
           fadeEl.classList.remove('cut');
@@ -1165,14 +1311,14 @@ export function createLandmarkTour({
       if (stageT >= CUT_HALF_SEC) {
         camera.position.copy(shotPlan.a2Start);
         controls.target.copy(shotPlan.a2Tgt || shotPlan.tgt);
-        if (shotPlan.a2Eye) highlightTarget = 0; // 눈높이 장면은 외곽선 없이 실제 모습만
+        if (shotPlan.a2Eye) highlightTarget = 0;
         fadeEl.classList.remove('on');
         spotStage = 'angle2';
         stageT = 0;
       }
     } else if (spotStage === 'angle2') {
       if (stageT >= 0.35 && fadeEl.classList.contains('cut')) fadeEl.classList.remove('cut');
-      const k = ease(Math.min(1, stageT / ANGLE2_SEC));
+      const k = ease5(Math.min(1, stageT / ANGLE2_SEC));
       camera.position.lerpVectors(shotPlan.a2Start, shotPlan.a2End, k);
       controls.target.copy(shotPlan.a2Tgt || shotPlan.tgt);
       if (stageT >= ANGLE2_SEC) {
@@ -1180,7 +1326,7 @@ export function createLandmarkTour({
       }
     }
 
-    controls.update();
+    applyTourCameraFrame();
     cityController.syncCameraVisuals?.();
     highlightAlpha += (highlightTarget - highlightAlpha) * Math.min(1, rawDt * (highlightTarget > highlightAlpha ? 4.5 : 5.5));
     cityController.updateTourHighlight?.(shotPlan?.tgt || null, highlightAlpha, rawDt);
@@ -1195,6 +1341,7 @@ export function createLandmarkTour({
     if (!active) {
       prepare?.();
       savedDamping = controls.enableDamping;
+      captureCityControlsProfile();
       controls.enableDamping = false;
       savedAutoSpin = state.globeAutoSpin;
       state.globeAutoSpin = false;
@@ -1234,7 +1381,8 @@ export function createLandmarkTour({
     highlightAlpha = 0;
     cityController.updateTourHighlight?.(null, 0, 0);
     document.body.classList.remove('landmark-show', 'landmark-cursor');
-    controls.enableDamping = savedDamping;
+    releaseScriptedControls(savedDamping);
+    cityControlsProfile = null;
     state.globeAutoSpin = savedAutoSpin;
     wakeLock?.release().catch(() => {});
     wakeLock = null;
@@ -1317,6 +1465,8 @@ export function createLandmarkTour({
   pauseBtn.addEventListener('click', (e) => {
     e.currentTarget.blur();
     paused = !paused;
+    if (paused) releaseScriptedControls(savedDamping);
+    else applyScriptedControlsLock();
     updateStatusUi();
   });
   speedBtn?.addEventListener('click', (e) => {
@@ -1365,6 +1515,8 @@ export function createLandmarkTour({
     } else if (e.code === 'Space' || e.key === 'p' || e.key === 'P') {
       e.preventDefault();
       paused = !paused;
+      if (paused) releaseScriptedControls(savedDamping);
+      else applyScriptedControlsLock();
       updateStatusUi();
     }
   });
@@ -1376,6 +1528,7 @@ export function createLandmarkTour({
     setGroup,
     buildShareUrl,
     isActive: () => active,
+    isPaused: () => paused,
     getGroup: () => group,
     getCurrentLandmark: () => playlist[lmIdx] || null,
     next: () => jumpToLandmark(lmIdx + 1),

@@ -148,6 +148,7 @@ function detailForMesh(o, excludeRect = null, opts = {}) {
     // 바깥 바로 옆이 또 차도면(겹친 길·교차로) 테두리가 아님
     const mx = (ax + bx) / 2, mz = (az + bz) / 2;
     if (excludeRect && mx >= excludeRect[0] && mx <= excludeRect[1] && mz >= excludeRect[2] && mz <= excludeRect[3]) continue;
+    if (o.userData.noDetailZone && o.userData.noDetailZone(mx, mz)) continue;
     if (onRoad(mx - nx * 1.4 * unit, mz - nz * 1.4 * unit)) continue;
     if (onSeam(ax, az, bx, bz)) continue;
     // 연석·실선: 마을 골목(alleyOnly)이 아닌 정상 도로만 (바깥이 물·다른 길이면 생략)

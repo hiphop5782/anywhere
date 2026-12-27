@@ -1,7 +1,8 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=317';
+import { envCube } from './landmark-models.js?v=320';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=320';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -513,58 +514,37 @@ export function buildGyeongjuHistoricHero(model) {
     }
   }
 
-  const barkMat = new THREE.MeshStandardMaterial({ name: 'GyerimPineBark', color: 0x5c3e2e, roughness: 0.94 });
-  const leafMat = new THREE.MeshStandardMaterial({ name: 'GyerimPineLeaf', color: 0xffffff, roughness: 0.88 });
-
   if (trunkPts.length > 0) {
-    const tGeo = new THREE.CylinderGeometry(0.28, 0.48, 6.2, 6);
-    tGeo.translate(0, 3.1, 0);
-    const tInst = new THREE.InstancedMesh(tGeo, barkMat, trunkPts.length);
-    tInst.name = 'GyerimPineTrunks';
+    const { urbanPine } = getBotanicalTreeTemplates();
+    const { heroMat } = getBotanicalMaterials();
+    const depthMat = getBotanicalDepthMaterial();
+    const tInst = new THREE.InstancedMesh(urbanPine, heroMat, trunkPts.length);
+    tInst.name = 'GyerimPineTrees';
+    tInst.userData.sharedTreeAsset = true;
+    tInst.castShadow = !LITE;
     tInst.receiveShadow = true;
-
-    const p1 = new THREE.SphereGeometry(2.8, 9, 6);
-    p1.scale(1.15, 0.56, 1.05);
-    const p2 = new THREE.SphereGeometry(2.1, 8, 5);
-    p2.scale(1.1, 0.52, 1.0);
-    p2.translate(1.2, 1.0, 0.8);
-    const p3 = new THREE.SphereGeometry(1.9, 8, 5);
-    p3.scale(1.0, 0.48, 1.1);
-    p3.translate(-1.1, -0.5, -0.9);
-    const cGeo = mergeGeometries([p1, p2, p3]);
-    cGeo.computeVertexNormals();
-    const cInst = new THREE.InstancedMesh(cGeo, leafMat, crownPts.length);
-    cInst.name = 'GyerimPineCanopies';
-    cInst.castShadow = !LITE;
-    cInst.receiveShadow = true;
+    if (depthMat && tInst.castShadow) tInst.customDepthMaterial = depthMat;
 
     const d = new THREE.Object3D();
     const col = new THREE.Color();
     for (let i = 0; i < trunkPts.length; i++) {
       const [px, py, pz, sc, yaw] = trunkPts[i];
-      d.position.set(px, py - 0.3, pz);
+      const [, , , , tv] = crownPts[i];
+      d.position.set(px, py - 0.15, pz);
       d.rotation.set(0.05 * Math.sin(yaw), yaw, 0.04 * Math.cos(yaw));
-      d.scale.setScalar(sc);
+      d.scale.set(sc * (0.95 + tv * 0.14), sc * (1.02 + (1 - tv) * 0.18), sc * (0.95 + tv * 0.14));
       d.updateMatrix();
       tInst.setMatrixAt(i, d.matrix);
-
-      const [, cy, , csc, tv] = crownPts[i];
-      d.position.set(px, cy, pz);
-      d.rotation.set(0, yaw, 0);
-      d.scale.setScalar(csc);
-      d.updateMatrix();
-      cInst.setMatrixAt(i, d.matrix);
-      col.setRGB(0.18 + tv * 0.10, 0.32 + (1 - tv) * 0.08, 0.14 + tv * 0.06);
-      cInst.setColorAt(i, col);
+      col.setRGB(0.86 + tv * 0.18, 0.90 + (1 - tv) * 0.14, 0.84 + tv * 0.12);
+      tInst.setColorAt(i, col);
     }
     tInst.instanceMatrix.needsUpdate = true;
-    cInst.instanceMatrix.needsUpdate = true;
-    if (cInst.instanceColor) cInst.instanceColor.needsUpdate = true;
-    root.add(tInst, cInst);
+    if (tInst.instanceColor) tInst.instanceColor.needsUpdate = true;
+    root.add(tInst);
   }
 
   function setNight(b) {
-    leafMat.color.setHex(0xffffff).lerp(new THREE.Color(0x283236), THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.78);
+    // UrbanBotanicalTreeMat은 shader uCityNight로 야간 명암 자동 반영
   }
   setNight(0);
   return { root, setNight };
@@ -962,43 +942,34 @@ export function buildJapanCityHero(id, model, cutTriangles = null) {
       crownPts.push([px, gy + 5.2 * sc, pz, sc, rnd()]);
     }
   }
-  const parkBarkMat = new THREE.MeshStandardMaterial({ name: 'JpParkBark', color: 0x563b2d, roughness: 0.94 });
-  const parkLeafMat = new THREE.MeshStandardMaterial({ name: 'JpParkLeaf', color: 0xffffff, roughness: 0.88 });
   if (trunkPts.length > 0) {
-    const tG = new THREE.CylinderGeometry(0.24, 0.42, 5.5, 6);
-    tG.translate(0, 2.75, 0);
-    const tI = new THREE.InstancedMesh(tG, parkBarkMat, trunkPts.length);
-    tI.name = `JpParkTrunks_${id}`;
-    const c1 = new THREE.SphereGeometry(2.6, 8, 6); c1.scale(1.1, 0.72, 1.0);
-    const c2 = new THREE.SphereGeometry(1.9, 7, 5); c2.scale(1.0, 0.75, 1.0); c2.translate(1.0, 0.8, 0.7);
-    const cG = mergeGeometries([c1, c2]);
-    cG.computeVertexNormals();
-    const cI = new THREE.InstancedMesh(cG, parkLeafMat, crownPts.length);
-    cI.name = `JpParkLeaves_${id}`;
+    const { urbanZelkova } = getBotanicalTreeTemplates();
+    const { heroMat } = getBotanicalMaterials();
+    const depthMat = getBotanicalDepthMaterial();
+    const cI = new THREE.InstancedMesh(urbanZelkova, heroMat, trunkPts.length);
+    cI.name = `JpParkTrees_${id}`;
+    cI.userData.sharedTreeAsset = true;
     cI.castShadow = !LITE;
     cI.receiveShadow = true;
+    if (depthMat && cI.castShadow) cI.customDepthMaterial = depthMat;
     const d = new THREE.Object3D();
     const col = new THREE.Color();
     const hasSakura = id === 'jp-osaka-castle' || id === 'jp-himeji-castle' || id === 'tokyo-tower';
     for (let i = 0; i < trunkPts.length; i++) {
       const [px, py, pz, sc, yaw] = trunkPts[i];
-      d.position.set(px, py - 0.2, pz);
-      d.rotation.set(0, yaw, 0);
-      d.scale.setScalar(sc);
-      d.updateMatrix();
-      tI.setMatrixAt(i, d.matrix);
-      const [, cy, , csc, tv] = crownPts[i];
-      d.position.set(px, cy, pz);
+      const [, , , , tv] = crownPts[i];
+      d.position.set(px, py - 0.12, pz);
+      d.rotation.set((tv - 0.5) * 0.05, yaw, (tv - 0.5) * 0.04);
+      d.scale.setScalar(sc * 0.96);
       d.updateMatrix();
       cI.setMatrixAt(i, d.matrix);
-      if (hasSakura && tv > 0.78) col.setRGB(0.84, 0.62, 0.68); // 은은한 봄 벚꽃 수종 변주
-      else col.setRGB(0.18 + tv * 0.10, 0.34 + (1 - tv) * 0.08, 0.14 + tv * 0.05);
+      if (hasSakura && tv > 0.78) col.setRGB(1.12, 0.74, 0.84);
+      else col.setRGB(0.86 + tv * 0.18, 0.90 + (1 - tv) * 0.16, 0.82 + tv * 0.12);
       cI.setColorAt(i, col);
     }
-    tI.instanceMatrix.needsUpdate = true;
     cI.instanceMatrix.needsUpdate = true;
     if (cI.instanceColor) cI.instanceColor.needsUpdate = true;
-    root.add(tI, cI);
+    root.add(cI);
   }
 
   // 3) 시부야 스크램블 횡단보도(GLB 중심 0,0) + QFront 및 삿포로 오도리공원 잔디·TV탑 디지털 시계
@@ -1042,7 +1013,6 @@ export function buildJapanCityHero(id, model, cutTriangles = null) {
 
   function setNight(b) {
     const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
-    parkLeafMat.color.setHex(0xffffff).lerp(new THREE.Color(0x283236), THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.78);
     lawnMat.color.setHex(0x2f5a2d).lerp(new THREE.Color(0x132215), THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.72);
     deckGlowMat.emissiveIntensity = clockTex ? (0.55 + 0.75 * lit) : (1.05 * lit);
     stripeMat.emissiveIntensity = 0.22 * lit;
@@ -1445,7 +1415,6 @@ export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
   };
 
   const grovList = TREE_GROVES[id] || [];
-  let parkLeafMat = null;
   let bambooMat = null;
   if (grovList.length > 0) {
     const trunkPts = [];
@@ -1475,36 +1444,33 @@ export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
         }
       }
     }
-    const parkBarkMat = new THREE.MeshStandardMaterial({ name: 'KrParkBark', color: 0x543a2c, roughness: 0.94 });
-    parkLeafMat = new THREE.MeshStandardMaterial({ name: 'KrParkLeaf', color: 0xffffff, roughness: 0.90 });
     bambooMat = new THREE.MeshStandardMaterial({ name: 'KrSimniBamboo', color: 0xffffff, roughness: 0.84 });
     if (trunkPts.length > 0) {
-      const tG = new THREE.CylinderGeometry(0.22, 0.42, 5.5, 6); tG.translate(0, 2.75, 0);
-      const tI = new THREE.InstancedMesh(tG, parkBarkMat, trunkPts.length);
-      tI.name = `KrTreeTrunks_${id}`;
-      const c1 = new THREE.SphereGeometry(2.5, 8, 6); c1.scale(1.15, 0.70, 1.0);
-      const c2 = new THREE.SphereGeometry(1.85, 7, 5); c2.scale(1.0, 0.74, 1.0); c2.translate(1.0, 0.85, 0.6);
-      const cG = mergeGeometries([c1, c2]); cG.computeVertexNormals();
-      const cI = new THREE.InstancedMesh(cG, parkLeafMat, crownPts.length);
+      const { urbanZelkova } = getBotanicalTreeTemplates();
+      const { heroMat } = getBotanicalMaterials();
+      const depthMat = getBotanicalDepthMaterial();
+      const cI = new THREE.InstancedMesh(urbanZelkova, heroMat, trunkPts.length);
       cI.name = `KrTreeCrowns_${id}`;
+      cI.userData.sharedTreeAsset = true;
       cI.castShadow = !LITE;
       cI.receiveShadow = true;
+      if (depthMat && cI.castShadow) cI.customDepthMaterial = depthMat;
       const d = new THREE.Object3D();
       const col = new THREE.Color();
       for (let i = 0; i < trunkPts.length; i++) {
         const [px, py, pz, sc, yaw] = trunkPts[i];
-        d.position.set(px, py - 0.25, pz); d.rotation.set(0, yaw, 0); d.scale.setScalar(sc); d.updateMatrix();
-        tI.setMatrixAt(i, d.matrix);
-        const [, cy, , csc, tv] = crownPts[i];
-        d.position.set(px, cy, pz); d.updateMatrix();
+        const [, , , , tv] = crownPts[i];
+        d.position.set(px, py - 0.12, pz);
+        d.rotation.set((tv - 0.5) * 0.05, yaw, (tv - 0.5) * 0.04);
+        d.scale.setScalar(sc * 0.96);
+        d.updateMatrix();
         cI.setMatrixAt(i, d.matrix);
-        col.setRGB(0.16 + tv * 0.11, 0.30 + (1 - tv) * 0.08, 0.12 + tv * 0.06);
+        col.setRGB(0.86 + tv * 0.18, 0.90 + (1 - tv) * 0.16, 0.82 + tv * 0.12);
         cI.setColorAt(i, col);
       }
-      tI.instanceMatrix.needsUpdate = true;
       cI.instanceMatrix.needsUpdate = true;
       if (cI.instanceColor) cI.instanceColor.needsUpdate = true;
-      root.add(tI, cI);
+      root.add(cI);
     }
     if (bambooPts.length > 0) {
       const stalk = new THREE.CylinderGeometry(0.16, 0.22, 11.5, 5); stalk.translate(0, 5.75, 0);
@@ -1530,7 +1496,6 @@ export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
 
   function setNight(b) {
     const fade = THREE.MathUtils.smoothstep(b, 0.32, 0.90) * 0.78;
-    if (parkLeafMat) parkLeafMat.color.setHex(0xffffff).lerp(new THREE.Color(0x283236), fade);
     if (bambooMat) bambooMat.color.setHex(0xffffff).lerp(new THREE.Color(0x243127), fade);
     turfMat.color.setHex(0x365a2d).lerp(new THREE.Color(0x142216), fade);
     lampGlowMat.emissiveIntensity = 1.15 * THREE.MathUtils.smoothstep(b, 0.25, 0.85);

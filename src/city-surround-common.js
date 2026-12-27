@@ -3,6 +3,7 @@
 //   city.js의 실사 PBR/Fresnel 물·젖은 아스팔트·수관 셰이더가 외곽 시가지까지 자연스럽게 이어짐.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=320';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -255,25 +256,6 @@ function buildIndexedMesh(pos, norm, uvs, idx, mat, name) {
   return mesh;
 }
 
-function buildMultiLobeCanopyGeo() {
-  const parts = [];
-  const spheres = [
-    [0, 5.2, 0, 2.25, 1.75],
-    [-1.05, 4.7, 0.65, 1.60, 1.30],
-    [1.10, 4.8, -0.60, 1.50, 1.25],
-    [0.15, 6.0, 0.25, 1.40, 1.20]
-  ];
-  for (const [ox, oy, oz, rx, ry] of spheres) {
-    const s = new THREE.SphereGeometry(rx, 11, 8);
-    s.scale(1, ry / rx, 1);
-    s.translate(ox, oy, oz);
-    const ni = s.index ? s.toNonIndexed() : s;
-    if (ni.attributes.uv) ni.deleteAttribute('uv');
-    parts.push(ni);
-  }
-  return mergeGeometries(parts);
-}
-
 export function buildSurroundMetropolis(root, cfg) {
   const {
     prefix,
@@ -487,17 +469,14 @@ export function buildSurroundMetropolis(root, cfg) {
     root.add(roofInst);
   }
 
-  // 6) 외곽 가로수·공원 수목 ([x, z] 2-stride 쌍!)
+  // 6) 외곽 가로수·공원 수목 ([x, z] 2-stride 쌍!) — 고정밀 다분지 활엽수
   const tN = Math.floor(trees.length / 2);
   if (tN > 0) {
-    const tGeo = buildMultiLobeCanopyGeo();
-    const tMat = new THREE.MeshStandardMaterial({
-      name: 'ParkPineLeaf',
-      color: 0xffffff,
-      roughness: 0.88
-    });
-    const tInst = new THREE.InstancedMesh(tGeo, tMat, tN);
+    const { urbanZelkova } = getBotanicalTreeTemplates();
+    const { heroMat } = getBotanicalMaterials();
+    const tInst = new THREE.InstancedMesh(urbanZelkova, heroMat, tN);
     tInst.name = `${prefix}SurroundTrees`;
+    tInst.userData.sharedTreeAsset = true;
     tInst.castShadow = false;
     tInst.receiveShadow = true;
     const dummy = new THREE.Object3D();
@@ -516,14 +495,14 @@ export function buildSurroundMetropolis(root, cfg) {
         }
       }
       if (blocked) continue;
-      const sc = 0.85 + ((tCount * 37) % 100) * 0.0042;
+      const sc = 0.92 + ((tCount * 37) % 100) * 0.0048;
       dummy.position.set(tx, baseG - 0.15, tz);
       dummy.rotation.set(0, ((tCount * 73) % 360) * (Math.PI / 180), 0);
       dummy.scale.setScalar(sc);
       dummy.updateMatrix();
       tInst.setMatrixAt(tCount, dummy.matrix);
-      const gv = 0.86 + ((tCount * 17) % 100) * 0.0024;
-      tCol.setRGB(0.24 * gv, 0.42 * gv, 0.19 * gv);
+      const gv = 0.86 + ((tCount * 17) % 100) * 0.0018;
+      tCol.setRGB(0.84 * gv, 0.92 * gv, 0.80 * gv);
       tInst.setColorAt(tCount, tCol);
       tCount++;
     }

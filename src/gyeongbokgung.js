@@ -8,8 +8,9 @@
 // 재질별로 한 덩어리로 합쳐 그려서 그리기 호출은 열 몇 번뿐.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=317';
-import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=317';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, latticeTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=320';
+import { GBG_HALLS } from './data/gyeongbokgung-osm.js?v=320';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=320';
 
 // 궁궐 틀: 가운데·축 기울기·반폭(u: 동서, v: 남북). 남쪽(+v)이 광화문
 export const PALACE = { cx: -1035, cz: -3190, yaw: 0.04, U: 262, V: 428 };
@@ -788,13 +789,11 @@ export function buildGyeongbokgung(model) {
     }
   }
 
-  // ── 소나무: 빈 마당·연못가·북쪽 후원
+  // ── 소나무: 빈 마당·연못가·북쪽 후원 (고정밀 적송 잎카드·수피 인스턴스)
   function trees(halls) {
     const r = rng(2024);
-    const geoTrunk = new THREE.CylinderGeometry(0.25, 0.35, 4.5, 5).translate(0, 2.25, 0);
-    const crownA = new THREE.SphereGeometry(3.2, 7, 5).scale(1, 0.55, 1).translate(0, 5.6, 0);
-    const crownB = new THREE.SphereGeometry(2.3, 7, 5).scale(1, 0.55, 1).translate(0.8, 7.0, 0.3);
-    const crown = mergeGeometries([crownA, crownB]);
+    const { urbanPine } = getBotanicalTreeTemplates();
+    const { heroMat } = getBotanicalMaterials();
     const spots = [];
     const tries = lite ? 700 : 2600;
     for (let k = 0; k < tries && spots.length < (lite ? 120 : 420); k++) {
@@ -813,27 +812,29 @@ export function buildGyeongbokgung(model) {
         if (Math.hypot(x - h[0], z - h[1]) < Math.max(h[2], h[3]) * 0.6 + 5) { ok = false; break; }
       }
       if (!ok) continue;
-      spots.push([x, z, 1.1 + r() * 0.7, r() * 6.28]);
+      spots.push([x, z, 1.0 + r() * 0.55, r() * 6.28, r()]);
     }
     // 경회루 서쪽 섬
-    for (const [ix, iz] of [[-1146, -3160], [-1146, -3204]]) for (let k = 0; k < 4; k++) spots.push([ix + (r() - 0.5) * 9, iz + (r() - 0.5) * 16, 0.8 + r() * 0.3, r() * 6.28]);
-    const mk = (geo, mat) => {
-      const im = new THREE.InstancedMesh(geo, mat, spots.length);
-      im.name = 'GbgPines';
-      const d = new THREE.Object3D();
-      spots.forEach(([x, z, s, a], i) => {
-        d.position.set(x, ground(x, z) + (inGhPond(x, z, 2) ? -0.3 : 0), z);
-        d.rotation.set(0, a, 0);
-        d.scale.setScalar(s);
-        d.updateMatrix();
-        im.setMatrixAt(i, d.matrix);
-      });
-      im.castShadow = !lite;
-      im.receiveShadow = false;
-      root.add(im);
-    };
-    mk(geoTrunk, mats.trunk);
-    mk(crown, mats.pine);
+    for (const [ix, iz] of [[-1146, -3160], [-1146, -3204]]) for (let k = 0; k < 4; k++) spots.push([ix + (r() - 0.5) * 9, iz + (r() - 0.5) * 16, 0.8 + r() * 0.3, r() * 6.28, r()]);
+    const im = new THREE.InstancedMesh(urbanPine, heroMat, spots.length);
+    im.name = 'GbgPines';
+    im.userData.sharedTreeAsset = true;
+    const d = new THREE.Object3D();
+    const col = new THREE.Color();
+    spots.forEach(([x, z, s, a, t], i) => {
+      d.position.set(x, ground(x, z) + (inGhPond(x, z, 2) ? -0.35 : -0.15), z);
+      d.rotation.set((t - 0.5) * 0.06, a, (t - 0.5) * 0.05);
+      d.scale.set(s * (0.94 + t * 0.14), s * (0.95 + (1 - t) * 0.16), s * (0.94 + t * 0.14));
+      d.updateMatrix();
+      im.setMatrixAt(i, d.matrix);
+      col.setRGB(0.90 + t * 0.12, 0.94 + (1 - t) * 0.10, 0.88 + t * 0.10);
+      im.setColorAt(i, col);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.castShadow = !lite;
+    im.receiveShadow = true;
+    root.add(im);
   }
 
   // ── 조립
