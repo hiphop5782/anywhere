@@ -4,16 +4,18 @@
 // 외벽은 은빛 유리 + 가는 흰 세로 멀리언 + 층마다 흰 띠. 밤엔 왕관이 하얗게, 솔기에 빛줄기, 꼭대기에 빨간 항공등.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=320';
-import { attachLocalReflection } from './local-reflection.js?v=320';
+import { envCube, setEnvNight } from './landmark-models.js?v=330';
+import { attachLocalReflection } from './local-reflection.js?v=330';
 
 // 서울 좌표(N서울타워 원점, m): Gemini 청크와 같은 자리·방향
 export const LOTTE = { x: 10085, z: 4305, baseY: -16.9, rotY: 0.32, height: 555 };
 const W0 = 36; // 바닥 반폭 (약 72m)
 const H = LOTTE.height;
 const CROWN_Z = 470; // 이 높이부터 왕관이 둘로 갈라짐
-const BODY_TOP = 498; // 유리 몸통이 끝나고 철골 격자만 남는 높이
+const BODY_TOP = 504; // 유리 몸통(전망대 층 포함)이 끝나는 높이. 그 위는 두 쪽 날개뿐
 const FLOOR_H = 4.3;
+// 왕관 안쪽(전망대 층) 몸통 반폭: 왕관 껍데기보다 살짝 안쪽
+const bodyW = (z) => halfW(z / H) * (z <= CROWN_Z ? 1 : (1 - 0.18 * ((z - CROWN_Z) / (H - CROWN_Z))) * 0.975);
 
 // 높이 t(0~1)에서의 반폭: 아래는 거의 곧게, 위로 갈수록 빨리 가늘어지는 볼록한 선
 const halfW = (t) => W0 * (1 - 0.7 * Math.pow(t, 1.55));
@@ -169,7 +171,7 @@ function buildBody(uniforms) {
   const SEG = 128;
   const levels = [];
   for (let z = 0; z <= CROWN_Z; z += FLOOR_H * 2) levels.push(z);
-  if (levels[levels.length - 1] < CROWN_Z) levels.push(CROWN_Z);
+  for (const z of [CROWN_Z, CROWN_Z + 0.4, 479, 488, 496, BODY_TOP]) if (levels[levels.length - 1] < z) levels.push(z);
   const pos = [];
   const uv = [];
   const idx = [];
@@ -177,7 +179,7 @@ function buildBody(uniforms) {
   for (let li = 0; li < levels.length; li++) {
     const z = levels[li];
     const t = z / H;
-    const w = halfW(t);
+    const w = bodyW(z);
     const k = roundK(t);
     let perim = 0;
     let prev = null;
@@ -220,9 +222,9 @@ function buildBody(uniforms) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   // 몸통 윗면 뚜껑: 왕관 틈으로 몸통 속이 까맣게 뚫려 보이던 고리 막기
-  const capPos = [0, CROWN_Z - 0.2, 0];
+  const capPos = [0, BODY_TOP - 0.2, 0];
   const top = (levels.length - 1) * row;
-  for (let i = 0; i <= SEG; i++) capPos.push(pos[(top + i) * 3], CROWN_Z - 0.2, pos[(top + i) * 3 + 2]);
+  for (let i = 0; i <= SEG; i++) capPos.push(pos[(top + i) * 3], BODY_TOP - 0.2, pos[(top + i) * 3 + 2]);
   const capIdx = [];
   for (let i = 1; i <= SEG; i++) capIdx.push(0, i, i + 1);
   const capGeo = new THREE.BufferGeometry();
@@ -241,9 +243,8 @@ function buildSeamLines() {
   const tubes = [];
   for (const side of [0, Math.PI]) {
     const pts = [];
-    for (let z = 0; z <= CROWN_Z + 0.1; z += FLOOR_H * 2) {
-      const t = z / H;
-      const r = halfW(t) - SEAM_DEPTH + 0.05;
+    for (let z = 0; z <= BODY_TOP; z += FLOOR_H * 2) {
+      const r = bodyW(z) - SEAM_DEPTH + 0.05;
       pts.push(new THREE.Vector3(Math.cos(side) * r, z, -Math.sin(side) * r));
     }
     tubes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, 0.45, 5, false));
@@ -274,13 +275,14 @@ function buildCrown(uniforms) {
     roughness: 0.2,
     metalness: 0.3,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.9,
     side: THREE.DoubleSide,
     emissive: new THREE.Color(0xdce8ff),
     emissiveIntensity: 0,
     depthWrite: false
   });
   addSkyReflection(glassMat, uniforms, 0.5);
+  const innerMat = new THREE.MeshStandardMaterial({ color: 0xa9bac6, roughness: 0.35, metalness: 0.25, side: THREE.DoubleSide, emissive: new THREE.Color(0xdce8ff), emissiveIntensity: 0 });
   const p = new THREE.Vector2();
   for (const side of [1, -1]) {
     // 각 쪽 반원 단면: 솔기 쪽 가장자리가 위로 갈수록 벌어지며 끝은 뾰족하게
@@ -326,9 +328,8 @@ function buildCrown(uniforms) {
     glassGeo.setAttribute('position', new THREE.Float32BufferAttribute(glassPos, 3));
     glassGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     const gIdx = [];
-    // 유리는 끝 두 칸만 남기고 거의 끝까지 (실제 왕관도 격자 뒤에 유리가 차 있음)
-    const cutRow = levels - 2;
-    for (let li = 0; li < cutRow; li++) {
+    // 유리는 끝까지: 철골만 남기면 멀리서 끝이 조각나 보임
+    for (let li = 0; li < levels; li++) {
       for (let i = 0; i < SEG; i++) {
         const a = li * row + i;
         const b = a + row;
@@ -338,6 +339,34 @@ function buildCrown(uniforms) {
     glassGeo.setIndex(gIdx);
     glassGeo.computeVertexNormals();
     group.add(new THREE.Mesh(glassGeo, glassMat));
+    // 두 날개가 마주 보는 안쪽 면: 비워 두면 솔기 쪽 두 면이 뚫려 속이 보임
+    const inPos = [];
+    const inIdx = [];
+    const IN = 12;
+    for (let li = 0; li <= levels; li++) {
+      const e0 = li * row * 3;
+      const e1 = (li * row + SEG) * 3;
+      const mid = (li * row + SEG / 2) * 3;
+      for (let i = 0; i <= IN; i++) {
+        const f = i / IN;
+        const bow = Math.sin(f * Math.PI); // 위 가장자리가 바깥 면 곡선을 따라 가운데가 높음
+        inPos.push(
+          glassPos[e0] + (glassPos[e1] - glassPos[e0]) * f,
+          glassPos[e0 + 1] + (glassPos[mid + 1] - glassPos[e0 + 1]) * bow,
+          glassPos[e0 + 2] + (glassPos[mid + 2] - glassPos[e0 + 2]) * bow * 0.35 * (li / levels)
+        );
+        if (li < levels && i < IN) {
+          const a = li * (IN + 1) + i;
+          const b = a + IN + 1;
+          inIdx.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+      }
+    }
+    const inGeo = new THREE.BufferGeometry();
+    inGeo.setAttribute('position', new THREE.Float32BufferAttribute(inPos, 3));
+    inGeo.setIndex(inIdx);
+    inGeo.computeVertexNormals();
+    group.add(new THREE.Mesh(inGeo, innerMat));
     const latGeo = new THREE.BufferGeometry();
     latGeo.setAttribute('position', new THREE.Float32BufferAttribute(latPos, 3));
     latGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -347,20 +376,7 @@ function buildCrown(uniforms) {
     lat.castShadow = true;
     group.add(lat);
   }
-  // 왕관 안쪽 전망대 층 (서울스카이 117~123층) — 밤에 따뜻하게 빛나는 판
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x6f7f8c, roughness: 0.6, emissive: new THREE.Color(0xffd9a8), emissiveIntensity: 0 });
-  const decks = [];
-  for (let f = 0; f < 4; f++) {
-    const z = CROWN_Z + 4 + f * 7;
-    const w = halfW(z / H) * 0.86;
-    decks.push(new THREE.CylinderGeometry(w, w, 0.8, 32).translate(0, z, 0));
-  }
-  group.add(new THREE.Mesh(mergeGeometries(decks), deckMat));
-  // 왕관 속 중심 기둥 (안테나 받침)
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(4, 6, BODY_TOP - CROWN_Z, 12), new THREE.MeshStandardMaterial({ color: 0xd9dee2, roughness: 0.5, metalness: 0.3 }));
-  core.position.y = (CROWN_Z + BODY_TOP) / 2;
-  group.add(core);
-  return { group, latMat, glassMat, deckMat };
+  return { group, latMat, glassMat, innerMat };
 }
 
 // 바닥 둘레 화강석 기단 + 입구 캐노피
@@ -450,7 +466,7 @@ export function buildLotteTower() {
     body.mat.emissiveIntensity = 0.75 * lit;
     crown.latMat.emissiveIntensity = 1.15 * lit;
     crown.glassMat.emissiveIntensity = 0.6 * lit;
-    crown.deckMat.emissiveIntensity = 1.4 * lit;
+    crown.innerMat.emissiveIntensity = 0.45 * lit;
     podium.lobbyMat.emissiveIntensity = 1.1 * lit;
     seams.mat.color.copy(seamDay).lerp(seamNight, lit).multiplyScalar(1 + 1.4 * lit);
     setEnvNight(root, night);

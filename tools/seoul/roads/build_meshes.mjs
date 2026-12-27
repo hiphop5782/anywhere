@@ -229,12 +229,45 @@ for (const r of S.roads) {
   }
 }
 // ── 청크에 있던 납작한 다리 띠(BridgeDeck): 새 도로와 겹치는 것, 청크 경계선에 생긴 가짜 다리는 버리고 철교·육교만 남김
+
+// ── 터널 입구: 길이 땅속으로 들어가는 끝에 콘크리트 문틀과 어두운 안쪽, 뒤로 낮아지는 지붕
+{
+  const deg = new Map(); let np = 0;
+  for (const r of S.roads) for (const e of [r.a, r.b]) deg.set(e, (deg.get(e) || 0) + 1);
+  for (const r of S.roads) for (const [e, k, dir] of [[r.a, 0, -1], [r.b, r.p.length - 1, 1]]) {
+    if (deg.get(e) !== 1 || !(S.net.portals || []).some((p) => Math.hypot(p.x - r.p[k][0], p.z - r.p[k][2]) < 6)) continue;
+    const id = owner(r, Math.max(1, k)); if (!id || id === 'han') continue;
+    const [tx, tz] = r.t[k].map((v) => v * dir), y = S.y(r, k, 0) - 0.4;
+    const L = dir > 0 ? r.hl[k] : r.hr[k], R = dir > 0 ? r.hr[k] : r.hl[k]; // 들어가는 쪽을 보고 왼·오른쪽
+    const at = (o, d, h) => [r.p[k][0] - tz * o + tx * d, y + h, r.p[k][2] + tx * o + tz * d];
+    let D = 16; // 뒤쪽 길이: 지상의 다른 길을 덮지 않는 데까지
+    for (let d = 2; d <= 16; d += 2) if ([-L, 0, R].some((o) => S.hit(...[at(o, d, 0)].flatMap((p) => [p[0], p[2]]), null, r, 0))) { D = d - 2; break; }
+    if (D < 2) continue;
+    const H = 5.4, B = 1.5, W = 0.9, a = -L - W, b = R + W, quad = (g, p) => { strip(id, g, 2, p); strip(id, g, 2, [p[1], p[0], p[3], p[2]]); }; // 앞뒤 다 보이게
+    quad('road', [at(-L, 1.2, 0), at(R, 1.2, 0), at(-L, 1.2, H), at(R, 1.2, H)]);
+    quad('deck', [at(a, 0, H), at(b, 0, H), at(a, 0, H + B), at(b, 0, H + B)]);
+    quad('deck', [at(a, 0, 0), at(-L, 0, 0), at(a, 0, H), at(-L, 0, H)]);
+    quad('deck', [at(R, 0, 0), at(b, 0, 0), at(R, 0, H), at(b, 0, H)]);
+    quad('deck', [at(-L, 0, 0), at(-L, 1.2, 0), at(-L, 0, H), at(-L, 1.2, H)]);
+    quad('deck', [at(R, 0, 0), at(R, 1.2, 0), at(R, 0, H), at(R, 1.2, H)]);
+    quad('deck', [at(-L, 0, H), at(R, 0, H), at(-L, 1.2, H), at(R, 1.2, H)]);
+    quad('deck', [at(a, 0, H + B), at(b, 0, H + B), at(a, D, -0.6), at(b, D, -0.6)]);
+    for (const o of [a, b]) quad('deck', [at(o, 0, -0.6), at(o, D, -0.6), at(o, 0, H + B), at(o, D, -0.6)]);
+    np++;
+  }
+  console.log('터널 입구', np);
+}
+
 {
   let kept = 0, drop = 0;
   // 진짜 철교(12m 안)·보행교(6m 안) 자리인지
   const real = new Map();
+  // 찻길 다리에 붙은 보도(축에서 45m 안)는 다리 모델에 이미 있으니 따로 남기지 않음
+  const hanB = JSON.parse(fs.readFileSync(new URL('./han-bridges.json', import.meta.url), 'utf8')).bridges.filter((h) => !h.rail && h.off).map((h) => { const dx = h.b[0] - h.a[0], dz = h.b[1] - h.a[1], L = Math.hypot(dx, dz); return { h, L, ux: dx / L, uz: dz / L }; });
+  const onHan = (x, z) => hanB.some(({ h, L, ux, uz }) => { const s = (x - h.a[0]) * ux + (z - h.a[1]) * uz, o = -(x - h.a[0]) * uz + (z - h.a[1]) * ux; return s > -20 && s < L + 20 && Math.abs(o - h.off[Math.max(0, Math.min(h.off.length - 1, Math.round(s / 10)))]) < 45; });
   for (const [rail, p] of JSON.parse(fs.readFileSync(new URL('./keep-bridges.json', import.meta.url), 'utf8'))) for (let i = 1; i < p.length; i++) {
     const [a, b] = [p[i - 1], p[i]], R = rail ? 12 : 6, e = [a, b, R];
+    if (!rail && onHan((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
     for (let x = Math.floor((Math.min(a[0], b[0]) - R) / 40); x <= Math.floor((Math.max(a[0], b[0]) + R) / 40); x++) for (let z = Math.floor((Math.min(a[1], b[1]) - R) / 40); z <= Math.floor((Math.max(a[1], b[1]) + R) / 40); z++) { const k = `${x},${z}`; if (!real.has(k)) real.set(k, []); real.get(k).push(e); }
   }
   const isReal = (x, z) => (real.get(`${Math.floor(x / 40)},${Math.floor(z / 40)}`) || []).some(([a, b, R]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z) < R; });

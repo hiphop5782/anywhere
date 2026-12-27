@@ -4,13 +4,13 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=320';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=320';
-import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=320';
-import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=320';
-import { addRoadDetail } from './seoul-road-detail.js?v=320';
-import { addChunkInfill } from './seoul-infill.js?v=320';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=320';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=330';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=330';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=330';
+import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=330';
+import { addRoadDetail } from './seoul-road-detail.js?v=330';
+import { addChunkInfill } from './seoul-infill.js?v=330';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=330';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -558,6 +558,50 @@ export function createSeoulBackdrop() {
     }
     pos.needsUpdate = true;
     seamTex.needsUpdate = true;
+    buildSkirt();
+  }
+
+  // 이웃 청크가 없는 테두리에 세우는 얇은 흙벽: 배경 땅이 청크보다 몇 m 높은 자리에서 파란 바닥이 비치던 틈을 막음
+  let skirt = null;
+  function buildSkirt() {
+    if (!grid || !mesh) return;
+    const { gx, gy, step } = grid, arr = mesh.geometry.getAttribute('position').array, all = [...rects.values()].slice(0, MAX_RECTS);
+    const inAny = (x, z, m) => all.some((q) => x >= q[0] - m && x <= q[2] + m && z >= q[1] - m && z <= q[3] + m);
+    const vy = (i, j) => { const k = (j * gx + i) * 3; return arr[k + 1] - (inAny(arr[k], arr[k + 2], 1) ? HIDE_DEPTH : 0); };
+    const h = (x, z) => { // 배경 땅 삼각형 위의 높이
+      const u = (x - meta.xMin) / step, w = (meta.yMax + z) / step, i = Math.floor(u), j = Math.floor(w);
+      if (i < 0 || j < 0 || i >= gx - 1 || j >= gy - 1) return null;
+      const fx = u - i, fz = w - j, b = vy(i + 1, j), c = vy(i, j + 1);
+      if (fx + fz <= 1) { const a = vy(i, j); return a + fx * (b - a) + fz * (c - a); }
+      const d = vy(i + 1, j + 1);
+      return d + (1 - fx) * (c - d) + (1 - fz) * (b - d);
+    };
+    const P = [], N = [], I = [], O = 1.2;
+    for (const r of all) for (const [x0, z0, x1, z1] of [[r[0] - O, r[1], r[0] - O, r[3]], [r[2] + O, r[1], r[2] + O, r[3]], [r[0], r[1] - O, r[2], r[1] - O], [r[0], r[3] + O, r[2], r[3] + O]]) {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 15);
+      let prev = false;
+      for (let k = 0; k <= n; k++) {
+        const x = x0 + ((x1 - x0) * k) / n, z = z0 + ((z1 - z0) * k) / n, y = h(x, z), on = y !== null && y > -26 && !inAny(x, z, 0);
+        if (on) {
+          const v = P.length / 3;
+          P.push(x, y, z, x, y - 25, z);
+          N.push(0, 1, 0, 0, 1, 0);
+          if (prev) I.push(v - 2, v - 1, v, v, v - 1, v + 1, v - 2, v, v - 1, v, v + 1, v - 1);
+        }
+        prev = on;
+      }
+    }
+    if (!skirt) {
+      skirt = new THREE.Mesh(new THREE.BufferGeometry(), material);
+      skirt.name = 'SeoulBackdropSkirt';
+      skirt.frustumCulled = false;
+      group.add(skirt);
+    }
+    skirt.geometry.dispose();
+    skirt.geometry = new THREE.BufferGeometry();
+    skirt.geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    skirt.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    skirt.geometry.setIndex(I);
   }
 
   function syncRects() {
@@ -570,12 +614,18 @@ export function createSeoulBackdrop() {
     // 바탕 시가지 건물도 청크 자리만 다시 뺌 (청크가 잇달아 올라오면 한 번에)
     if (city) {
       clearTimeout(cityTimer);
-      cityTimer = setTimeout(() => city?.rebuild([...rects.values()]), 60);
+      cityTimer = setTimeout(() => { city?.rebuild([...rects.values()]); buildSkirt(); }, 60);
     }
   }
 
   return {
     group,
+    // 화면 좌표의 바탕 지형 높이 (비행 경로가 아직 안 뜬 산을 피할 때)
+    heightAt(x, z) {
+      if (!dem || !meta) return -50;
+      const k = group.scale.x || 1;
+      return (demAt((x - group.position.x) / k, -(z - group.position.z) / k) - meta.baseElev) * k + group.position.y;
+    },
     // 기준 모델(남산 GLB)과 같은 변환으로 맞추고 보이기
     attach(refModel) {
       group.position.copy(refModel.position);
@@ -609,6 +659,7 @@ export function createSeoulBackdrop() {
         group.remove(mesh);
         mesh.geometry?.dispose();
         mesh = null;
+        if (skirt) { group.remove(skirt); skirt.geometry.dispose(); skirt = null; }
       }
       clearTimeout(cityTimer);
       if (city) {

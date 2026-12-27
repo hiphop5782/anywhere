@@ -6,7 +6,22 @@ import { Ground } from './ground.mjs';
 
 const [, , WAYS, GROUND, OUT] = process.argv;
 const LAT0 = 37.55117, LON0 = 126.98823, COS = Math.cos((LAT0 * Math.PI) / 180);
-const ways = JSON.parse(fs.readFileSync(WAYS, 'utf8'));
+// extra-ways.json: 받아 둔 OSM 에 빠져 있던 방화대교(인천공항고속도로)와 나들목, 구역 사이 빈틈의 큰길
+const extra = JSON.parse(fs.readFileSync(new URL('./extra-ways.json', import.meta.url), 'utf8'));
+const extraIds = new Set(extra.map((w) => w.id));
+const ways = JSON.parse(fs.readFileSync(WAYS, 'utf8')).filter((w) => !extraIds.has(w.id)).concat(extra);
+const EXT = [-16900, -13000, -5700, -2600]; // 이 네모 안은 청크 밖이어도 큰길을 바탕 지형 위에 살림
+// 구역과 구역 사이의 빈 땅(양옆이나 위아래 1.2km 안이 모두 구역)도 마찬가지
+const holes = new Map();
+const inHole = (x, z) => {
+  const k = `${Math.round(x / 25)},${Math.round(z / 25)}`;
+  if (!holes.has(k)) {
+    const side = (dx, dz) => { for (let d = 25; d <= 1200; d += 25) if (ground.rectAt(x + dx * d, z + dz * d) !== null) return true; return false; };
+    holes.set(k, (side(1, 0) && side(-1, 0)) || (side(0, 1) && side(0, -1)));
+  }
+  return holes.get(k);
+};
+const inExt = (x, z) => (x > EXT[0] && x < EXT[1] && z > EXT[2] && z < EXT[3]) || inHole(x, z);
 const ground = new Ground(GROUND);
 
 const RANK = { motorway: 6, trunk: 5, primary: 4, secondary: 3, tertiary: 2, unclassified: 1, residential: 1, living_street: 1 };
@@ -20,6 +35,33 @@ const edges = [];
 const use = new Map();
 const key = (g) => `${g.lat.toFixed(7)},${g.lon.toFixed(7)}`;
 const picked = [];
+const cls = (t) => { const link = /_link$/.test(t.highway || ''), c = (t.highway || '').replace(/_link$/, ''); return { c, link, rank: RANK[c] || 0 }; };
+const isUnder = (t) => (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (Number(t.layer) < 0 && !t.bridge && t.covered === 'yes');
+const usable = (t) => cls(t).rank && t.area !== 'yes' && t.access !== 'private' && t.access !== 'no';
+const flat = (q) => [(q.lon - LON0) * 111320 * COS, -(q.lat - LAT0) * 111320];
+// 터널·지하차도: 짧고(320m) 위가 언덕이 아니고 지상 도로와 안 겹치면 지상 도로로 이음. 나머지는 입구만 세움(portals)
+const surfaced = new Set(), portals = [];
+{
+  const cover = new Set(), ck = (x, z) => Math.round(x / 6) * 100003 + Math.round(z / 6);
+  const walk = (g, fn) => { for (let i = 1; i < g.length; i++) { const [a, b] = flat(g[i - 1]), [c, d] = flat(g[i]), n = Math.max(1, Math.ceil(Math.hypot(c - a, d - b) / 4)); for (let q = 0; q < n; q++) fn(a + ((c - a) * q) / n, b + ((d - b) * q) / n); } };
+  for (const w of ways) if (usable(w.tags) && !isUnder(w.tags) && cls(w.tags).rank >= 2) walk(w.geometry, (x, z) => cover.add(ck(x, z)));
+  const un = ways.filter((w) => usable(w.tags) && isUnder(w.tags) && (cls(w.tags).rank >= 2 || cls(w.tags).link)), at = new Map();
+  un.forEach((w, i) => { for (const g of [w.geometry[0], w.geometry[w.geometry.length - 1]]) { const q = key(g); if (!at.has(q)) at.set(q, []); at.get(q).push(i); } });
+  const seen = new Set();
+  let ns = 0;
+  un.forEach((_, i0) => {
+    if (seen.has(i0)) return;
+    const comp = [], st = [i0]; seen.add(i0);
+    while (st.length) { const i = st.pop(); comp.push(un[i]); for (const g of [un[i].geometry[0], un[i].geometry[un[i].geometry.length - 1]]) for (const n of at.get(key(g))) if (!seen.has(n)) { seen.add(n); st.push(n); } }
+    const cnt = new Map(); for (const w of comp) for (const g of [w.geometry[0], w.geometry[w.geometry.length - 1]]) cnt.set(key(g), [(cnt.get(key(g))?.[0] || 0) + 1, g]);
+    const ends = [...cnt.values()].filter(([n]) => n === 1).map(([, g]) => flat(g));
+    let L = 0, n = 0, on = 0, top = -1e9;
+    for (const w of comp) walk(w.geometry, (x, z) => { n++; L += 4; let c = false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (cover.has(ck(x + a * 6, z + b * 6))) c = true; if (c) on++; top = Math.max(top, ground.height(x, z) ?? -1e9); });
+    const lip = Math.max(...ends.map(([x, z]) => ground.height(x, z) ?? -1e9));
+    if (comp.length && L < 320 * Math.max(1, ends.length / 2) && on < n * 0.45 && top < lip + 5 && !comp.some((w) => /율곡로/.test(w.tags.name || ''))) { comp.forEach((w) => surfaced.add(w)); ns++; } else for (const [x, z] of ends) portals.push([+x.toFixed(1), +z.toFixed(1)]);
+  });
+  console.log('지상으로 이은 지하차도', ns, '입구를 세울 터널 끝', portals.length);
+}
 for (const w of ways) {
   const t = w.tags;
   let c = t.highway;
@@ -27,8 +69,7 @@ for (const w of ways) {
   if (link) c = c.slice(0, -5);
   const rank = RANK[c];
   if (!rank || t.area === 'yes' || t.access === 'private' || t.access === 'no') continue;
-  const under = (t.tunnel && t.tunnel !== 'no' && t.tunnel !== 'building_passage') || (Number(t.layer) < 0 && !t.bridge && t.covered === 'yes');
-  if (under) continue;
+  if (isUnder(t) && !surfaced.has(w)) continue;
   if (rank === 1) {
     const l = Number(t.lanes) || 0;
     if (!(l >= 2 || /로$/.test(t.name || ''))) continue;
@@ -36,7 +77,7 @@ for (const w of ways) {
   const ow = t.oneway === 'yes' || t.oneway === '1' || t.junction === 'roundabout' || (link && t.oneway !== 'no') || c === 'motorway';
   let g = w.geometry;
   if (t.oneway === '-1') g = g.slice().reverse();
-  picked.push({ id: w.id, c, link, rank: link ? Math.min(rank, 2) : rank, ow: ow || t.oneway === '-1', name: t.name || '', bridge: !!t.bridge && t.bridge !== 'no', layer: Number(t.layer) || (t.bridge && t.bridge !== 'no' ? 1 : 0), lanes: Number(t.lanes) || 0, round: t.junction === 'roundabout', g });
+  picked.push({ id: w.id, c, link, rank: link ? Math.min(rank, 2) : rank, ow: ow || t.oneway === '-1', name: t.name || '', bridge: !!t.bridge && t.bridge !== 'no', layer: surfaced.has(w) ? 0 : Number(t.layer) || (t.bridge && t.bridge !== 'no' ? 1 : 0), lanes: Number(t.lanes) || 0, round: t.junction === 'roundabout', g });
   g.forEach((q, i) => {
     const k = key(q);
     use.set(k, (use.get(k) || 0) + (i === 0 || i === g.length - 1 ? 2 : 1));
@@ -100,6 +141,21 @@ function pruneTails(maxRank, maxLen) {
   }
   return n;
 }
+// 지워진 골목으로 이어지던 램프 꼬리: 갈 곳이 없으니 갈림길까지 걷어냄 (터널 입구는 남김)
+function pruneLinks(maxLen) {
+  let n = 0, again = true;
+  while (again) {
+    again = false;
+    for (const nd of nodes.values()) {
+      if (nd.e.size !== 1 || nearCoverEdge(nd) || portals.some(([x, z]) => Math.hypot(x - nd.x, z - nd.z) < 5)) continue;
+      const chain = []; let cur = nd, e = [...nd.e][0], L = 0;
+      while (e && e.link) { chain.push(e); L += e.len; cur = e.a === cur ? e.b : e.a; if (cur.e.size !== 2) break; e = [...cur.e].find((q) => !chain.includes(q)); }
+      if (!chain.length || L > maxLen) continue;
+      chain.forEach(kill); n += chain.length; again = true;
+    }
+  }
+  return n;
+}
 console.log('edges', edges.length);
 console.log('minor tails', pruneTails(1, 1e9), 'collector tails', pruneTails(2, 90), 'stubs', pruneTails(6, 28));
 
@@ -131,6 +187,8 @@ pruneTails(1, 1e9);
     if (comp.reduce((s, e) => s + e.len, 0) < 250) comp.forEach(kill);
   }
 }
+
+console.log('램프 꼬리', pruneLinks(450));
 
 // ── 3. 갈림 없는 마디를 이어 긴 가닥으로
 const sameKind = (e, f) => e.c === f.c && e.link === f.link && e.ow === f.ow && e.bridge === f.bridge && e.round === f.round;
@@ -239,17 +297,18 @@ for (const r of roads) {
   r.g = []; r.el = []; r.own = [];
   r.p.forEach(([x, z], k) => {
     const [tx, tz] = r.t[k];
-    let hi = -Infinity; const smp = [];
+    let hi = -Infinity, own = ground.rectAt(x, z); const smp = []; // own: 중심이 구역 밖이어도 폭이 걸치면 그 구역 것
     for (const o of [-r.hl[k], -r.hl[k] / 2, 0, r.hr[k] / 2, r.hr[k]]) {
       const y = ground.height(x - tz * o, z + tx * o);
-      if (y !== null) smp.push(y);
+      if (y !== null) { smp.push(y); own ??= ground.rectAt(x - tz * o, z + tx * o); }
     }
     if (smp.length) hi = smp.sort((p, q) => p - q)[smp.length >> 1]; // 가로 표본의 가운데값: 길가 절벽에 끌려가지 않게
-    r.own.push(ground.rectAt(x, z));
+    r.own.push(own);
     if (hi === -Infinity) {
       // 청크 밖: 강을 건너는 다리만 바탕 지형 높이로 살림
       const d = ground.demHeight(x, z);
       if (d !== null && r.rank >= 3 && (r.bridge || d < WATER)) { r.own[k] = 'han'; r.g.push(d + LIFT); r.el.push(r.bridge ? 1 : 2); return; }
+      if (d !== null && inExt(x, z) && (r.rank >= 3 || r.link)) { r.own[k] = 'han'; r.g.push(d + LIFT + (r.bridge ? 0 : 1.6)); r.el.push(r.bridge ? 1 : d < WATER ? 2 : 0); return; } // 바탕 지형은 화면에서 더 성긴 그물이라 1.6m 여유
       r.g.push(null); r.el.push(0); missing++; return;
     }
     r.g.push(hi + LIFT);
@@ -263,8 +322,8 @@ fs.writeFileSync(OUT + '.stage.json', JSON.stringify({ n: roads.length }));
   for (const r of roads) {
     const n = r.p.length;
     const keep = r.g.map((g) => g !== null);
-    // 다리 가운데의 빈틈 메우기
-    for (let i = 0; i < n; i++) if (!keep[i]) { let j = i; while (j < n && !keep[j]) j++; if (i > 0 && j < n && (j - i) * STEP < 900) for (let k = i; k < j; k++) { keep[k] = true; r.g[k] = -30; r.el[k] = 2; } i = j; }
+    // 구역과 구역 사이 빈틈 메우기: 바탕 지형 높이로
+    for (let i = 0; i < n; i++) if (!keep[i]) { let j = i; while (j < n && !keep[j]) j++; if (i > 0 && j < n && (j - i) * STEP < 900) for (let k = i; k < j; k++) { const d = ground.demHeight(r.p[k][0], r.p[k][1]) ?? -30; keep[k] = true; r.own[k] = 'han'; r.g[k] = d < WATER ? d : d + LIFT + 1.6; r.el[k] = d < WATER ? 2 : r.bridge ? 1 : 0; } i = j; }
     let s = -1;
     for (let i = 0; i <= n; i++) {
       if (i < n && keep[i]) { if (s < 0) s = i; continue; }
@@ -315,6 +374,7 @@ const HB = 10;
 const hanV = new Map(); // 옆으로 옮길 점 → [dx, dz]
 roads.forEach((r) => { r.han = r.p.map(() => -1); });
 HAN.bridges.forEach((h, hi) => {
+  if (h.rail) return; // 철교는 rail_bridge.mjs 가 맞춤
   const dx = h.b[0] - h.a[0], dz = h.b[1] - h.a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L;
   const N = Math.floor(L / HB) + 2, bins = Array.from({ length: N }, () => []);
   delete h.off; delete h.s0; delete h.s1;
@@ -461,6 +521,7 @@ const ids = new Map();
 const nid = (n) => { if (!ids.has(n.k)) ids.set(n.k, ids.size); return ids.get(n.k); };
 const out = {
   about: 'x 동쪽, y 노면 높이, z 남쪽 (m, 청크 모델 좌표). p 는 달리는 방향(일방) 순서. hl/hr = 중심선에서 왼쪽/오른쪽 차도 끝까지. med=1 이면 왼쪽 끝이 마주 오는 차도와 맞닿은 중앙선. el: 0 땅, 1 다리, 2 물 위. han: 전용 한강 다리 번호(-1 없음)',
+  portals: portals.map(([x, z]) => ({ x, z })), // 터널 입구
   roads: roads.map((r) => ({
     i: r.i, c: r.c, link: +r.link, ow: +r.ow, ln: r.ln, ly: r.layer, rb: +r.round, n: r.name, a: nid(r.a), b: nid(r.b),
     p: r.p.map((q, k) => [f2(q[0]), f2(r.v[k].y), f2(q[1])]), hl: r.hl.map(f2), hr: r.hr.map(f2), med: r.med, el: r.p.map((_, k) => (r.han[k] >= 0 ? 3 : r.v[k].y > r.g[k] + 1.6 ? Math.max(1, r.el[k]) : r.el[k] === 2 ? 2 : 0)), han: r.han, own: r.own

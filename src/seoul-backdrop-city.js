@@ -7,7 +7,8 @@
 // 청크가 올라온 자리의 건물은 CPU에서 한 번 빼고 다시 채움 (꼭짓점 셰이더 반복 없음).
 // 창문·층 띠·밤 불빛은 조각 셰이더에서 건물 크기(m)에 맞춰 그림.
 import * as THREE from 'three';
-import { getPerfLevel } from './perf-governor.js?v=320';
+import { SEOUL_FAR_ROADS } from './data/seoul-far-roads.js?v=330';
+import { getPerfLevel } from './perf-governor.js?v=330';
 
 const NEAR_BY_LEVEL = [3200, 3200, 2600, 1900, 1400];
 
@@ -141,6 +142,14 @@ const FRAG_EMIT = /* glsl */ `
   }
 `;
 
+// 바탕 지형 위에 새로 깐 도로(방화대교 고속도로 등) 자리: 8m 칸
+const FAR = new Set();
+const farKey = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
+for (let i = 0; i < SEOUL_FAR_ROADS.length; i += 3) {
+  const x = SEOUL_FAR_ROADS[i], z = SEOUL_FAR_ROADS[i + 1], r = SEOUL_FAR_ROADS[i + 2] + 6;
+  for (let a = -r; a <= r; a += 4) for (let b = -r; b <= r; b += 4) if (a * a + b * b <= r * r) FAR.add(farKey(x + a, z + b));
+}
+
 export function createBackdropCity({ meta, cPx, cw, ch, demAt, parent, nightUniform }) {
   const lite = /(?:\?|&)lite=1/.test(location.search);
   const density = lite ? 0.45 : 1;
@@ -152,7 +161,7 @@ export function createBackdropCity({ meta, cPx, cw, ch, demAt, parent, nightUnif
   // 땅덮개: 물(G)·숲/공원(R)·큰길(B)
   const blocked = (x, yn) => {
     const k = cover(x, yn);
-    return cPx[k] > 85 || cPx[k + 1] > 85 || cPx[k + 2] > 95;
+    return cPx[k] > 85 || cPx[k + 1] > 85 || cPx[k + 2] > 95 || FAR.has(farKey(x, -yn));
   };
   const roadNear = (x, yn, r) => {
     for (let a = 0; a < 6; a++) {
