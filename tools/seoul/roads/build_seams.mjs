@@ -9,6 +9,7 @@ const [, , IN, OUTD, OUT = new URL('../../../src/assets/roads/seams.json', impor
 const G = new Ground(IN), C = G.chunks, CELL = 25;
 // 새 명소 모델이 정해진 높이에 놓이는 청크는 그대로 두고 이웃이 맞춤
 const FIX = /gwanghwamun|gyeongbokgung|seoul-cityhall|sungnyemun|seoul-station|^seoul-tower|museum-ichon/;
+const FINE = JSON.parse(fs.readFileSync(new URL('./fine.json', import.meta.url), 'utf8'));
 const out = {}, S = new Map(C.map((c) => [c.id, []]));
 const clipOf = (c) => C.slice(0, C.indexOf(c)).filter((a) => Math.min(a.x1, c.x1) - Math.max(a.x0, c.x0) > 30 && Math.min(a.z1, c.z1) - Math.max(a.z0, c.z0) > 30).map((a) => [a.x0, a.x1, a.z0, a.z1]);
 // 원본 땅이 아예 틀린 구역은 실제 지형 자료(DEM) 높이로 다시 씀 [x0,x1,z0,z1]
@@ -22,11 +23,14 @@ for (const [id, R] of Object.entries(REDO)) {
     const [x, z] = pin(c, R[0] + i * RC, R[2] + j * RC), k = j * w + i, y = G.height(x, z, id) ?? -29.6, d = G.demHeight(x, z);
     // 물가는 원본 모양을 지키고, 청크 안쪽으로 난 구역 끝은 120m 에 걸쳐 풂
     let e = 1e9; if (R[0] > c.x0 + 5) e = Math.min(e, x - R[0]); if (R[1] < c.x1 - 5) e = Math.min(e, R[1] - x); if (R[2] > c.z0 + 5) e = Math.min(e, z - R[2]); if (R[3] < c.z1 - 5) e = Math.min(e, R[3] - z);
-    W[k] = Math.max(0, Math.min(1, e / 120)) * Math.max(0, Math.min(1, (d - SEA) / 1.5)); T[k] = d; B[k] = (d - y) * W[k];
+    W[k] = Math.max(0, Math.min(1, e / 120)) * Math.max(0, Math.min(1, (d - SEA) / 1.5)); T[k] = d;
+    // 난지천 건너 모서리: 원본만 33m 솟아 있어 이웃 구역과 벼랑이 짐 → 솟은 땅만 실제 높이로 깎음
+    if (id === 'city-gangseo-magok' && x > -9900 && z < -2600) W[k] = Math.max(W[k], Math.max(0, Math.min(1, (y - d - 2) / 5)));
+    B[k] = (d - y) * W[k];
   }
   redo.set(id, { x: R[0], z: R[2], w, h, T, W, B });
 }
-const inR = (r, x, z) => r && x >= r.x - 0.5 && z >= r.z - 0.5 && x <= r.x + (r.w - 1) * RC + 0.5 && z <= r.z + (r.h - 1) * RC + 0.5;
+const inR = (r, x, z) => r && x >= r.x - 3 && z >= r.z - 3 && x <= r.x + (r.w - 1) * RC + 3 && z <= r.z + (r.h - 1) * RC + 3;
 const at = (r, A, x, z) => bil(A, r.w, r.h, (x - r.x) / RC, (z - r.z) / RC);
 const redoY = (id, x, z, y) => { const r = redo.get(id); if (!inR(r, x, z)) return y; const w = at(r, r.W, x, z); return y * (1 - w) + at(r, r.T, x, z) * w; };
 const H = (c, x, z) => { [x, z] = pin(c, x, z); const y = G.height(x, z, c.id); return y === null ? null : redoY(c.id, x, z, y); };
@@ -58,7 +62,8 @@ for (const c of C) {
     if (L.length < 2) continue;
     const y = L.map((e) => e.y), lo = Math.min(...y), hi = Math.max(...y);
     if (hi - lo < 0.15) { for (const e of L) S.get(e.q.id).push([x, z, 0]); continue; }
-    if ((lo < -24 && hi > -22) || (hi - lo > 14 && lo < 60)) { skipped++; continue; } // 강가 벼랑·한쪽이 강바닥
+    const re = L.some((e) => e.q.id === 'city-gangseo-magok' && inR(redo.get(e.q.id), x, z)); // 실제 높이로 다시 쓴 자리는 차이가 커도 맞춤
+    if ((lo < -24 && hi > -22) || (hi - lo > (re ? 32 : 14) && lo < 60)) { skipped++; continue; } // 강가 벼랑·한쪽이 강바닥
     const f = L.filter((e) => FIX.test(e.q.id)), base = f.length ? f : L, t = base.reduce((s, e) => s + e.y, 0) / base.length;
     for (const e of L) S.get(e.q.id).push([x, z, t - e.y]);
     pts++;
@@ -86,7 +91,8 @@ for (const c of C) {
   if (clip.length) o.clip = clip.map((r) => r.map((v) => +v.toFixed(1)));
   const r = redo.get(c.id);
   if (r) o.redo = { ...(c.id === 'city-gangseo-magok' ? { grass: 1 } : {}), x: r.x, z: r.z, w: r.w, h: r.h, cell: RC, T: Array.from(r.T, (v) => Math.round(v * 10)).join(' '), W: Array.from(r.W, (v) => Math.round(v * 50)).join(' '), B: Array.from(r.B, (v) => Math.round(v * 10)).join(' ') };
-  if (rle.length || clip.length || r) out[c.id] = o;
+  if (FINE[c.id]) o.fine = FINE[c.id];
+  if (rle.length || clip.length || r || o.fine) out[c.id] = o;
   warp.set(c.id, { c, W, Hh, D, clip });
 }
 // 뽑아 둔 삼각형에 적용
@@ -104,6 +110,20 @@ const split = (T, r) => { // 앱의 subdivide() 와 같은 규칙: 20m 넘는 �
   }
   return new Float32Array(o);
 };
+// 깎을 때 큰 삼각형이 통째로 끌려가지 않게 정한 자리(fine.json)만 잘게: 변마다 따로 판정하므로 맞붙은 삼각형끼리 틈이 안 생김. 앱의 refine() 과 같은 규칙
+const refine = (T, F) => {
+  const o = [], len = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2, mid = (a, b) => a.map((v, i) => (v + b[i]) / 2);
+  const E = (a, b) => { const l = len(a, b), x = (a[0] + b[0]) / 2, z = (a[2] + b[2]) / 2; return l > 400 && F.some((f) => x > f[0] && x < f[1] && z > f[2] && z < f[3]) ? l : 0; };
+  for (let t = 0; t < T.length; t += 9) {
+    const S = [[[...T.subarray(t, t + 3)], [...T.subarray(t + 3, t + 6)], [...T.subarray(t + 6, t + 9)]]];
+    while (S.length) {
+      const [a, b, c] = S.pop(), ab = E(a, b), bc = E(b, c), ca = E(c, a), m = Math.max(ab, bc, ca);
+      if (!m) { o.push(...a, ...b, ...c); continue; }
+      if (m === ab) { const d = mid(a, b); S.push([a, d, c], [d, b, c]); } else if (m === bc) { const d = mid(b, c); S.push([a, b, d], [a, d, c]); } else { const d = mid(c, a); S.push([a, b, d], [d, b, c]); }
+    }
+  }
+  return new Float32Array(o);
+};
 const hull = (pts) => { const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), half = (L) => { const h = []; for (const q of L) { while (h.length > 1 && cr(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; }; return half(p).concat(half(p.reverse())); };
 for (const f of fs.readdirSync(IN)) {
   const m = f.match(/^(.*)\.(terrain|roads|bldgs|granite|landmarks)\.f32$/), w = m && warp.get(m[1]);
@@ -111,6 +131,7 @@ for (const f of fs.readdirSync(IN)) {
   const b = fs.readFileSync(path.join(IN, f)), r = redo.get(m[1]), { c, W, Hh, D, clip } = w;
   let T = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
   if (r && m[2] === 'terrain') T = split(T, r);
+  if (FINE[m[1]] && m[2] === 'terrain') T = refine(T, FINE[m[1]]);
   let rigid = null;
   if (r && m[1] === 'city-anguk-bukchon' && m[2] === 'bldgs') { // 비탈이 급히 바뀌니 건물은 통째로 내림
     rigid = new Float32Array(T.length / 9); const list = [];

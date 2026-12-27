@@ -2,11 +2,11 @@
 // 원본 GLB 의 도로 띠는 (1) 청크 경계선을 따라 가짜 직선 도로가 생기고 (2) 골목·진입로까지 다 있고 (3) 상하행·교차로가 겹쳐
 // 차선이 어긋났음 → 불러온 사본에서 도로 메시의 모양만 새것으로 바꿈. GLB 파일은 그대로.
 import * as THREE from 'three';
-import { dressHanok } from './hanok-roofs.js?v=330';
-import { cutTriangles } from './landmark-overlays.js?v=330';
+import { dressHanok } from './hanok-roofs.js?v=331';
+import { cutTriangles } from './landmark-overlays.js?v=331';
 
 const DIR = './src/assets/roads/';
-const VER = 16;
+const VER = 17;
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 const cache = new Map();
 
@@ -166,7 +166,8 @@ function fixGround(model, o, cell) {
     return (A[a] * (1 - p) + A[a + 1] * p) * (1 - q) + (A[a + w] * (1 - p) + A[a + w + 1] * p) * q;
   };
   const r = o.redo && { ...o.redo, T: nums(o.redo.T), W: nums(o.redo.W), B: nums(o.redo.B) };
-  const inR = (x, z) => r && x >= r.x - 0.5 && z >= r.z - 0.5 && x <= r.x + (r.w - 1) * r.cell + 0.5 && z <= r.z + (r.h - 1) * r.cell + 0.5;
+  // 3m 여유: 구역 밖으로 1m 남짓 삐져나온 산책로 끝점만 안 움직이면 벽처럼 늘어남
+  const inR = (x, z) => r && x >= r.x - 3 && z >= r.z - 3 && x <= r.x + (r.w - 1) * r.cell + 3 && z <= r.z + (r.h - 1) * r.cell + 3;
   const rg = (A, x, z) => bil(A, r.w, r.h, (x - r.x) / r.cell, (z - r.z) / r.cell);
   let pier = false; // 옛 다리 교각 상자: 밑에 둠
   const height = (ground, x, y, z) => {
@@ -182,6 +183,7 @@ function fixGround(model, o, cell) {
     if (/Water/.test(nm) || !geo.getIndex()) return;
     pier = /Landmarks/.test(nm);
     if (ground && r) subdivide(geo, inR);
+    if (ground && o.fine) subdivide(geo, null, (x, z) => o.fine.some((f) => x > f[0] && x < f[1] && z > f[2] && z < f[3]));
     const pos = geo.getAttribute('position');
     if (o.clip && !ground) { // 이웃 청크와 겹친 자리는 한쪽만 남김 (땅은 밑으로 내려 둠: 이웃이 안 떴을 때 구멍이 안 나게)
       const ix = geo.getIndex(), out = [], hit = (i, [x0, x1, z0, z1]) => pos.getX(i) >= x0 - 0.5 && pos.getX(i) <= x1 + 0.5 && pos.getZ(i) >= z0 - 0.5 && pos.getZ(i) <= z1 + 0.5;
@@ -389,7 +391,8 @@ export function withHanBridges(onLoad) {
 }
 
 // 양 끝 점만 있는 긴 판은 휘지 않으므로 20m 아래로 쪼갬. 가장 긴 변의 가운데를 나누니 맞닿은 면끼리 틈이 안 생김
-function subdivide(geo, need) {
+// edge 를 주면 변마다 따로 정함(가운데가 그 자리 안인 변만 나눔): 큰 삼각형과 맞닿은 테두리에도 틈이 안 생김
+function subdivide(geo, need, edge) {
   const names = Object.keys(geo.attributes);
   const src = names.map((n) => geo.attributes[n]);
   const data = src.map((a) => {
@@ -400,7 +403,10 @@ function subdivide(geo, need) {
   const pi = names.indexOf('position'), P = data[pi];
   const idx = geo.getIndex(), out = [], mids = new Map();
   let count = src[pi].count;
-  const len2 = (a, b) => (P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2;
+  const len2 = (a, b) => {
+    const l = (P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2;
+    return l > 400 && edge && !edge((P[a * 3] + P[b * 3]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2) ? 0 : l;
+  };
   const mid = (a, b) => {
     const k = a < b ? a * 16777216 + b : b * 16777216 + a;
     let m = mids.get(k);
@@ -414,7 +420,7 @@ function subdivide(geo, need) {
   const stack = [];
   for (let i = 0; i < idx.count; i += 3) {
     const t = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
-    if (!need(P[t[0] * 3], P[t[0] * 3 + 2])) { out.push(...t); continue; }
+    if (need && !need(P[t[0] * 3], P[t[0] * 3 + 2])) { out.push(...t); continue; }
     stack.push(t);
     while (stack.length) {
       const [a, b, c] = stack.pop();

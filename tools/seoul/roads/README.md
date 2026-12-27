@@ -12,6 +12,8 @@ W = 작업폴더(커밋 안 함), 저장소 최상위에서 실행:
    `node tools/seoul/roads/build_far_roads.mjs W/net.json` — 청크 밖 도로 자리에 바탕 집이 서지 않게
 5. `node tools/seoul/roads/build_traffic.mjs W/net.json <열차·배가 든 기존 seoul-traffic.js> src/data/seoul-traffic.js`, 이어서 `snap_traffic.mjs W/net.json W/ground src/data/seoul-traffic.js`
 6. 지형 이음새: `build_seams.mjs W/ground W/groundw` → `seams.json` (이후 3~5번은 W/groundw 로), 건물: `check_buildings.mjs W/net.json W/groundw src/assets/roads/building-fixes.json`
+   도로를 깎다가 경계가 벌어진 곳: `check_cuts.mjs W/groundw` (`--write` 하면 그 둘레를 잘게 나눌 자리로 `fine.json` 에 보탬 → `build_seams` 부터 다시)
+   `build_chunk_rects.mjs W/groundw` → `src/data/seoul-chunk-rects.js` (구역 네모. 모서리가 가까운 구역도 불러오게 하는 표)
 7. 한 번에 검사: `FILES='^(?!city-|namsan|seoul)' node tools/seoul/roads/extract_ground.cjs W/other`, `node tools/qa/run_all.mjs W/net.json W/groundw W/seoul_ways.json W/other W/qa` → `W/qa/report.md` (도시·GLB·종류·좌표·측정값·심각도). 다른 도시는 덧씌우기 전 원본 GLB 기준.
 8. 따로 검사: `check_surface.mjs W/net.json W/ground`, `check_traffic.mjs W/net.json src/data/seoul-traffic.js W/ground`
 
