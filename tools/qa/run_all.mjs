@@ -10,6 +10,7 @@ if (!OUT) { console.error('쓰는 법: run_all.mjs <network.json> <groundDir> <s
 fs.mkdirSync(OUT, { recursive: true });
 const R = 'tools/seoul/roads/', jobs = [
   ['청크 경계', [R + 'check_seams.mjs', NET, GROUND]],
+  ['깎은 뒤 경계', [R + 'check_cuts.mjs', GROUND]],
   ['끊긴 도로', [R + 'check_deadends.mjs', NET, GROUND, WAYS]],
   ['노면', [R + 'check_surface.mjs', NET, GROUND]],
   ['차량', [R + 'check_traffic.mjs', NET, 'src/data/seoul-traffic.js', GROUND]],

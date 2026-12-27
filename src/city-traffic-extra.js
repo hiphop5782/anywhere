@@ -270,7 +270,8 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
     if (/Terrain/i.test(nm)) {
       landMeshes.push(o);
     }
-    if (/Rails\b/i.test(nm) || /RailBallast|RailSteel/i.test(mNames)) {
+    // 'Trails'(산책로)까지 걸려 열차가 공원 길로 다니던 것 방지
+    if (/(^|[_\s])Rails\b/i.test(nm) || /RailBallast|RailSteel/i.test(mNames)) {
       railMeshes.push(o);
     }
   });
@@ -288,7 +289,8 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
 
   const streetlights = [];
   const trafficRoutes = [];
-  const trainRoutes = [];
+  // 덧씌운 모델이 철로를 직접 깔았으면 그 길을 씀
+  const trainRoutes = [...(model.userData.trainRoutes || [])];
   const boatRoutes = [];
 
   // 1) Roads -> vehicles + roadside streetlights
