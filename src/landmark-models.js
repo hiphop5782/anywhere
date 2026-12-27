@@ -1260,7 +1260,7 @@ function loadStatueGlb() {
   draco.setDecoderPath('./src/assets/draco/');
   loader.setDRACOLoader(draco);
   statueJob = loader
-    .loadAsync('./src/assets/models/liberty-statue.glb?v=310')
+    .loadAsync('./src/assets/models/liberty-statue.glb?v=317')
     .then((g) => g.scene)
     .catch((e) => {
       console.warn('[liberty] glb', e);
@@ -1279,8 +1279,8 @@ export function buildLibertyStatue() {
   const copperSkin = metalMat('OvVerdigrisSkin', patinaTex('#7dbaa2', '#5a9884', 65), { metalness: 0.2, roughness: 0.58, env: 0.45, emissive: 0x0e2a22, emissiveIntensity: 0.5 });
   const copperDark = metalMat('OvVerdigrisDark', patinaTex('#5f9a84', '#3b6e5d', 62), { bump: foldBump(66, 5), bumpScale: 3, metalness: 0.2, roughness: 0.62, env: 0.4, emissive: 0x0a2019, emissiveIntensity: 0.5 });
   const shadowDark = new THREE.MeshStandardMaterial({ name: 'OvVerdigrisShadow', color: 0x2c4a40, roughness: 0.8 });
-  const granite = stoneMat('OvLibertyGranite', '#d2c7b3', 63, 10, 4, { emissive: new THREE.Color(0xffe6b0), emissiveIntensity: 0 });
-  const graniteDark = stoneMat('OvLibertyGraniteDark', '#a99d89', 64, 4, 2, { emissive: new THREE.Color(0xffd890), emissiveIntensity: 0 });
+  const granite = stoneMat('OvLibertyGranite', '#d2c7b3', 63, 10, 4, { emissive: new THREE.Color(0xcfa870), emissiveIntensity: 0 });
+  const graniteDark = stoneMat('OvLibertyGraniteDark', '#a99d89', 64, 4, 2, { emissive: new THREE.Color(0xb8905c), emissiveIntensity: 0 });
   const flameMat = metalMat('OvTorchGold', null, { metalness: 0.9, roughness: 0.22, env: 1.3, emissive: 0xffb02e, emissiveIntensity: 0.5 });
   flameMat.color.setHex(0xf2c14e);
 
@@ -1472,8 +1472,8 @@ export function buildLibertyStatue() {
     copperDark.emissive.setHex(0x0a2019).lerp(new THREE.Color(0x2c6a56), lit);
     copperSkin.emissive.setHex(0x0e2a22).lerp(nightCopper, lit);
     for (const m of glbMats) m.emissive.setHex(0x0e2a22).lerp(nightCopper, lit);
-    granite.emissiveIntensity = 0.32 * lit;
-    graniteDark.emissiveIntensity = 0.22 * lit;
+    granite.emissiveIntensity = 0.16 * lit;
+    graniteDark.emissiveIntensity = 0.11 * lit;
     setEnvNight(root, b);
   }
   return {

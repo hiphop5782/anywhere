@@ -32,11 +32,11 @@ function haloMaterial(scale, strength, falloff = 0.5) {
       varying vec3 vV;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vec3 n = normalize(normalMatrix * normal);
-        // 화면에서 비슷한 두께로 부풀리되, 작은 명소는 제 크기만큼만
+        vec3 rn = normalMatrix * normal;
+        vec3 n = length(rn) > 1e-5 ? normalize(rn) : vec3(0.0, 1.0, 0.0);
         mv.xyz += n * min(uWidth * max(-mv.z, 1.0), uMaxW);
         vN = n;
-        vV = normalize(-mv.xyz);
+        vV = length(mv.xyz) > 1e-5 ? normalize(-mv.xyz) : vec3(0.0, 0.0, 1.0);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
@@ -47,8 +47,10 @@ function haloMaterial(scale, strength, falloff = 0.5) {
       varying vec3 vN;
       varying vec3 vV;
       void main() {
-        float d = clamp(-dot(normalize(vN), normalize(vV)), 0.0, 1.0);
-        float g = (uFall > 0.0 ? pow(d, uFall) : 1.0) * uStrength;
+        float vnL = length(vN);
+        float vvL = length(vV);
+        float d = (vnL > 1e-5 && vvL > 1e-5) ? clamp(-dot(vN / vnL, vV / vvL), 0.0001, 1.0) : 0.0001;
+        float g = (uFall > 0.0 ? pow(max(d, 0.0001), uFall) : 1.0) * uStrength;
         gl_FragColor = vec4(uColor * g * uOpacity, 1.0);
       }`,
     side: THREE.BackSide,
@@ -540,7 +542,7 @@ export function createLandmarkHighlight(root) {
       }
       setVisible(true);
       const pulse = 0.5 - 0.5 * Math.cos((phase / PULSE_SEC) * Math.PI * 2);
-      const k = alpha * pulse * (night > 0.45 ? 0.9 : 1);
+      const k = alpha * pulse * (night > 0.45 ? 0.82 : 0.45);
       haloIn.uniforms.uOpacity.value = k;
       haloOut.uniforms.uOpacity.value = k;
       haloIn.uniforms.uWidth.value = 0.007 + 0.002 * pulse;

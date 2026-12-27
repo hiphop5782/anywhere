@@ -1,25 +1,26 @@
 // 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
 import * as THREE from 'three';
-import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=310';
-import { applyPaving } from './world-pave.js?v=310';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=310';
-import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=310';
-import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=310';
-import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=310';
-import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=310';
-import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=310';
-import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=310';
-import { buildBusanSurround } from './busan-surround.js?v=310';
-import { buildBusanCore } from './busan-core.js?v=310';
-import { buildHarborBridge } from './busan-harbor-bridge.js?v=310';
-import { buildNYHarbor } from './ny-harbor.js?v=310';
-import { buildSungnyemunSite } from './sungnyemun-site.js?v=310';
-import { attachLocalReflection } from './local-reflection.js?v=310';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=310';
-import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero } from './overseas-heroes.js?v=310';
-import { buildParisSurround } from './paris-city.js?v=310';
-import { buildLondonSurround } from './london-city.js?v=310';
+import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=317';
+import { applyPaving } from './world-pave.js?v=317';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=317';
+import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=317';
+import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=317';
+import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=317';
+import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=317';
+import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=317';
+import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=317';
+import { buildBusanSurround } from './busan-surround.js?v=317';
+import { buildBusanCore } from './busan-core.js?v=317';
+import { buildHarborBridge } from './busan-harbor-bridge.js?v=317';
+import { buildNYHarbor } from './ny-harbor.js?v=317';
+import { buildSungnyemunSite } from './sungnyemun-site.js?v=317';
+import { attachLocalReflection } from './local-reflection.js?v=317';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=317';
+import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildRioChristHero, buildGizaHero } from './overseas-heroes.js?v=317';
+import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero, buildJapanCityHero, buildKoreaRegionalHero } from './city-heroes-extra.js?v=317';
+import { buildParisSurround } from './paris-city.js?v=317';
+import { buildLondonSurround } from './london-city.js?v=317';
 
 const LITE_MODE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -40,8 +41,9 @@ const CURTAIN_WALL_IDS = new Set([
 const ROAD_PAVE_IDS = new Set([
   'city-gangnam-yeoksam', 'city-seoul-cityhall', 'namsan-seoul-station',
   'city-sungnyemun-seosomun', 'city-yeouido-63-mapo', 'city-coex-samsung',
-  'jp-tokyo-shibuya', 'jp-tokyo-asakusa', 'jp-tokyo-shinjuku',
-  'paris-eiffel', 'london-bigben', 'kr-busan-haeundae',
+  'jp-tokyo-shibuya', 'jp-tokyo-asakusa', 'jp-tokyo-shinjuku', 'jp-yokohama-minato', 'tokyo-tower',
+  'paris-eiffel', 'london-bigben', 'rome-colosseum', 'sydney-opera', 'ny-liberty',
+  'kr-busan-haeundae', 'kr-busan-nampodong', 'kr-incheon-songdo',
   'dubai-burj', 'sg-marina-bay', 'hk-victoria-harbour', 'tw-taipei-101', 'es-sagrada-familia'
 ]);
 
@@ -326,8 +328,9 @@ export function applyLandmarkOverlay(id, model) {
     register(model, buildSeoulCityHall(model));
     touched = true;
   } else if (id === 'city-banpo-sevit') {
-    // 세빛섬: 옛 접시 모양을 지우고 OSM 자리에 꽃봉오리 유리 섬 셋
+    // 세빛섬: 옛 접시 모양과 서쪽 물 위 분리된 다리 상판 조각을 지우고 OSM 자리에 꽃봉오리 유리 섬 셋
     clearOldSevit(model, cutTriangles);
+    cutTriangles(model, /_Bridges\b/, (x, y, z) => x > 180 && x < 560 && z > 3940 && z < 4285 && y < -4);
     register(model, buildSevit(model, -25.4));
     touched = true;
   } else if (id === 'kr-busan-nampodong') {
@@ -337,6 +340,7 @@ export function applyLandmarkOverlay(id, model) {
     register(model, buildBusanCore(model, cutTriangles));
     // 부산항대교: 상자 밖으로 끊긴 GLB 다리 대신 영도~감만 사장교 통째로
     register(model, buildHarborBridge(model, cutTriangles));
+    register(model, buildKoreaRegionalHero(id, model, cutTriangles));
     touched = true;
   } else if (id === 'tokyo-tower') {
     hideNodes(model, /^(Leg|MainDeck|MidRed|MidWhite|TopDeck|AntRed|AntWhite)/);
@@ -371,13 +375,43 @@ export function applyLandmarkOverlay(id, model) {
     register(model, buildRomeColosseumHero(model, hideNodes));
     touched = true;
   } else if (id === 'sydney-opera') {
-    register(model, buildSydneyOperaHero(model, hideNodes));
+    register(model, buildSydneyOperaHero(model, hideNodes, cutTriangles));
     touched = true;
   } else if (id === 'agra-tajmahal') {
-    register(model, buildAgraTajHero(model, hideNodes));
+    register(model, buildAgraTajHero(model, hideNodes, cutTriangles));
     touched = true;
   } else if (id === 'rio-christ') {
     register(model, buildRioChristHero(model, hideNodes));
+    touched = true;
+  } else if (id === 'giza-pyramid') {
+    register(model, buildGizaHero(model, hideNodes, cutTriangles));
+    touched = true;
+  } else if (/^(jp-|tokyo-tower)/.test(id)) {
+    register(model, buildJapanCityHero(id, model, cutTriangles));
+    touched = true;
+  } else if (id === 'sg-marina-bay') {
+    register(model, buildMarinaBayHero(model, hideNodes));
+    touched = true;
+  } else if (id === 'kr-gyeongju-historic') {
+    register(model, buildGyeongjuHistoricHero(model));
+    touched = true;
+  } else if (/^kr-/.test(id)) {
+    register(model, buildKoreaRegionalHero(id, model, cutTriangles));
+    touched = true;
+  } else if (id === 'dubai-burj') {
+    register(model, buildDubaiBurjHero(model));
+    touched = true;
+  } else if (id === 'us-golden-gate') {
+    register(model, buildGoldenGateHero(model, hideNodes, cutTriangles));
+    touched = true;
+  } else if (id === 'tw-taipei-101') {
+    register(model, buildTaipei101Hero(model));
+    touched = true;
+  } else if (id === 'es-sagrada-familia') {
+    register(model, buildSagradaFamiliaHero(model));
+    touched = true;
+  } else if (id === 'hk-victoria-harbour') {
+    register(model, buildHKHarbourHero(model));
     touched = true;
   }
   if (CURTAIN_WALL_IDS.has(id)) {

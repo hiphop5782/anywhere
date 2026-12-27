@@ -1,20 +1,20 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=310';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=317';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=310'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=310';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=310';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=310';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=310';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=310';
-import { retoneCityGround } from './seoul-ground-tone.js?v=310';
-import { addRoadDetail } from './seoul-road-detail.js?v=310';
-import { addChunkInfill } from './seoul-infill.js?v=310';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=310';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=317'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=317';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=317';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=317';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=317';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=317';
+import { retoneCityGround } from './seoul-ground-tone.js?v=317';
+import { addRoadDetail } from './seoul-road-detail.js?v=317';
+import { addChunkInfill } from './seoul-infill.js?v=317';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=317';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -718,6 +718,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       uniform float uHorizonHillAmp;
       uniform float uHorizonInnerR;
       uniform float uIsOceanHorizon;
+      uniform float uIsDesert;
       varying vec3 vCityWorldPos;
       ${passNormal ? 'varying vec3 vCityWorldNorm;' : ''}
       ${_CITY_NOISE_GLSL}
@@ -745,7 +746,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       float _hDist = length(_hWp.xz - uDioramaCenter);
       float _hRamp = smoothstep(uHorizonInnerR, uHorizonInnerR * 2.5, _hDist);
       float _hElev = (_cFbm2(_hWp.xz * 0.00046) * 0.68 + _cFbm2(_hWp.xz * 0.0014 + 5.1) * 0.32) * uHorizonHillAmp * _hRamp;
-      _hWp.y += _hElev;
+      float _hPeakRamp = smoothstep(uHorizonInnerR * 1.5, uHorizonInnerR * 6.8, _hDist);
+      float _hRidgeN = pow(1.0 - abs(_cFbm2(_hWp.xz * 0.00024 + 2.3) * 2.0 - 1.0), 1.35);
+      float _hMtnPeak = _hRidgeN * mix(480.0, 42.0, uIsDesert) * _hPeakRamp * step(10.0, uHorizonHillAmp);
+      _hWp.y += _hElev + _hMtnPeak;
       // 산골 도시(해인사·부여 등)는 가장자리 산이 골짜기보다 높아 지평선 바닥이 마을을 덮음 → 디오라마 안쪽에선 밑으로 내림 (클로드)
       if (uCircularMask > 0.5 && uIsOceanHorizon < 0.5) {
         _hWp.y -= (1.0 - smoothstep(uHorizonInnerR * 0.62, uHorizonInnerR * 0.8, _hDist)) * 900.0;
@@ -786,7 +790,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.userData = { ...(mat.userData || {}), terrainPatched: true };
     mat.roughness = Math.max(mat.roughness || 0.9, 0.95);
     mat.metalness = 0.0;
-    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v8`;
+    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v9`;
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false, true, isHorizon ? 'horizon' : true);
       shader.fragmentShader = `
@@ -826,7 +830,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _desertVal = ${isDesert ? '1.0' : 'uIsDesert'};
           float _isWater = smoothstep(0.03, 0.12, diffuseColor.b - diffuseColor.r);
           float _isCyanBed = smoothstep(0.008, 0.048, diffuseColor.b - diffuseColor.r) * smoothstep(-0.015, 0.025, diffuseColor.b - diffuseColor.g * 0.88);
-          float _isWaterMask = max(_isWater, _isCyanBed);
+          float _waterElevMask = ${isHorizon ? '1.0' : 'mix(1.0, 1.0 - smoothstep(0.4, 2.0, _hSeaT), uIsOceanHorizon)'};
+          float _isWaterMask = max(_isWater, _isCyanBed) * _waterElevMask;
           float _isGreen = smoothstep(0.0, 0.06, diffuseColor.g - max(diffuseColor.r, diffuseColor.b) * 0.85) * (1.0 - _isWaterMask);
           vec3 _moss = vec3(0.48, 0.58, 0.42);
           vec3 _meadow = vec3(0.82, 0.80, 0.59);
@@ -835,7 +840,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           _turfVar = mix(_turfVar, _mulch, smoothstep(0.56, 0.86, _tFine) * 0.40);
           _turfVar *= mix(0.68, 1.24, _tDap * 0.65 + _tMed * 0.35);
           float _earthVar = mix(0.86, 1.12, _tMacro * 0.45 + _tMed * 0.35 + _tMicro * 0.20);
-          vec3 _greenTerrain = diffuseColor.rgb * mix(vec3(_earthVar), _turfVar * (0.82 + _tMicro * 0.28), _isGreen);
+          float _gLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 _naturalBase = mix(diffuseColor.rgb, vec3(_gLum * 0.82, _gLum * 0.94, _gLum * 0.56), _isGreen * 0.44);
+          float _isNeutralGrey = smoothstep(0.085, 0.012, abs(diffuseColor.r - diffuseColor.g) + abs(diffuseColor.g - diffuseColor.b)) * smoothstep(0.12, 0.26, diffuseColor.g) * (1.0 - _isGreen);
+          float _tileLine = max(step(0.955, fract(_tw.x * 0.22)), step(0.955, fract(_tw.y * 0.22)));
+          vec3 _paveStone = mix(vec3(0.22, 0.21, 0.19), vec3(0.32, 0.31, 0.28), _tMed * 0.65 + _tMicro * 0.35) * mix(1.0, 0.78, _tileLine * 0.55);
+          vec3 _greenTerrain = _naturalBase * mix(vec3(_earthVar), _turfVar * (0.82 + _tMicro * 0.28), _isGreen);
+          _greenTerrain = mix(_greenTerrain, _paveStone * (0.88 + _tFine * 0.22), _isNeutralGrey * (1.0 - _isWaterMask) * 0.76);
           // 연못·호수 수면 가장자리 잠긴 바닥 버텍스 컬러가 형광 시안으로 비치지 않도록 깊은 침전 이토색 보정
           _greenTerrain = mix(_greenTerrain, vec3(0.012, 0.038, 0.058), _isWaterMask * 0.94);
 
@@ -869,10 +880,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
               diffuseColor.rgb = mix(diffuseColor.rgb, _edgeBase, smoothstep(0.74, 0.92, _dRadTer));
             }
           ` : `
-            float _hHillShade = smoothstep(14.0, 160.0, vCityWorldPos.y);
-            vec3 _ridgeTarget = mix(diffuseColor.rgb * 0.80, vec3(0.08, 0.20, 0.09) * _turfVar, _isGreen * (1.0 - _desertVal));
-            diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _hHillShade * 0.55 * (1.0 - _desertVal));
+            float _hDistC = length(_tw - uDioramaCenter);
+            float _hSuburbMask = (1.0 - smoothstep(uHorizonInnerR * 0.92, uHorizonInnerR * 2.35, _hDistC)) * (1.0 - _desertVal);
+            float _hHillShade = smoothstep(22.0, 290.0, vCityWorldPos.y);
+            float _hPatch = _cHash2(floor(_tw * 0.0028));
+            float _hPlot = _cHash2(floor(_tw * 0.018));
+            float _hWood = smoothstep(0.38, 0.75, _cFbm2(_tw * 0.0014 + 3.1));
+            vec3 _hField = mix(vec3(0.13, 0.21, 0.11), vec3(0.19, 0.22, 0.13), _hPatch);
+            _hField = mix(_hField, vec3(0.075, 0.155, 0.075), _hWood * 0.65);
+            vec3 _hSuburbCol = mix(vec3(0.22, 0.23, 0.21), vec3(0.30, 0.28, 0.24), _hPlot);
+            _hField = mix(_hField, _hSuburbCol, _hSuburbMask * 0.56);
+            vec3 _ridgeTarget = mix(_hField * mix(0.82, 1.12, _tMacro), vec3(0.07, 0.16, 0.08) * _turfVar, _hHillShade * 0.55);
+            diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _isGreen * (1.0 - _desertVal) * (0.58 + 0.34 * _hHillShade));
+            if (_desertVal > 0.5) {
+              float _hDuneCrest = sin(_tw.x * 0.012 + _tw.y * 0.007 + _tMacro * 4.5) * 0.5 + 0.5;
+              float _hDuneSub = _cFbm2(_tw * 0.0035 + 8.1);
+              vec3 _hSand = mix(vec3(0.50, 0.40, 0.28), vec3(0.70, 0.58, 0.42), _hDuneCrest * 0.58 + _hDuneSub * 0.42);
+              diffuseColor.rgb = mix(diffuseColor.rgb, _hSand, 0.78);
+            }
           `}
+          // 야간 전 세계 도시 지형·지평선 녹색 부자연스러운 밝기 억제 (차분한 심야 슬레이트 톤)
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.20, 0.23, 0.29), smoothstep(0.32, 0.90, uCityNight));
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -913,7 +941,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function patchFoliageShader(mat) {
     if (!mat || mat.userData?.foliagePatched) return;
     mat.userData = { ...(mat.userData || {}), foliagePatched: true };
-    mat.customProgramCacheKey = () => 'city-foliage-v5';
+    mat.customProgramCacheKey = () => 'city-foliage-v6';
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, true, true);
       shader.fragmentShader = `
@@ -921,21 +949,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform vec2 uDioramaCenter;
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
+        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         varying vec3 vCityWorldNorm;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
           #include <color_fragment>
-          if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > (uDioramaHalf.x > 1550.0 ? 0.87 : 0.81)) discard;
+          if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > mix(uDioramaHalf.x > 1550.0 ? 0.87 : 0.81, 0.67, uIsOceanHorizon)) discard;
+          float _trH = _cHash2(floor(vCityWorldPos.xz / 12.0));
           float _lf1 = _cFbm2(vCityWorldPos.xz * 0.65 + vec2(vCityWorldPos.y * 0.48, -vCityWorldPos.y * 0.35));
           float _lf2 = _cNoise2(vCityWorldPos.xz * 2.15 + vCityWorldPos.y * 1.45);
           float _distF = length(vCityWorldPos - cameraPosition);
           float _microF = 1.0 - smoothstep(140.0, 700.0, _distF);
           float _canopyTop = smoothstep(-0.35, 0.82, vCityWorldNorm.y);
-          // 수관 하부는 깊고 짙은 음영, 햇빛 받는 상부 잎끝은 반투명 에메랄드-올리브 톤
-          diffuseColor.rgb *= mix(0.58, 1.18, _canopyTop * 0.62 + _lf1 * 0.28 + _lf2 * 0.14 * _microF);
-          diffuseColor.rgb += vec3(0.022, 0.036, 0.009) * smoothstep(0.55, 0.90, _lf1) * _canopyTop * (1.0 - uCityNight * 0.85);
+          // 자연 소나무·참나무·올리브 수종별 톤 변주 + 선명한 만화형 연두색 억제 + 야간 채도·명도 억제
+          vec3 _spTint = mix(vec3(0.46, 0.56, 0.40), vec3(0.70, 0.63, 0.44), _trH);
+          diffuseColor.rgb *= _spTint * mix(0.46, 0.94, _canopyTop * 0.62 + _lf1 * 0.28 + _lf2 * 0.14 * _microF);
+          diffuseColor.rgb += vec3(0.018, 0.030, 0.008) * smoothstep(0.55, 0.90, _lf1) * _canopyTop * (1.0 - uCityNight * 0.85);
+          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.20, 0.23, 0.28), smoothstep(0.32, 0.90, uCityNight));
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -965,7 +997,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = isHorizon ? 1 : -1;
     mat.polygonOffsetUnits = isHorizon ? 2 : -2;
-    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v9' : 'city-water-v9');
+    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v10' : 'city-water-v10');
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
@@ -995,12 +1027,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _foam = smoothstep(0.75, 0.93, _str1 * 0.55 + _str2 * 0.45) * (0.20 + 0.80 * uIsOceanHorizon);
           _waterBase += mix(vec3(0.04, 0.09, 0.11), vec3(0.010, 0.022, 0.040), uCityNight) * _foam;
           // 물 체적 산란 알베도는 어둡게 유지하고(직사광 2.8x 과증폭 방지), 하늘 반사는 emissive 프레넬 항으로 물리 분리
-          diffuseColor.rgb = _waterBase * mix(0.32, 0.16, uCityNight);
+          diffuseColor.rgb = _waterBase * mix(0.22, 0.12, uCityNight);
         `)
         .replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
           float _wDistR = length(vCityWorldPos - cameraPosition);
-          roughnessFactor = mix(0.12, 0.26, smoothstep(220.0, 1500.0, _wDistR));
+          roughnessFactor = mix(0.10, 0.26, smoothstep(220.0, 1500.0, _wDistR));
         `)
         .replace('#include <normal_fragment_maps>', `
           #include <normal_fragment_maps>
@@ -1009,8 +1041,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _wBroad = 1.0 - smoothstep(250.0, 2100.0, _wCamD);
           vec2 _wg = _cWaterGrad(vCityWorldPos.xz, uCityTime * 0.56);
           vec2 _wgSwell = _cWaterGrad(vCityWorldPos.xz * 0.36 + 17.5, uCityTime * 0.35);
-          vec3 _waveW = vec3(_wg.x, 0.0, _wg.y) * (0.04 + 0.62 * _wDist) + vec3(_wgSwell.x, 0.0, _wgSwell.y) * (0.30 * _wBroad * uIsOceanHorizon);
-          normal = normalize(normal + (viewMatrix * vec4(_waveW, 0.0)).xyz);
+          vec3 _waveW = vec3(_wg.x, 0.0, _wg.y) * (0.05 + 0.65 * _wDist) + vec3(_wgSwell.x, 0.0, _wgSwell.y) * (0.32 * _wBroad * uIsOceanHorizon);
+          // 수면 기준 법선을 실제 수평 (0,1,0)에 고정해 연못 가장자리 경사 버텍스 노멀로 인한 과도한 백색 반사 제거
+          normal = normalize((viewMatrix * vec4(vec3(_waveW.x, 1.0, _waveW.z), 0.0)).xyz);
+        `)
+        .replace('#include <lights_fragment_end>', `
+          #include <lights_fragment_end>
+          // Three.js 기본 GGX/IBL 청백색 수면 글레어 억제 → 자체 물리 Fresnel 반사·태양 글린트 주도
+          reflectedLight.directSpecular *= mix(0.40, 0.12, uCityNight);
+          reflectedLight.indirectSpecular *= mix(0.28, 0.10, uCityNight);
         `)
         .replace('#include <emissivemap_fragment>', `
           #include <emissivemap_fragment>
@@ -1093,6 +1132,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (!mat || mat.userData?.roadEdgePatched) return;
     const isParking = matName === 'ParkingAsphalt' || matName === 'RoadMarking';
     const isBridge = matName === 'BridgeDeck';
+    const isTrail = matName === 'TrailPath' || matName === 'TrailDirt';
     const isAsphalt = matName === 'RoadAsphalt' || matName === 'ParkingAsphalt' || matName === 'BridgeDeck';
     if (isAsphalt) {
       mat.roughness = 0.76;
@@ -1103,7 +1143,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const fadeEnd = isParking ? '0.78' : '0.89';
     const cutLim = isParking ? '0.785' : isBridge ? '0.995' : '0.895';
     mat.userData = { ...(mat.userData || {}), roadEdgePatched: true };
-    mat.customProgramCacheKey = () => `city-road-edge-${matName}-v6`;
+    mat.customProgramCacheKey = () => `city-road-edge-${matName}-v7`;
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false, false, true);
       shader.fragmentShader = `
@@ -1126,6 +1166,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           float _rdWet = mix(0.32, 1.0, smoothstep(0.18, 0.80, uCityNight));
           float _rdWetMask = _rdPuddle * _rdWet;
           diffuseColor.rgb *= (0.90 + _rdGrain * 0.18) * mix(1.0, 0.44, _rdWetMask);
+        ` : isTrail ? `
+          float _trGrit = _cNoise2(vCityWorldPos.xz * 0.85);
+          diffuseColor.rgb *= vec3(0.56, 0.50, 0.42) * (0.86 + _trGrit * 0.24);
         ` : ''}
         if (uCircularMask > 0.5) {
           float _dRr = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
@@ -1177,6 +1220,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform vec2 uDioramaCenter;
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
+        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         varying vec3 vCityWorldNorm;
         ${_CITY_NOISE_GLSL}
@@ -1187,7 +1231,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         float _bH2 = _cHash2(_bCell + 17.3);
         if (uCircularMask > 0.5) {
           float _dRb = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
-          float _bLim = uDioramaHalf.x > 1550.0 ? 0.87 : 0.78;
+          float _bLim = uIsOceanHorizon > 0.5 ? 0.67 : (uDioramaHalf.x > 1550.0 ? 0.87 : 0.78);
           if (_dRb > _bLim + (_cNoise2(vCityWorldPos.xz * 0.008) - 0.5) * 0.03) discard;
         }
         float _bDist = length(vCityWorldPos - cameraPosition);
@@ -1606,24 +1650,27 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const cz = (v0.z + v1.z + v2.z) / 3;
         const distC = Math.hypot(cx, cz);
         if (isSeoul && distC < 115 && avgY > 180) continue;
-        // Weight visible inner/mid slopes slightly denser while distributing trees evenly across the entire map
-        const wDist = isKr ? (distC < 650 ? 1.15 : (distC < 1100 ? 0.85 : 0.60)) : 1.0;
+        // 산비탈·구릉지(경사/고지대)를 평지 초원보다 우선 밀집 식재하여 히가시야마·지방 산악 수관 밀도 강화
+        const slopeHillBoost = (!isSeoul && (ny < 0.94 || avgY > 28)) ? 3.8 : (!isSeoul ? 0.42 : 1.0);
+        const wDist = (isKr ? (distC < 650 ? 1.15 : (distC < 1100 ? 0.85 : 0.60)) : 1.0) * slopeHillBoost;
         const wArea = (area2 * 0.5) * wDist;
         if (!isBlocked(cx, cz)) totalWeightedArea += wArea;
+        const hillPrio = (!isSeoul && (ny < 0.94 || avgY > 28)) ? 0.0 : 0.34;
         forestTris.push({
           x0: v0.x, y0: v0.y, z0: v0.z,
           x1: v1.x, y1: v1.y, z1: v1.z,
           x2: v2.x, y2: v2.y, z2: v2.z,
           cx, cz, wArea,
-          sortKey: hash2(cx, cz, 5) * 0.72 + Math.min(1.0, distC / 1100.0) * 0.28
+          isSlope: ny < 0.94 || avgY > 28,
+          sortKey: hillPrio + hash2(cx, cz, 5) * 0.56 + Math.min(1.0, distC / 1100.0) * 0.18
         });
       }
     }
 
     // Distribute trees uniformly across ALL forest triangles without freezing load frames
     forestTris.sort((a, b) => a.sortKey - b.sortKey);
-    const targetMax = isKr ? Math.min(4800, maxTrees) : (isSeoul ? Math.min(3000, maxTrees) : Math.min(2800, maxTrees));
-    const desiredSqM = isKr ? 34.0 : (isSeoul ? 44.0 : 50.0);
+    const targetMax = isKr ? Math.min(5400, Math.round(maxTrees * 1.45)) : (isSeoul ? Math.min(3000, maxTrees) : Math.min(2800, maxTrees));
+    const desiredSqM = isKr ? 26.0 : (isSeoul ? 44.0 : 50.0);
     const densityPerSqM = Math.min(1.0 / desiredSqM, (targetMax * 1.12) / Math.max(1.0, totalWeightedArea));
 
     for (const tri of forestTris) {
@@ -1642,7 +1689,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const px = tri.x0 * w + tri.x1 * u + tri.x2 * v;
         const py = tri.y0 * w + tri.y1 * u + tri.y2 * v;
         const pz = tri.z0 * w + tri.z1 * u + tri.z2 * v;
-        if (py < -22) continue;
+        if (py < (envShaderUniforms.uIsOceanHorizon.value > 0.5 ? 3.2 : -22)) continue;
+        if (envShaderUniforms.uIsOceanHorizon.value > 0.5 && Math.min(tri.y0, tri.y1, tri.y2) < 1.6) continue;
         if (isSeoul && Math.hypot(px, pz) < 115 && py > 180) continue;
         if (isBlocked(px, pz)) continue;
         if (envShaderUniforms.uCircularMask.value > 0.5) {
@@ -1651,11 +1699,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           const dRx = (wx - envShaderUniforms.uDioramaCenter.value.x) / Math.max(1, envShaderUniforms.uDioramaHalf.value.x);
           const dRz = (wz - envShaderUniforms.uDioramaCenter.value.y) / Math.max(1, envShaderUniforms.uDioramaHalf.value.y);
           const dR = (envShaderUniforms.uDioramaSquare.value > 0.5 ? Math.pow(dRx ** 4 + dRz ** 4, 0.25) * 0.88 : Math.hypot(dRx, dRz)) + (hash2(wx, wz, 29) - 0.5) * 0.14;
-          if (dR > 0.79) continue;
+          const dLim = envShaderUniforms.uIsOceanHorizon.value > 0.5 ? 0.68 : 0.79;
+          if (dR > dLim) continue;
         }
+        if (currentLandmarkId === 'kr-hapcheon-haeinsa' && px > -48 && px < 32 && pz > -38 && pz < 38) continue;
 
         const hSel = hash2(px, pz, 9);
-        const sc = 1.05 + hash2(px, pz, 11) * 1.00;
+        const sc = (tri.isSlope ? 1.24 : 1.02) + hash2(px, pz, 11) * (tri.isSlope ? 1.25 : 0.95);
         const yaw = hash2(px, pz, 13) * Math.PI * 2;
         const item = { px, py: py - 0.5, pz, sc, yaw, tint: hash2(px, pz, 17) };
         if (hSel < 0.44) pines.push(item);
@@ -1682,9 +1732,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         dummy.updateMatrix();
         inst.setMatrixAt(i, dummy.matrix);
         if (isOak && it.tint > 0.88) {
-          col.setRGB(1.16, 0.84, 0.44); // Soft autumn oak/ginkgo highlight
+          col.setRGB(0.76, 0.62, 0.38); // Muted autumn oak/ginkgo highlight
         } else if (isOak && it.tint < 0.10) {
-          col.setRGB(1.10, 0.68, 0.42); // Soft autumn maple russet accent
+          col.setRGB(0.70, 0.48, 0.32); // Muted autumn maple russet accent
         } else {
           col.setRGB(0.84 + it.tint * 0.28, 0.90 + (1 - it.tint) * 0.24, 0.80 + it.tint * 0.20);
         }
@@ -1891,6 +1941,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         if (mn === 'RooftopEquipment' || mn === 'DarkSteel') {
           patchBuildingShader(m, mn);
           continue;
+        }
+        if (mn === 'FortressStone' || mn === 'PlazaPave' || mn === 'GraniteWarm' || mn === 'Granite') {
+          const stoneMaps = getBuildingPbrMaps('CityBuildingStone', m.map);
+          if (stoneMaps.map && !m.map) m.map = stoneMaps.map;
+          if (stoneMaps.roughnessMap) m.roughnessMap = stoneMaps.roughnessMap;
+          if (stoneMaps.bumpMap) { m.bumpMap = stoneMaps.bumpMap; m.bumpScale = 0.28; }
+          m.color.setHex((mn === 'PlazaPave' || mn === 'Granite') ? 0x767168 : 0x80796e);
+          m.roughness = 0.90;
+          m.needsUpdate = true;
         }
         if (mn === 'TreeTrunk' || mn === 'ParkTreeTrunk') {
           patchFoliageShader(m);
@@ -2513,20 +2572,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       emissive: new THREE.Color(0xf59e0b),
       emissiveIntensity: 0.14
     });
-    const wbHullMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.30, metalness: 0.32 });
+    const wbHullMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.36, metalness: 0.30 });
     const wbRoofMat = new THREE.MeshStandardMaterial({
-      color: 0x0284c7,
-      roughness: 0.26,
+      color: 0x334155,
+      roughness: 0.34,
       metalness: 0.35,
-      emissive: new THREE.Color(0x06b6d4),
-      emissiveIntensity: 0.12
+      emissive: new THREE.Color(0x0f172a),
+      emissiveIntensity: 0
     });
     const wbWinMat = new THREE.MeshStandardMaterial({
-      color: 0xe0f2fe,
-      roughness: 0.14,
-      metalness: 0.65,
-      emissive: new THREE.Color(0x38bdf8),
-      emissiveIntensity: 0.14
+      color: 0x1e293b,
+      roughness: 0.16,
+      metalness: 0.58,
+      emissive: new THREE.Color(0xfde68a),
+      emissiveIntensity: 0.06
     });
     const wakeMat = new THREE.MeshBasicMaterial({
       map: wakeTex,
@@ -3326,12 +3385,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             sky = mix(sky, cldLit + vec3(0.42, 0.34, 0.20) * pow(mu, 10.0) * (1.0 - tNight) * belly, cldMask * 0.92);
           }
 
-          // 밤 하늘 별빛 반짝임 (완전한 밤 구간에서만)
+          // 밤 하늘 별빛 반짝임 (큐브 투영 점광원으로 천정 왜곡·대각선 줄무늬 방지)
           if (tNight > 0.58 && h > 0.10) {
-            float stCell = _cHash2(floor(d.xz * 240.0 + d.y * 180.0));
-            if (stCell > 0.9945) {
-              float tw = 0.55 + 0.45 * sin(uCityTime * 2.4 + stCell * 900.0);
-              sky += vec3(0.85, 0.92, 1.0) * smoothstep(0.58, 0.95, tNight) * tw * smoothstep(0.10, 0.35, h) * 0.65;
+            vec3 _ad = abs(d);
+            vec2 _su = (_ad.y >= _ad.x && _ad.y >= _ad.z) ? (d.xz / _ad.y) : (_ad.x >= _ad.z ? d.zy / _ad.x : d.xy / _ad.z);
+            vec2 _sg = _su * 165.0;
+            vec2 _sid = floor(_sg);
+            vec2 _sf = fract(_sg) - 0.5;
+            float stCell = _cHash2(_sid);
+            if (stCell > 0.986) {
+              vec2 _sj = vec2(_cHash2(_sid + 13.7), _cHash2(_sid + 29.3)) - 0.5;
+              float _sd = length(_sf - _sj * 0.55);
+              float _pt = smoothstep(0.18, 0.02, _sd);
+              float tw = 0.60 + 0.40 * sin(uCityTime * 2.4 + stCell * 900.0);
+              sky += vec3(0.85, 0.92, 1.0) * smoothstep(0.58, 0.95, tNight) * _pt * tw * smoothstep(0.10, 0.35, h) * 0.72;
             }
           }
           gl_FragColor = vec4(sky, 1.0);
@@ -4292,10 +4359,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     DesertTerrainMat: [0x000000, 0x000000, 0, 0],
     EiffelGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
     ClockFace: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
-    ColosseumGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
+    ColosseumGlow: [0x000000, 0xf59e0b, 0.0, 1.25],
     TorchFlame: [0xe06d24, 0xe06d24, 1.10, 1.18],
     EiffelIron: [0x000000, 0xa35a12, 0, 0.18],
-    Travertine: [0x000000, 0xb57b24, 0, 0.18],
+    Travertine: [0x000000, 0x8f5b1a, 0, 0.10],
     Soapstone: [0x000000, 0xb57b24, 0, 0.18],
     Limestone: [0x000000, 0xb57b24, 0, 0.18],
     OperaShell: [0x000000, 0x94b8db, 0, 0.24],
@@ -4362,15 +4429,23 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const mn = m.name || '';
         const spec = SIMPLE_GLOW_SPECS[mn];
         if (spec) {
-          _applyEmissiveBlend(m, spec[0], spec[1], spec[2], spec[3], lightT);
+          if ((mn === 'JpSkytreeIkiCyan' || mn === 'JpSkytreeMiyabiPurple') && currentLandmarkId !== 'jp-tokyo-asakusa') {
+            _applyEmissiveBlend(m, 0x000000, 0x244663, 0.0, 0.26, lightT);
+          } else {
+            _applyEmissiveBlend(m, spec[0], spec[1], spec[2], spec[3], lightT);
+          }
           continue;
         }
-        if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
+        if (mn === 'NeonBridgeCyan' && currentLandmarkId === 'seoul-tower' && /Gangnam/i.test(`${obj.name} ${obj.parent ? obj.parent.name : ''}`)) {
+          m.color.setHex(0x2d4354);
+          m.emissive.setHex(0x1e405c);
+          m.emissiveIntensity = THREE.MathUtils.lerp(0.0, 0.16, lightT);
+        } else if (mn.startsWith('Neon') || mn === 'BeaconRed' || mn === 'FerryNeonCyan') {
           m.emissiveIntensity = THREE.MathUtils.lerp(0.25, 0.85, lightT);
         } else if (mn === 'ObsGlass' || mn === 'JpGlassCurtain') {
           m.roughness = 0.08;
           m.metalness = 0.85;
-          _applyWindowFadeWithMap(m, b, 0.28, 0x000000, 0.0, 0x2884b8, 0.52, (mat) => createNightWindowEmissiveMap('CityBuildingCyan', mat.map || nightFacadeTex));
+          _applyWindowFadeWithMap(m, b, 0.28, 0x000000, 0.0, 0x5eb8e8, 0.72, (mat) => createNightWindowEmissiveMap('CityBuildingCyan', mat.map || nightFacadeTex));
         } else if (mn === 'Seoul63Gold') {
           _applyWindowFadeWithMap(m, b, 0.28, 0x92400e, 0.14, 0xc98a2c, 0.56, (mat) => createNightWindowEmissiveMap('CityBuildingCopper', mat.map));
         } else if (mn === 'TradHanjiLattice') {
@@ -4486,11 +4561,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     } else {
       const p = (b - 0.68) / 0.32;
       _tmpColC.copy(_tmpColA.setHex(0x1f3666)).lerp(_tmpColB.setHex(0x12203e), p);
-      sunLight.color.copy(_tmpColA.setHex(0x9ab8ee)).lerp(_tmpColB.setHex(0x93c5fd), p);
-      sunLight.intensity = THREE.MathUtils.lerp(0.72, 0.56, p);
-      ambientLight.color.copy(_tmpColA.setHex(0x52678b)).lerp(_tmpColB.setHex(0x3b4d6b), p);
-      ambientLight.intensity = THREE.MathUtils.lerp(0.46, 0.42, p);
-      fillLight.intensity = THREE.MathUtils.lerp(0.38, 0.36, p);
+      sunLight.color.copy(_tmpColA.setHex(0x9ab8ee)).lerp(_tmpColB.setHex(0x7ca2db), p);
+      sunLight.intensity = THREE.MathUtils.lerp(0.72, 0.42, p);
+      ambientLight.color.copy(_tmpColA.setHex(0x52678b)).lerp(_tmpColB.setHex(0x364866), p);
+      ambientLight.intensity = THREE.MathUtils.lerp(0.46, 0.36, p);
+      fillLight.intensity = THREE.MathUtils.lerp(0.38, 0.24, p);
       if (hemiLight) {
         hemiLight.color.copy(_tmpColA.setHex(0x344a75)).lerp(_tmpColB.setHex(0x203258), p);
         hemiLight.groundColor.copy(_tmpColA.setHex(0x151c29)).lerp(_tmpColB.setHex(0x0c111b), p);
@@ -4598,10 +4673,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     landmarkGroup.traverse((o) => {
       if (!o.isMesh || !o.geometry || o.userData?.sharedTreeAsset) return;
       const nm = o.name || '';
-      const hasWaterMat = (Array.isArray(o.material) ? o.material : [o.material]).some((m) => /Water/i.test(m?.name || ''));
-      if (/Water/i.test(nm) || hasWaterMat) {
+      const hasWaterMat = (Array.isArray(o.material) ? o.material : [o.material]).some((m) => /Water/i.test(m?.name || '') && !/Pool|Fountain|Roof|Aqua/i.test(m?.name || ''));
+      if ((/Water/i.test(nm) && !/Pool|Fountain|Roof/i.test(nm)) || hasWaterMat) {
         const wb = new THREE.Box3().setFromObject(o);
-        waterMaxY = waterMaxY === null ? wb.max.y : Math.max(waterMaxY, wb.max.y);
+        if (wb.min.y < 35.0) {
+          waterMaxY = waterMaxY === null ? wb.max.y : Math.max(waterMaxY, wb.max.y);
+        }
       }
       if (!/Tree|Vehicle|Person|People|Car|Boat|Train|CableCar/i.test(nm)) {
         worldBox.union(new THREE.Box3().setFromObject(o));
@@ -4665,7 +4742,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     return id === 'kr-busan-haeundae' || id === 'kr-busan-nampodong' || id === 'kr-yeosu-expo' || id === 'kr-jeju-seongsan' || id === 'kr-gangneung-gyeongpo' || id === 'kr-pohang-yeongildae' || id === 'kr-incheon-songdo' || id === 'jp-yokohama-minato' || id === 'sydney-opera' || id === 'ny-liberty' || id === 'sg-marina-bay' || id === 'hk-victoria-harbour' || id === 'us-golden-gate';
   }
 
-  const NON_ROAD_DETAIL_IDS = new Set(['giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa']);
+  const NON_ROAD_DETAIL_IDS = new Set(['giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa', 'kr-andong-hahoe']);
   const EXTRA_SPOT_EXCLUSIONS = {
     'jp-osaka-castle': [[0, 0, 560]],
     'jp-hiroshima-peace': [[-95, 110, 260], [-11, -115, 90], [498, -911, 220]],
@@ -4673,7 +4750,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     'jp-sapporo-odori': [[-242, -274, 150], [211, -117, 70], [440, 41, 130]],
     'jp-himeji-castle': [[0, 0, 150], [-120, 30, 75]],
     'jp-nara-todaiji': [[0, 0, 110], [0, 340, 60], [-980, 820, 55]],
+    'giza-pyramid': [[-220, 340, 560]],
     'dubai-burj': [[0, 0, 125]],
+    'agra-tajmahal': [[0, 80, 340]],
     'sg-marina-bay': [[0, 45, 145], [-167, -278, 70], [367, 245, 145]],
     'es-sagrada-familia': [[0, 0, 110]],
     'us-golden-gate': [[-125, -580, 75], [125, 580, 75]],
@@ -4701,9 +4780,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (o.userData?.overlay && o !== model) enhanceCityBuildingMaterials(o, id);
     });
     if (!NON_ROAD_DETAIL_IDS.has(id)) {
+      let waterY = -999;
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (m && (/Water$/i.test(m.name || '') || /_Water\b/.test(o.name || ''))) {
+          const b = new THREE.Box3().setFromObject(o);
+          if (!b.isEmpty()) waterY = Math.max(waterY, b.max.y);
+        }
+      });
       addRoadDetail(model, {
         lite: isLite,
         delayMs: 220,
+        waterY,
+        alleyOnly: id === 'kr-andong-hahoe' || id === 'kr-jeonju-hanok',
         onAdded: (d) => enhanceCityBuildingMaterials(d, id)
       });
     }
@@ -4768,7 +4858,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=310`,
+      `./src/assets/models/${id}.glb?v=317`,
       (gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4835,7 +4925,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=310', (bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=317', (bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4856,7 +4946,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           });
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=310', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=317', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4889,7 +4979,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           if (id !== 'giza-pyramid') {
             setTimeout(() => {
               if (!active || seq !== loadSeq) return;
-              populateMountainForest(model, id.startsWith('kr-') || id.startsWith('jp-') ? 3400 : 1800);
+              if (id !== 'kr-jeju-seongsan') {
+                populateMountainForest(model, id.startsWith('kr-') || id.startsWith('jp-') ? 3400 : 1800);
+              }
             }, 25);
           }
         }
@@ -4899,7 +4991,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=310`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=317`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -4980,6 +5072,145 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     } else if (currentLandmarkId === 'kr-buyeo-gungnamji') {
       controls.target.set(190, 19, 160);
       camera.position.set(138, 42, 224);
+    } else if (currentLandmarkId === 'ny-liberty') {
+      // 리버티 여신상 전경 + 북동쪽(x>2000, z<-1800) 로어 맨해튼/원WTC 스카이라인이 배후에 서도록 남서측에서 조망
+      controls.target.set(125, 48, -110);
+      camera.position.set(-185, 86, 215);
+    } else if (currentLandmarkId === 'jp-kyoto-kiyomizu') {
+      // 기요미즈데라 현조 목조무대(585, 88, 225)와 야사카 오층탑(67, 48, -197)이 웅장하게 들어오는 히가시야마 산록 근접 파노라마
+      controls.target.set(475, 76, 165);
+      camera.position.set(220, 138, 385);
+    } else if (currentLandmarkId === 'sg-marina-bay') {
+      // 가든스 바이 더 베이 슈퍼트리·3동 아치형 MBS·아트사이언스·싱가포르 CBD 스카이라인이 모두 하단 UI 카드 위로 드러나는 구도
+      controls.target.set(60, 52, 70);
+      camera.position.set(820, 265, 590);
+    } else if (currentLandmarkId === 'dubai-burj') {
+      // 828m 부르즈 칼리파 첨탑 최정상과 하단 두바이 분수 호수·노즐 물줄기가 모두 UI 위로 드러나는 전경
+      controls.target.set(20, 285, 55);
+      camera.position.set(790, 330, 920);
+    } else if (currentLandmarkId === 'tw-taipei-101') {
+      // 508m 타이베이 101 첨탑 전고와 신이 금융지구가 안정적으로 들어오는 조망
+      controls.target.set(0, 215, 0);
+      camera.position.set(520, 265, 590);
+    } else if (currentLandmarkId === 'hk-victoria-harbour') {
+      // 침사추이 해변에서 빅토리아 하버 너머 센트럴 투 IFC·중국은행·빅토리아 피크를 바라보는 정통 야경 구도
+      controls.target.set(-300, 125, 380);
+      camera.position.set(550, 205, -540);
+    } else if (currentLandmarkId === 'us-golden-gate') {
+      // 금문교 남북 주탑(±580m)이 좌측 메뉴를 피해 모두 프레임 안에 들어오는 정측면 3/4 해협 조망
+      controls.target.set(0, 72, 0);
+      camera.position.set(1080, 245, 220);
+    } else if (currentLandmarkId === 'giza-pyramid') {
+      // 쿠푸·카프레·멘카우레 3대 피라미드와 대스핑크스가 한 화면 대각선 구도로 들어오는 사막 파노라마
+      controls.target.set(-110, 62, 320);
+      camera.position.set(780, 260, 910);
+    } else if (currentLandmarkId === 'rio-christ') {
+      // 코르코바두 산정 구세주 예수상 정면을 아래에서 올려다보며 양팔과 산맥을 함께 조망
+      controls.target.set(-146, 224, -49);
+      camera.position.set(-188, 252, 68);
+    } else if (currentLandmarkId === 'tokyo-tower') {
+      // 333m 도쿄 타워 첨탑 상공 여백과 시바공원·조조지를 함께 조망
+      controls.target.set(0, 152, 0);
+      camera.position.set(355, 200, 410);
+    } else if (currentLandmarkId === 'jp-tokyo-asakusa') {
+      // 센소지·스미다강·아사히 빌딩 너머 634m 도쿄 스카이트리까지 한눈에 잡히는 구도
+      controls.target.set(-30, 58, -15);
+      camera.position.set(-1040, 258, -365);
+    } else if (currentLandmarkId === 'jp-himeji-castle') {
+      // 히메지성 대천수각·소천수각·히메야마 숲과 내해자를 근접 강조
+      controls.target.set(-15, 34, 8);
+      camera.position.set(195, 98, 225);
+    } else if (currentLandmarkId === 'jp-sapporo-odori') {
+      // 삿포로 TV탑과 오도리 공원 녹지·시계탑·구 홋카이도청 적벽돌 청사 방향 조망
+      controls.target.set(60, 42, -55);
+      camera.position.set(590, 145, 260);
+    } else if (currentLandmarkId === 'rome-colosseum') {
+      controls.target.set(-38, 22, -14);
+      camera.position.set(175, 108, 255);
+    } else if (currentLandmarkId === 'sydney-opera') {
+      // 오페라하우스 쉘 전면과 시드니 하버브리지 스카이라인을 함께 담는 항구 조망
+      controls.target.set(-18, 24, -18);
+      camera.position.set(225, 86, 175);
+    } else if (currentLandmarkId === 'kr-busan-haeundae') {
+      // 마린시티 초고층·동백섬·해운대 백사장과 LCT를 대각선 해안 구도로 조망
+      controls.target.set(-120, 78, -20);
+      camera.position.set(780, 235, 760);
+    } else if (currentLandmarkId === 'kr-busan-nampodong') {
+      // 영도대교·자갈치·용두산 부산타워와 북항 친수공원·부산항대교가 함께 들어오는 원도심 파노라마
+      controls.target.set(-530, 56, 280);
+      camera.position.set(520, 280, 1180);
+    } else if (currentLandmarkId === 'kr-incheon-songdo') {
+      // 센트럴파크 수로·트라이보울 너머 305m 포스코타워 송도 도심을 담는 구도
+      controls.target.set(-180, 62, 60);
+      camera.position.set(240, 175, 520);
+    } else if (currentLandmarkId === 'kr-suwon-hwaseong') {
+      // 화성행궁·수원천·팔달산 화성 성곽과 장안문 방면을 근접 조망
+      controls.target.set(-25, 24, -40);
+      camera.position.set(275, 148, 310);
+    } else if (currentLandmarkId === 'kr-gyeongju-bulguksa') {
+      // 불국사 대웅전·청운교백운교·다보탑·석가탑과 토함산 솔숲
+      controls.target.set(-8, 28, -8);
+      camera.position.set(82, 64, 96);
+    } else if (currentLandmarkId === 'kr-andong-hahoe') {
+      // 하회마을 기와·초가·삼신당과 낙동강·만송정 솔숲·부용대
+      controls.target.set(-25, 14, -45);
+      camera.position.set(-245, 124, 235);
+    } else if (currentLandmarkId === 'kr-hapcheon-haeinsa') {
+      // 가야산 해인사 대적광전·장경판전과 사찰 일대
+      controls.target.set(12, 102, -32);
+      camera.position.set(-88, 142, 86);
+    } else if (currentLandmarkId === 'kr-buyeo-gungnamji') {
+      // 정림사지 오층석탑 중심의 사비 백제 유적 근접 구도
+      controls.target.set(178, 18, 155);
+      camera.position.set(105, 58, 285);
+    } else if (currentLandmarkId === 'kr-jeju-seongsan') {
+      // 성산일출봉 분화구 내부 초지와 현무암 해안 절벽·성산포를 조망
+      controls.target.set(-10, 68, 0);
+      camera.position.set(-460, 270, 380);
+    } else if (currentLandmarkId === 'kr-daejeon-expo') {
+      // 갑천 엑스포다리 쌍둥이 아치와 한빛탑(93m)·과학공원
+      controls.target.set(-5, 36, 35);
+      camera.position.set(330, 140, 390);
+    } else if (currentLandmarkId === 'kr-jeonju-hanok') {
+      // 전주 한옥마을 기와 물결과 경기전·전동성당·전주천
+      controls.target.set(-115, 18, -10);
+      camera.position.set(260, 145, 310);
+    } else if (currentLandmarkId === 'kr-daegu-83tower') {
+      // 두류산 83타워(202m)와 이월드·대구 스카이라인
+      controls.target.set(0, 112, 0);
+      camera.position.set(265, 195, 315);
+    } else if (currentLandmarkId === 'kr-gangneung-gyeongpo') {
+      // 경포대 누각·경포호·해송림과 동해안 경포해변 조망
+      controls.target.set(-140, 18, 120);
+      camera.position.set(-540, 125, 440);
+    } else if (currentLandmarkId === 'kr-gwangju-acc') {
+      // 국립아시아문화전당 빛의숲과 5·18 민주광장 시계탑
+      controls.target.set(-42, 18, -8);
+      camera.position.set(295, 140, 330);
+    } else if (currentLandmarkId === 'kr-ulsan-taehwagang') {
+      // 태화강 국가정원 십리대숲과 은하수다리 파노라마
+      controls.target.set(-150, 18, -95);
+      camera.position.set(-440, 148, 365);
+    } else if (currentLandmarkId === 'kr-sejong-lake') {
+      // 금강 이응다리(원형 보행교 전체)와 금강 수변 파노라마
+      controls.target.set(660, 20, 440);
+      camera.position.set(1620, 390, 1220);
+    } else if (currentLandmarkId === 'kr-pohang-yeongildae') {
+      // 영일대 해상누각과 영일만 해안·환호공원 스페이스워크
+      controls.target.set(95, 22, -210);
+      camera.position.set(-430, 128, 370);
+    } else if (currentLandmarkId === 'kr-yeosu-expo') {
+      // 여수 엑스포 빅오·스카이타워와 오동도·여수항 전경
+      controls.target.set(-190, 34, -460);
+      camera.position.set(470, 185, -165);
+    } else if (currentLandmarkId === 'kr-chuncheon-lake') {
+      // 춘천대교 원형 아치와 소양강 스카이워크·의암호 호반 조망
+      controls.target.set(-340, 26, -120);
+      camera.position.set(380, 165, 290);
+    } else if (currentLandmarkId === 'kr-andong-wolyeong') {
+      // 낙동강을 건너는 월영교 목책교·월영정 전체 구도
+      controls.target.set(-20, 16, 75);
+      camera.position.set(-295, 96, 395);
     } else {
       const d = isRealNamsan ? 480 : isBulguksa ? 76 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
       const tx = currentLandmarkId === 'rio-christ' ? -146 : isBulguksa ? -4 : 0;
@@ -5058,7 +5289,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=310`,
+        `./src/assets/models/${chunk.id}.glb?v=317`,
         (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {

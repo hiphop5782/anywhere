@@ -245,7 +245,7 @@ function traceCenterlineCorridors(grid, edgeDist, { minHalfW, stepLen, minLen, m
  */
 export function generateDioramaTrafficData(id, model, opts = {}) {
   const empty = { streetlights: [], trafficRoutes: [], trainRoutes: [], boatRoutes: [] };
-  if (!model || opts.lite || id === 'giza-pyramid' || id === 'kr-gyeongju-bulguksa' || id === 'kr-hapcheon-haeinsa') {
+  if (!model || opts.lite || id === 'giza-pyramid' || id === 'kr-gyeongju-bulguksa' || id === 'kr-hapcheon-haeinsa' || id === 'kr-andong-hahoe') {
     return empty;
   }
 
@@ -375,8 +375,14 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
     }
   }
 
-  // 3) Water -> river cruises / ferries strictly in deep open channels away from shores & land
-  if (waterMeshes.length > 0) {
+  // 3) Water -> river cruises / ferries strictly in deep wide rivers/bays (skip closed fountain lakes, dry ponds, castle moats & shallow inland creeks/lakes)
+  const SKIP_BOAT_IDS = new Set([
+    'dubai-burj', 'agra-tajmahal', 'jp-osaka-castle', 'jp-himeji-castle',
+    'kr-gyeongju-historic', 'kr-suwon-hwaseong', 'kr-jeonju-hanok', 'kr-andong-hahoe',
+    'kr-sejong-lake', 'kr-ulsan-taehwagang', 'kr-jeju-seongsan', 'kr-daejeon-expo',
+    'kr-andong-wolyeong', 'kr-gangneung-gyeongpo', 'kr-chuncheon-lake', 'kr-buyeo-gungnamji'
+  ]);
+  if (waterMeshes.length > 0 && !SKIP_BOAT_IDS.has(id)) {
     const wCell = Math.max(10.0, (clipR * 2) / 500);
     const wGrid = rasterMeshGroup(waterMeshes, inv, minX, minZ, maxX, maxZ, wCell, clipR * 1.05, [cx, cz]);
     if (wGrid) {
@@ -390,9 +396,9 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
       }
       const shoreDist = chamferDistOut(wGrid.occ, wGrid.nx, wGrid.nz, wGrid.cell, true);
       const rawBoats = traceCenterlineCorridors(wGrid, shoreDist, {
-        minHalfW: 32,
+        minHalfW: 48,
         stepLen: 45,
-        minLen: 260,
+        minLen: 320,
         maxRoutes: 4,
         yLift: 0.08,
         dedupeR: 110
