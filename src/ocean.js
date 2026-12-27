@@ -1,17 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=310';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=310';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=310';
-import * as DECOR from './ocean-decor.js?v=310';
-import { createOceanAudio } from './ocean-audio.js?v=310';
-import { LITE } from './ocean-textures.js?v=310';
-import { createBehavior } from './ocean-behavior.js?v=310';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=310';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=310';
-import { fitOneLine } from './tour-ui.js?v=310';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=310';
-import { createOceanDex } from './ocean-dex.js?v=310';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=317';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=317';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=317';
+import * as DECOR from './ocean-decor.js?v=317';
+import { createOceanAudio } from './ocean-audio.js?v=317';
+import { LITE } from './ocean-textures.js?v=317';
+import { createBehavior } from './ocean-behavior.js?v=317';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=317';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=317';
+import { fitOneLine } from './tour-ui.js?v=317';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=317';
+import { createOceanDex } from './ocean-dex.js?v=317';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -549,6 +549,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
   // 바닥과 장식 중 높은 쪽
   const solidY = (x, z) => Math.max(floorY(x, z), decorTop(x, z));
+  // 다이버 눈이 내려갈 수 있는 가장 낮은 높이: 둘레 0.45m 안의 바위·산호 꼭대기보다 위
+  function diverDecor(x, z) {
+    let d = decorTop(x, z);
+    for (let k = 0; k < 8; k++) d = Math.max(d, decorTop(x + Math.cos((k * Math.PI) / 4) * 0.45, z + Math.sin((k * Math.PI) / 4) * 0.45));
+    return d + 0.45;
+  }
+  const diverFloor = (x, z) => Math.max(floorY(x, z) + HEAD_CLEAR, diverDecor(x, z));
   // 물고기 떼 한 마리 한 마리용: 칸마다 한 번만 계산해 두는 대강의 바닥 (매 프레임 수백 번 부르므로)
   function roughSolidY(x, z) {
     const i = Math.floor((x - solidX0) / SOLID_CELL);
@@ -1824,8 +1831,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     z = tmp.z;
     // 가는 길의 가장 높은 바닥보다 위로
     let maxFloor = -Infinity;
-    for (let k = 1; k <= 6; k++) maxFloor = Math.max(maxFloor, floorY(pos.x + ((x - pos.x) * k) / 6, pos.z + ((z - pos.z) * k) / 6));
-    const y = THREE.MathUtils.clamp(Math.max(floorY(x, z) + 1.6 + Math.random() * 3.5, maxFloor + 1.4), -site.depth + 1, -1.6);
+    for (let k = 1; k <= 6; k++) maxFloor = Math.max(maxFloor, solidY(pos.x + ((x - pos.x) * k) / 6, pos.z + ((z - pos.z) * k) / 6));
+    const y = THREE.MathUtils.clamp(Math.max(solidY(x, z) + 1.6 + Math.random() * 3.5, maxFloor + 1.4), -site.depth + 1, -1.6);
     waypoint = new THREE.Vector3(x, y, z);
     wpTimer = 30;
   }
@@ -2973,6 +2980,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   let syncTimer = 4;
   const syncPos = new THREE.Vector3();
+  let lift = 0; // 앞의 바위·산호를 넘으려고 떠오르는 빠르기(m/s)
   function update(dt) {
     if (!active) return;
     if (updateShow(dt)) return;
@@ -3031,6 +3039,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     vel.x = THREE.MathUtils.damp(vel.x, wish.x, drag, dt);
     vel.y = THREE.MathUtils.damp(vel.y, wish.y, drag, dt);
     vel.z = THREE.MathUtils.damp(vel.z, wish.z, drag, dt);
+    const fromX = pos.x;
+    const fromZ = pos.z;
     pos.addScaledVector(vel, dt);
 
     const dx = pos.x - AREA.x;
@@ -3046,7 +3056,23 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       pos.x = THREE.MathUtils.clamp(pos.x, mid - lim, mid + lim);
     }
     keepOut(pos, 0.7, pos.y);
-    const ground = floorY(pos.x, pos.z) + HEAD_CLEAR;
+    // 🪸 바위·산호는 뚫지 못함. 앞에 보이면 천천히 떠올라 넘어가고, 아직 덜 올라왔으면 그 앞에서 기다리거나 옆으로 미끄러짐
+    const shut = (x, z) => diverDecor(x, z) - 0.15 > pos.y;
+    if (shut(pos.x, pos.z) && !shut(fromX, fromZ)) {
+      const toX = pos.x;
+      if (!shut(toX, fromZ)) pos.z = fromZ;
+      else {
+        pos.x = fromX;
+        if (shut(fromX, pos.z)) pos.z = fromZ;
+      }
+    }
+    let ahead = diverFloor(pos.x, pos.z);
+    for (const s of [0.5, 1, 1.6, 2.2]) ahead = Math.max(ahead, diverFloor(pos.x + vel.x * s, pos.z + vel.z * s));
+    const rise = Math.min(ahead, SURFACE_Y) - pos.y;
+    if (rise > 0) vel.y = Math.max(0, vel.y);
+    lift = THREE.MathUtils.damp(lift, THREE.MathUtils.clamp(rise * 1.8, 0, 1.3 * fast), 4, dt);
+    pos.y += lift * dt;
+    const ground = shut(pos.x, pos.z) ? diverFloor(pos.x, pos.z) : floorY(pos.x, pos.z) + HEAD_CLEAR;
     if (pos.y < ground) {
       pos.y = THREE.MathUtils.damp(pos.y, ground, 10, dt);
       vel.y = Math.max(0, vel.y);
@@ -3267,7 +3293,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const dz = z - AREA.z;
     const k = Math.min(1, AREA.r / Math.max(1, Math.hypot(dx, dz)));
     pos.set(AREA.x + dx * k, 0, AREA.z + dz * k);
-    pos.y = THREE.MathUtils.clamp(y, floorY(pos.x, pos.z) + HEAD_CLEAR, HEAD_UP);
+    pos.y = THREE.MathUtils.clamp(y, Math.min(diverFloor(pos.x, pos.z), HEAD_UP), HEAD_UP);
     yaw = ry;
     pitch = THREE.MathUtils.clamp(rp, -1.45, 1.45);
     updateCamera(0);
