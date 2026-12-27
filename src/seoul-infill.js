@@ -40,6 +40,16 @@ function pump() {
     running = false;
     return;
   }
+  // 서울: 강물이 아직 안 왔으면 강바닥을 빈터로 착각해 물 위에 집을 지음 → 올 때까지(최대 20초) 미룸
+  if (job.model.parent && !job.rect && !job.spots && (job.tries = (job.tries || 0) + 1) < 40) {
+    let water = false;
+    job.model.parent.traverse((o) => { if (o.isMesh && o.name === 'SeoulHanRiverWater') water = true; });
+    if (!water) {
+      queue.push(job);
+      setTimeout(pump, 500);
+      return;
+    }
+  }
   try {
     if (job.model.parent) buildInfill(job.model, job.lite, job);
   } catch (e) {
@@ -189,6 +199,8 @@ function buildInfill(model, lite, opts = {}) {
       }
     }
   }
+  // 서울: 한강 수면(-28)보다 낮은 땅은 강바닥이므로 물로 침 (물 메시 모양과 상관없이)
+  if (!opts.rect && !opts.spots) for (let k = 0; k < N; k++) if (ground[k] < -26.5) hard[k] = 1;
   // 덧씌운 명소 둘레는 넉넉히 비움
   model.traverse((o) => {
     if (!o.userData?.highlightRoot || o === model) return;

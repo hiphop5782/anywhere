@@ -1,5 +1,5 @@
 // 서울 청크 GLB 에서 지형·도로·다리·건물 삼각형만 뽑아 바이너리로 저장 (도로망 굽기/검사용)
-// node tools/seoul/roads/extract_ground.cjs <outDir>
+// node tools/seoul/roads/extract_ground.cjs <outDir>   (FILES='^kr-busan' 처럼 정규식을 주면 다른 도시도 뽑음)
 const fs = require('fs'), path = require('path');
 const ROOT = path.resolve(__dirname, '../../..');
 const MODELS = path.join(ROOT, 'src/assets/models');
@@ -10,7 +10,7 @@ fs.mkdirSync(out, { recursive: true });
 const KINDS = [['terrain', /Terrain/], ['roads', /(Roads|^Road.*)$/], ['bridges', /Bridges/], ['bldgs', /(Bldgs|Buildings)/], ['water', /Water/], ['granite', /Landmarks/]];
 (async () => {
   const D = await Draco({ wasmBinary: fs.readFileSync(path.join(ROOT, 'src/assets/draco/draco_decoder.wasm')) });
-  const files = fs.readdirSync(MODELS).filter((f) => /^(city-|namsan-|seoul-tower|seoul-hanriver-bridges)/.test(f) && f.endsWith('.glb'));
+  const files = fs.readdirSync(MODELS).filter((f) => (process.env.FILES ? new RegExp(process.env.FILES) : /^(city-|namsan-|seoul-tower|seoul-hanriver-bridges)/).test(f) && f.endsWith('.glb'));
   const man = {};
   for (const f of files) {
     const b = fs.readFileSync(path.join(MODELS, f));
@@ -28,7 +28,6 @@ const KINDS = [['terrain', /Terrain/], ['roads', /(Roads|^Road.*)$/], ['bridges'
         const mat = j.materials[p.material]?.name || '';
         if (k[0] === 'bridges' && id !== 'seoul-hanriver-bridges' && mat !== 'BridgeDeck') continue;
         if (id === 'seoul-hanriver-bridges' && !/Asphalt|Concrete|Marking/.test(mat)) continue;
-        if (k[0] === 'granite' && mat !== 'GraniteLight') continue;
         const ext = p.extensions?.KHR_draco_mesh_compression;
         if (!ext) { console.log('nodraco', id, n.name); continue; }
         const bv = j.bufferViews[ext.bufferView];
@@ -50,6 +49,7 @@ const KINDS = [['terrain', /Terrain/], ['roads', /(Roads|^Road.*)$/], ['bridges'
         const tri = new Float32Array(nf * 9);
         for (let i = 0; i < nf * 3; i++) tri.set(P.subarray(idx[i] * 3, idx[i] * 3 + 3), i * 3);
         const key = id === 'seoul-hanriver-bridges' ? mat : k[0];
+        if (k[0] === 'granite') { (man[id].landmarks ||= []).push(tri); if (mat !== 'GraniteLight') { D.destroy(mesh); D.destroy(dec); continue; } }
         (man[id][key] ||= []).push(tri);
         D.destroy(mesh); D.destroy(dec);
       }

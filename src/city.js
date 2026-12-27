@@ -1,22 +1,24 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=320';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=330';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=320'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=320';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=320';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=320';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=320';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=320';
-import { retoneCityGround } from './seoul-ground-tone.js?v=320';
-import { addRoadDetail } from './seoul-road-detail.js?v=320';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=320';
-import { addChunkInfill } from './seoul-infill.js?v=320';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=320';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=320';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=330'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=330';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=330';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=330';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=330';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=330';
+import { retoneCityGround } from './seoul-ground-tone.js?v=330';
+import { addRoadDetail } from './seoul-road-detail.js?v=330';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=330';
+import { fadeTo } from './city-spot-fade.js?v=330';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=330';
+import { addChunkInfill } from './seoul-infill.js?v=330';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=330';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=330';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -156,7 +158,7 @@ const CITY_FAST_SPOTS = {
     { id: 'myeongdong', label: '⛪ 명동성당', ox: -142, oy: 72, oz: -1425, tx: -80, ty: 46, tz: -1347 },
     { id: 'ddp', label: '🛸 DDP·동대문패션', ox: 1735, oy: 65, oz: -1615, tx: 1915, ty: 4, tz: -1745 },
     { id: 'dongdaemun', label: '🏯 동대문(흥인지문)', ox: 2005, oy: 48, oz: -2135, tx: 1895, ty: -2, tz: -2215 },
-    { id: 'war-memorial', label: '🎖️ 용산·전쟁기념관', ox: -790, oy: 95, oz: 1405, tx: -1013, ty: -4, tz: 1730 },
+    { id: 'war-memorial', label: '🎖️ 용산·전쟁기념관', ox: -790, oy: 122, oz: 1405, tx: -1013, ty: -4, tz: 1730 },
     { id: 'museum-kr', label: '🏛️ 국립중앙박물관', ox: -663, oy: 78, oz: 2740, tx: -663, ty: 14, tz: 3029 },
     { id: 'nodeul', label: '🌉 한강·노들섬', ox: -2320, oy: 65, oz: 3320, tx: -2630, ty: -4, tz: 3720 },
     { id: 'yeouido-63', label: '🏙️ 여의도·63빌딩', ox: -3860, oy: 135, oz: 3160, tx: -4237, ty: 52, tz: 3490 },
@@ -164,38 +166,38 @@ const CITY_FAST_SPOTS = {
     { id: 'assembly', label: '🏛️ 국회의사당·서강대교', ox: -6200, oy: 80, oz: 1860, tx: -6523, ty: 10, tz: 2155 },
     { id: 'gyeongbokgung', label: '🏯 경복궁·경회루', ox: -845, oy: 75, oz: -2920, tx: -1025, ty: 10, tz: -3070 },
     { id: 'cheongwadae', label: '🏛️ 청와대·북촌', ox: -1010, oy: 120, oz: -3780, tx: -1185, ty: 45, tz: -3944 },
-    { id: 'hongdae', label: '🎸 홍대·연남·경의선숲', ox: -5450, oy: 85, oz: -520, tx: -5625, ty: 6, tz: -705 },
+    { id: 'hongdae', label: '🎸 홍대·연남·경의선숲', ox: -5440, oy: 150, oz: -500, tx: -5625, ty: 6, tz: -705 },
     { id: 'seongsu', label: '🌲 성수·서울숲', ox: 3920, oy: 130, oz: 540, tx: 4180, ty: 40, tz: 780 },
     { id: 'ttukseom-jabeolle', label: '🚢 뚝섬 자벌레·한강유람선', ox: 6560, oy: 75, oz: 2680, tx: 6810, ty: -14, tz: 2320 },
     { id: 'banpo-sevit', label: '🌈 반포 세빛섬·무지개분수', ox: 420, oy: 55, oz: 4340, tx: 650, ty: -12, tz: 4110 },
-    { id: 'gangnam', label: '🏙️ 강남역·테헤란로', ox: 3180, oy: 155, oz: 5650, tx: 3475, ty: 45, tz: 5919 },
+    { id: 'gangnam', label: '🏙️ 강남역·테헤란로', ox: 3120, oy: 225, oz: 5736, tx: 3475, ty: 30, tz: 5919 },
     { id: 'gangnam-street', label: '🏎️ 강남역 스트리트 · 유리역사', streetLevel: true, ox: 3489, oy: 4.0, oz: 5908, tx: 3504, ty: 5.2, tz: 5892 },
     { id: 'coex', label: '🌐 삼성·COEX·잠실운동장', ox: 5960, oy: 170, oz: 4120, tx: 6290, ty: 55, tz: 4405 },
     { id: 'lotte-tower', label: '🗼 잠실 롯데월드타워(555m)', ox: 9320, oy: 340, oz: 5250, tx: 10085, ty: 215, tz: 4305 },
     { id: 'changdeok', label: '🏯 창덕궁·종묘·낙산', ox: 80, oy: 85, oz: -2920, tx: 245, ty: 15, tz: -3140 },
     { id: 'sangam-dmc', label: '⚽ 상암 월드컵·DMC', ox: -7680, oy: 145, oz: -1620, tx: -8030, ty: 25, tz: -1907 },
     { id: 'times-square', label: '🛍️ 영등포 타임스퀘어', ox: -7250, oy: 115, oz: 3520, tx: -7515, ty: 25, tz: 3793 },
-    { id: 'seocho-arts', label: '🎭 서초 예술의전당', ox: 1760, oy: 95, oz: 7820, tx: 2072, ty: 20, tz: 8090 },
+    { id: 'seocho-arts', label: '🎭 서초 예술의전당', ox: 1830, oy: 190, oz: 7850, tx: 2115, ty: 30, tz: 8053 },
     { id: 'gwangjin-konkuk', label: '🎡 건대·어린이대공원', ox: 7036, oy: 196, oz: 957, tx: 7270, ty: 35, tz: 1210 },
     { id: 'magok-botanic', label: '🌿 마곡 서울식물원', ox: -13240, oy: 125, oz: -1680, tx: -13525, ty: 2, tz: -1973 },
     { id: 'gimpo-airport', label: '✈️ 김포공항·방화대교', ox: -16350, oy: 145, oz: -420, tx: -16720, ty: 22, tz: -820 },
-    { id: 'olympic-park', label: '🏅 올림픽공원·KSPO돔', ox: 11920, oy: 125, oz: 3860, tx: 12264, ty: 10, tz: 3537 },
+    { id: 'olympic-park', label: '🏅 올림픽공원·KSPO돔', ox: 12010, oy: 95, oz: 3790, tx: 12265, ty: 2, tz: 3560 },
     { id: 'gangdong-cheonho', label: '🌉 천호·올림픽대교', ox: 9420, oy: 120, oz: 2320, tx: 9981, ty: 20, tz: 1645 },
     { id: 'bridge-worldcup', label: '🌉 월드컵·성산대교', ox: -9380, oy: 115, oz: -220, tx: -8980, ty: 15, tz: -660 },
     { id: 'bridge-sogang', label: '🌉 서강·한강철교', ox: -5920, oy: 95, oz: 1750, tx: -5450, ty: 12, tz: 1280 },
-    { id: 'eunpyeong-hanok', label: '🏯 은평한옥마을·진관사', ox: -4750, oy: 145, oz: -9720, tx: -4407, ty: 38, tz: -10033 },
+    { id: 'eunpyeong-hanok', label: '🏯 은평한옥마을·진관사', ox: -4640, oy: 118, oz: -9800, tx: -4407, ty: 38, tz: -10033 },
     { id: 'gocheok-dome', label: '⚾ 고척스카이돔·목동', ox: -10340, oy: 95, oz: 6220, tx: -10690, ty: 15, tz: 5897 },
     { id: 'sindorim-dcube', label: '🏢 신도림·구로디지털', ox: -8210, oy: 120, oz: 5060, tx: -8555, ty: 35, tz: 4717 },
     { id: 'boramae-park', label: '🌳 동작 보라매공원', ox: -5820, oy: 90, oz: 6760, tx: -6154, ty: 5, tz: 6431 },
     { id: 'hyeonchungwon', label: '🕯️ 국립서울현충원', ox: -980, oy: 85, oz: 5980, tx: -1291, ty: 10, tz: 5663 },
     { id: 'snu-campus', label: '🎓 서울대·관악캠퍼스', ox: -3220, oy: 135, oz: 9740, tx: -3460, ty: 45, tz: 9520 },
-    { id: 'gwanaksan-peak', label: '⛰️ 관악산 연주대', ox: -1810, oy: 565, oz: 12060, tx: -2138, ty: 502, tz: 11785 },
+    { id: 'gwanaksan-peak', label: '⛰️ 관악산 연주대', ox: -2010, oy: 598, oz: 11915, tx: -2140, ty: 547, tz: 11790 },
     { id: 'cheongnyangni', label: '🏙️ 청량리역·SKY-L65', ox: 4790, oy: 195, oz: -2940, tx: 5169, ty: 85, tz: -3276 },
     { id: 'korea-univ', label: '🏛️ 안암 고려대·경희대', ox: 3610, oy: 115, oz: -3950, tx: 3898, ty: 35, tz: -4267 },
     { id: 'jungnang-sangbong', label: '🌆 중랑 상봉·용마산', ox: 8220, oy: 130, oz: -4680, tx: 8558, ty: 45, tz: -5035 },
     { id: 'dream-forest', label: '🦌 북서울꿈의숲·미아', ox: 4180, oy: 155, oz: -7430, tx: 4520, ty: 72, tz: -7760 },
     { id: 'nowon-taereung', label: '🏞️ 노원·태릉', ox: 6090, oy: 125, oz: -11220, tx: 6449, ty: 28, tz: -11581 },
-    { id: 'gaepo-yangjae', label: '🌳 개포·양재', ox: 5860, oy: 125, oz: 8040, tx: 6203, ty: 35, tz: 7700 },
+    { id: 'gaepo-yangjae', label: '🌳 개포·양재', ox: 5963, oy: 150, oz: 7938, tx: 6203, ty: 35, tz: 7700 },
     { id: 'suseo-munjeong', label: '🚄 수서 SRT·문정', ox: 9640, oy: 110, oz: 7420, tx: 9988, ty: 12, tz: 7088 },
     { id: 'bukhansan-baegun', label: '⛰️ 북한산·산성 성문', ox: -507, oy: 948, oz: -11258, tx: -1080, ty: 640, tz: -11880 },
     { id: 'seoul-arena', label: '🏟️ 도봉·창동 서울아레나', ox: 3910, oy: 105, oz: -11010, tx: 4249, ty: 32, tz: -11358 },
@@ -204,8 +206,8 @@ const CITY_FAST_SPOTS = {
   'kr-busan-haeundae': [
     { id: 'centum-cinema', label: '🎬 센텀시티·영화의전당', ox: -2500, oy: 190, oz: -1000, tx: -3163, ty: 60, tz: -1356,
       glow: { pick: [[-3163, -1356]] } },
-    { id: 'gwangan-bridge', label: '🌉 광안대교·광안리·센텀', ox: -1150, oy: 180, oz: -700, tx: -1950, ty: 13, tz: 300,
-      glow: { paths: [{ p: [[-2450, 120], [-1950, 300], [-1450, 480]], w: 24, cap: 26 }] } },
+    { id: 'gwangan-bridge', label: '🌉 광안대교·광안리·센텀', ox: -2290, oy: 118, oz: 2010, tx: -2985, ty: 72, tz: 1755,
+      glow: { paths: [{ p: [[-3448, 2331], [-2572, 1221]], w: 30, cap: 170 }] } },
     { id: 'marine-city', label: '🏙️ 마린시티·동백섬', ox: -220, oy: 215, oz: 480, tx: -680, ty: 95, tz: -170,
       glow: { pick: [[-680, -170], [-560, -240]] } },
     { id: 'dongbaek-nurimaru', label: '🏛️ 동백섬·누리마루 APEC', ox: 640, oy: 125, oz: 960, tx: 361, ty: 38, tz: 678,
@@ -4861,7 +4863,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=320`,
+      `./src/assets/models/${id}.glb?v=330`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => f)((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4930,7 +4932,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=320', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=330', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4951,7 +4953,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=320', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=330', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4996,7 +4998,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=320`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=330`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5296,7 +5298,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=320`,
+        `./src/assets/models/${chunk.id}.glb?v=330`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -5530,32 +5532,41 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     prefetchSpot(spot);
     const p = resolveSpotPose(spot);
     startFastSpotGlow(p);
-    const fromPos = camera.position.clone();
     const toPos = new THREE.Vector3(p.ox, p.oy, p.oz);
-    const fromTarget = controls.target.clone();
     const toTarget = new THREE.Vector3(p.tx, p.ty, p.tz);
-    const dist = Math.max(fromPos.distanceTo(toPos), fromTarget.distanceTo(toTarget));
+    const dist = Math.max(camera.position.distanceTo(toPos), controls.target.distanceTo(toTarget));
     if (dist < 4) {
       teleportToSpot(p);
       return;
     }
-    const clearPad = p.streetLevel ? 1.8 : currentLandmarkMeters <= 160 ? 12 : 24;
-    const clearanceProfile = sampleFlightClearance(fromPos, toPos, 32, clearPad);
-    const arcLift = dist > 450 ? Math.min(420, (dist - 450) * 0.065) : 0;
-    const duration =
-      typeof customDurationSec === 'number' && customDurationSec > 0
-        ? customDurationSec
-        : THREE.MathUtils.clamp(1.6 + Math.pow(dist / 650, 0.58) * 1.4, 1.5, 4.6);
-    activeGlide = {
-      fromPos,
+    // 너무 먼 곳은 날지 않고 화면을 어둡게 했다가 바꿈 (클로드)
+    if (dist > FLIGHT_MAX_DIST) {
+      fadeTo(() => teleportToSpot(p));
+      return;
+    }
+    const flight = planFlight({
+      fromPos: camera.position.clone(),
+      fromTarget: controls.target.clone(),
       toPos,
-      fromTarget,
       toTarget,
-      clearanceProfile,
-      arcLift,
-      elapsed: 0,
-      duration
-    };
+      heightAt: flightHeightAt,
+      clearance: p.streetLevel ? 6 : currentLandmarkMeters <= 160 ? 12 : 24,
+      maxLook: controls.maxDistance,
+      duration: customDurationSec || 0,
+      velocity: activeGlide?.velocity || null
+    });
+    if (flight.rough) {
+      fadeTo(() => teleportToSpot(p));
+      return;
+    }
+    activeGlide = { ...flight, elapsed: 0, velocity: null };
+  }
+
+  // 비행 높이용: 불러온 건물·땅 + (서울) 아직 안 불러온 산은 바탕 지형 높이
+  function flightHeightAt(x, z, pad) {
+    const h = getSurfaceHeightAt(x, z, pad);
+    const g = currentLandmarkId === 'seoul-tower' ? seoulBackdrop.heightAt?.(x, z) ?? -50 : -50;
+    return Math.max(h, g);
   }
 
   function enter(landmark) {
@@ -5837,22 +5848,25 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     } else if (activeGlide) {
       activeGlide.elapsed += Math.min(dt, 0.08);
-      const p = Math.min(1, activeGlide.elapsed / Math.max(0.05, activeGlide.duration));
-      const k = p * p * p * (p * (p * 6 - 15) + 10);
-      obstacleTmpVec.lerpVectors(activeGlide.fromPos, activeGlide.toPos, k);
-      if (activeGlide.arcLift > 0 && k < 1) {
-        obstacleTmpVec.y += Math.pow(Math.sin(Math.PI * k), 0.78) * activeGlide.arcLift;
+      const step = Math.min(dt, 0.08);
+      obstacleTmpVec.copy(camera.position);
+      const yawWas = Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z);
+      const done = activeGlide.sample(activeGlide.elapsed, camera.position, controls.target, step);
+      if (step > 1e-4) {
+        const dy = Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z) - yawWas;
+        activeGlide.velocity = {
+          x: (camera.position.x - obstacleTmpVec.x) / step,
+          y: (camera.position.y - obstacleTmpVec.y) / step,
+          z: (camera.position.z - obstacleTmpVec.z) / step,
+          yaw: Math.atan2(Math.sin(dy), Math.cos(dy)) / step
+        };
       }
-      const minSafeY = sampleClearanceY(activeGlide.clearanceProfile, k);
-      if (minSafeY > obstacleTmpVec.y) obstacleTmpVec.y = minSafeY;
-      camera.position.copy(obstacleTmpVec);
-      controls.target.lerpVectors(activeGlide.fromTarget, activeGlide.toTarget, k);
       const prevDamp = controls.enableDamping;
       controls.enableDamping = false;
       controls.update();
       controls.enableDamping = prevDamp;
       syncCameraVisuals();
-      if (p >= 1) {
+      if (done) {
         activeGlide = null;
         window.dispatchEvent(new Event('solar:state-flush'));
       }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { issue } from '../../qa/issue.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -199,6 +200,7 @@ export async function checkTraffic(networkFile, trafficFile, groundDir = null) {
   console.log(`streetlights: ${lights.length}, inside roadway: ${lightsInsideRoad}`);
   console.log(`file bytes: ${fileBytes}`);
   for (const [kind, list] of Object.entries(examples)) {
+    for (const example of list) issue('seoul-tower', '', { outside: '도로 밖을 달리는 차', reverse: '거꾸로 달리는 차', height: '차와 노면 높이 차', water: '물 위를 달리는 차', turn: '급하게 꺾는 차' }[kind], example.at?.x ?? example.at?.[0] ?? 0, example.at?.z ?? example.at?.at?.(-1) ?? 0, example.error ? `${example.error.toFixed(2)}m` : '1곳', kind === 'outside' || kind === 'water' ? 'P0' : 'P2');
     for (const example of list) console.log(`example ${kind}: ${JSON.stringify(example)}`);
   }
   for (const light of badLights) console.log(`example streetlight: ${JSON.stringify(light)}`);

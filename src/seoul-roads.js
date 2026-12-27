@@ -2,10 +2,11 @@
 // 원본 GLB 의 도로 띠는 (1) 청크 경계선을 따라 가짜 직선 도로가 생기고 (2) 골목·진입로까지 다 있고 (3) 상하행·교차로가 겹쳐
 // 차선이 어긋났음 → 불러온 사본에서 도로 메시의 모양만 새것으로 바꿈. GLB 파일은 그대로.
 import * as THREE from 'three';
-import { cutTriangles } from './landmark-overlays.js?v=320';
+import { dressHanok } from './hanok-roofs.js?v=330';
+import { cutTriangles } from './landmark-overlays.js?v=330';
 
 const DIR = './src/assets/roads/';
-const VER = 6;
+const VER = 16;
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 const cache = new Map();
 
@@ -151,7 +152,131 @@ function lowerTerrain(model, cut) {
 
 const matName = (o) => (Array.isArray(o.material) ? o.material[0] : o.material)?.name || '';
 
-function apply(model, buf) {
+// 노면을 덮고 선 건물: 구울 때 정한 목록(building-fixes.json)대로 옮기거나, 들거나, 낮추거나, 지움
+// 청크 경계의 땅 높이를 맞추고, 원본 땅이 틀린 구역(안국동 흙더미, 강바닥이 된 옥수·난지 언덕)을 실제 높이로 다시 씀. 표는 build_seams.mjs
+const seams = fetch(`${DIR}seams.json?v=${VER}`).then((r) => r.json()).catch(() => ({ chunks: {} }));
+const nums = (t) => Float32Array.from(t.split(' '), Number);
+function fixGround(model, o, cell) {
+  const D = new Float32Array(o.w * o.h);
+  let n = 0;
+  if (o.d) for (const t of o.d.split(' ')) { if (t[0] === 'z') n += +t.slice(1); else D[n++] = t / 20; }
+  const bil = (A, w, h, fx, fz) => {
+    fx = Math.max(0, Math.min(w - 1.001, fx)); fz = Math.max(0, Math.min(h - 1.001, fz));
+    const i = fx | 0, j = fz | 0, p = fx - i, q = fz - j, a = j * w + i;
+    return (A[a] * (1 - p) + A[a + 1] * p) * (1 - q) + (A[a + w] * (1 - p) + A[a + w + 1] * p) * q;
+  };
+  const r = o.redo && { ...o.redo, T: nums(o.redo.T), W: nums(o.redo.W), B: nums(o.redo.B) };
+  const inR = (x, z) => r && x >= r.x - 0.5 && z >= r.z - 0.5 && x <= r.x + (r.w - 1) * r.cell + 0.5 && z <= r.z + (r.h - 1) * r.cell + 0.5;
+  const rg = (A, x, z) => bil(A, r.w, r.h, (x - r.x) / r.cell, (z - r.z) / r.cell);
+  let pier = false; // 옛 다리 교각 상자: 밑에 둠
+  const height = (ground, x, y, z) => {
+    if (inR(x, z)) {
+      if (ground) { const w = rg(r.W, x, z) / 50; y = y * (1 - w) + (rg(r.T, x, z) / 10) * w; } else if (!pier) y += rg(r.B, x, z) / 10;
+    }
+    if (y > -25) y += bil(D, o.w, o.h, (x - o.x) / cell, (z - o.z) / cell);
+    return ground && o.clip?.some(([x0, x1, z0, z1]) => x > x0 + 4 && x < x1 - 4 && z > z0 + 4 && z < z1 - 4) ? y - 15 : y;
+  };
+  model.traverse((m) => {
+    if (!m.isMesh) return;
+    const nm = `${m.name} ${m.parent?.name || ''}`, geo = m.geometry, ground = /Terrain/.test(nm);
+    if (/Water/.test(nm) || !geo.getIndex()) return;
+    pier = /Landmarks/.test(nm);
+    if (ground && r) subdivide(geo, inR);
+    const pos = geo.getAttribute('position');
+    if (o.clip && !ground) { // 이웃 청크와 겹친 자리는 한쪽만 남김 (땅은 밑으로 내려 둠: 이웃이 안 떴을 때 구멍이 안 나게)
+      const ix = geo.getIndex(), out = [], hit = (i, [x0, x1, z0, z1]) => pos.getX(i) >= x0 - 0.5 && pos.getX(i) <= x1 + 0.5 && pos.getZ(i) >= z0 - 0.5 && pos.getZ(i) <= z1 + 0.5;
+      for (let i = 0; i < ix.count; i += 3) { const t = [ix.getX(i), ix.getX(i + 1), ix.getX(i + 2)]; if (!o.clip.some((c) => t.every((v) => hit(v, c)))) out.push(t[0], t[1], t[2]); }
+      if (out.length < ix.count) geo.setIndex(out);
+    }
+    if (o.rigid && /Bldgs|Buildings|Roofs|Rooftop/.test(nm)) return;
+    const nor = ground && geo.getAttribute('normal'), col = ground && geo.getAttribute('color');
+    let moved = false;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), t = height(ground, x, y, z);
+      if (Math.abs(t - y) < 0.02) continue;
+      moved = true;
+      pos.setY(i, t);
+      // 강바닥이던 자리가 땅이 되면 맨땅 색으로: 뒤이어 땅덮개 자료가 숲·공원은 초록, 동네는 집으로 채움
+      if (col && y < -20 && t - y > 1.5 && inR(x, z)) o.redo.grass ? col.setXYZ(i, 0.05, 0.1, 0.035) : col.setXYZ(i, 0.04, 0.04, 0.042);
+      if (nor) {
+        const e = 6, k = inR(x, z), g = (a, b) => (k ? height(true, a, y, b) : y + bil(D, o.w, o.h, (a - o.x) / cell, (b - o.z) / cell));
+        let nx = -(g(x + e, z) - g(x - e, z)) / (2 * e), nz = -(g(x, z + e) - g(x, z - e)) / (2 * e);
+        if (!k) { const ny = Math.max(0.2, nor.getY(i)); nx += nor.getX(i) / ny; nz += nor.getZ(i) / ny; }
+        const L = Math.hypot(nx, 1, nz);
+        nor.setXYZ(i, nx / L, 1 / L, nz / L);
+      }
+    }
+    if (!moved) return;
+    pos.needsUpdate = true;
+    if (nor) nor.needsUpdate = true;
+    if (col) col.needsUpdate = true;
+    geo.computeBoundingSphere();
+    if (geo.boundingBox) geo.computeBoundingBox();
+  });
+  if (o.rigid) fixBuildings(model, o.rigid);
+}
+const fixList = fetch(`${DIR}building-fixes.json?v=${VER}`).then((r) => r.json()).catch(() => ({}));
+function inHull(h, x, z, pad) {
+  for (let i = 0; i < h.length; i += 2) {
+    const j = (i + 2) % h.length, dx = h[j] - h[i], dz = h[j + 1] - h[i + 1], L = Math.hypot(dx, dz) || 1;
+    if ((dx * (z - h[i + 1]) - dz * (x - h[i])) / L < -pad) return false;
+  }
+  return true;
+}
+function fixBuildings(model, list) {
+  const kinds = { b: /Bldgs|Buildings|Roofs|Rooftop/, l: /Landmarks/ };
+  for (const f of list) {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (let i = 0; i < f.hull.length; i += 2) { x0 = Math.min(x0, f.hull[i]); x1 = Math.max(x1, f.hull[i]); z0 = Math.min(z0, f.hull[i + 1]); z1 = Math.max(z1, f.hull[i + 1]); }
+    f.box = [x0 - 0.5, x1 + 0.5, z0 - 0.5, z1 + 0.5];
+  }
+  const cols = [];
+  for (const kind of ['b', 'l']) {
+    const L = list.filter((f) => f.k === kind);
+    if (!L.length) continue;
+    model.traverse((o) => {
+      if (!o.isMesh || !kinds[kind].test(`${o.name} ${o.parent?.name || ''}`)) return;
+      const pos = o.geometry.getAttribute('position'), idx = o.geometry.getIndex();
+      if (!pos || !idx) return;
+      const tag = new Int16Array(pos.count).fill(-1);
+      let cut = false, moved = false;
+      for (let t = 0; t < idx.count; t += 3) {
+        const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+        const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+        for (let q = 0; q < L.length; q++) {
+          const f = L[q], B = f.box;
+          if (x < B[0] || x > B[1] || z < B[2] || z > B[3]) continue;
+          const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+          if (y < f.y0 || y > f.y1 || !inHull(f.hull, x, z, 0.4)) continue;
+          tag[a] = tag[b] = tag[c] = q;
+          if (f.op === 'cut') { cut = true; idx.setX(t + 1, a); idx.setX(t + 2, a); } // 넓이 0 삼각형으로 접음
+          break;
+        }
+      }
+      for (let i = 0; i < pos.count; i++) {
+        const f = L[tag[i]];
+        if (!f || f.op === 'cut') continue;
+        if (f.op === 'move') pos.setXYZ(i, pos.getX(i) + f.d[0], pos.getY(i) + f.d[1], pos.getZ(i) + f.d[2]);
+        else if (f.op === 'lift') { const h = f.y1 - 6 - f.y0; pos.setY(i, f.y + ((pos.getY(i) - f.y0) * Math.max(5, h * 0.62)) / h); }
+        else if (f.op === 'cap') pos.setY(i, Math.min(pos.getY(i), f.y));
+        moved = true;
+      }
+      if (cut) idx.needsUpdate = true;
+      if (moved) { pos.needsUpdate = true; o.geometry.computeBoundingSphere(); if (o.geometry.boundingBox) o.geometry.computeBoundingBox(); }
+    });
+  }
+  for (const f of list) for (const p of f.cols || []) cols.push([p[0], p[1], p[2], f.y]);
+  if (cols.length) {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1.7, 1, 1.7), mats().deck, cols.length), M = new THREE.Matrix4();
+    cols.forEach(([x, z, y0, y1], i) => m.setMatrixAt(i, M.makeScale(1, y1 - y0 + 0.6, 1).setPosition(x, (y0 + y1) / 2 + 0.3, z)));
+    m.name = 'SeoulRoad_stationColumns';
+    m.receiveShadow = m.castShadow = true;
+    model.add(m);
+  }
+}
+
+function apply(model, buf, fixes) {
+  if (fixes) fixBuildings(model, fixes);
   const geos = decode(buf);
   if (geos.cut) lowerTerrain(model, geos.cut);
   const roads = [];
@@ -211,14 +336,26 @@ function apply(model, buf) {
 export function withSeoulRoads(id, onLoad) {
   const p = load(id);
   return (gltf) => {
-    p.then((buf) => {
+    Promise.all([p, fixList, seams]).then(([buf, fixes, sm]) => {
       cache.delete(id);
+      if (buf && sm.chunks[id]) {
+        try {
+          fixGround(gltf.scene, sm.chunks[id], sm.cell);
+        } catch (e) {
+          console.warn('[seoul-roads] ground', id, e);
+        }
+      }
       if (buf) {
         try {
-          apply(gltf.scene, buf);
+          apply(gltf.scene, buf, fixes[id]);
         } catch (e) {
           console.warn('[seoul-roads]', id, e);
         }
+      }
+      try {
+        dressHanok(gltf.scene, { lite: LITE });
+      } catch (e) {
+        console.warn('[hanok]', id, e);
       }
       onLoad(gltf);
     });
@@ -292,21 +429,27 @@ function subdivide(geo, need) {
   geo.setIndex(out);
 }
 
+const axis = (a, b) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+  return { a, L, ux: dx / L, uz: dz / L };
+};
+
 function warp(scene, bridges) {
   const B = bridges.map((h) => {
     const dx = h.b[0] - h.a[0], dz = h.b[1] - h.a[1], L = Math.hypot(dx, dz);
-    return { ...h, L, ux: dx / L, uz: dz / L, bend: h.off ? Math.max(...h.off) - Math.min(...h.off) : 0 };
+    return { ...h, L, ux: dx / L, uz: dz / L, src: h.from ? axis(h.from.a, h.from.b) : null, bend: h.off ? Math.max(...h.off) - Math.min(...h.off) : 0 };
   });
   // 잠수교(낮은 상판)는 바로 위 반포대교와 같은 모양으로
   const at = (x, y, z) => {
     let best = null, bd = 140;
     for (const h of B) {
-      const s = (x - h.a[0]) * h.ux + (z - h.a[1]) * h.uz, o = -(x - h.a[0]) * h.uz + (z - h.a[1]) * h.ux;
-      const over = Math.max(0, -s, s - h.L);
+      const g = h.src || h; // src: 모델이 엉뚱한 자리에 있던 다리(방화대교)의 원래 자리
+      const s = (x - g.a[0]) * g.ux + (z - g.a[1]) * g.uz, o = -(x - g.a[0]) * g.uz + (z - g.a[1]) * g.ux;
+      const over = Math.max(0, -s, s - g.L);
       const d = Math.max(0, Math.abs(o) - h.half) + over + (h.off ? 0 : 6);
       if (d < bd) {
         bd = d;
-        best = { h, s };
+        best = { h, s: (s * h.L) / g.L, o };
       }
     }
     return best;
@@ -326,12 +469,13 @@ function warp(scene, bridges) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       P[i * 3] = x; P[i * 3 + 1] = y; P[i * 3 + 2] = z;
       const f = at(x, y, z);
+      if (f?.h.rail && paint) bad[i] = 1; // 철교: 찻길 노면·차선은 빼고 아래에서 철길을 놓음
       if (!f || !f.h.off) continue;
-      const { h, s } = f;
+      const { h, s, o: side } = f;
       const u = Math.max(0, Math.min(h.off.length - 1.001, s / 10)), k = Math.floor(u);
       const d = h.off[k] + (h.off[k + 1] - h.off[k]) * (u - k);
-      P[i * 3] = x - h.uz * d;
-      P[i * 3 + 2] = z + h.ux * d;
+      P[i * 3] = h.a[0] + h.ux * s - h.uz * (side + d);
+      P[i * 3 + 2] = h.a[1] + h.uz * s + h.ux * (side + d);
       if (s < h.s0 - 4 || s > h.s1 + 4) bad[i] = 1;
       if (paint) bad[i] = 1;
     }
@@ -345,4 +489,37 @@ function warp(scene, bridges) {
     o.geometry.computeBoundingSphere();
     o.geometry.computeBoundingBox();
   });
+  for (const h of B) if (h.rail) scene.add(railway(h));
+}
+
+// 철교 상판 위 철길: 열차 노선(tracks)을 따라 자갈·침목·레일
+function railway(h) {
+  const g = new THREE.Group();
+  g.name = 'SeoulRiver_Rails';
+  const std = (color, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness: metalness ? 0.45 : 0.95, metalness });
+  const segs = [], ties = [];
+  for (const t of h.tracks || []) for (let i = 1; i < t.length; i++) {
+    const [x0, z0] = t[i - 1], [x1, z1] = t[i], L = Math.hypot(x1 - x0, z1 - z0), yaw = Math.atan2(x1 - x0, z1 - z0);
+    segs.push([(x0 + x1) / 2, (z0 + z1) / 2, L + 0.1, yaw]);
+    for (let k = 0; k < 8; k++) ties.push([x0 + ((x1 - x0) * (k + 0.5)) / 8, z0 + ((z1 - z0) * (k + 0.5)) / 8, 0.5, yaw]);
+  }
+  const o = new THREE.Object3D();
+  const put = (list, w, t, side, y, mat) => {
+    const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, list.length);
+    list.forEach(([x, z, len, yaw], i) => {
+      o.position.set(x + Math.cos(yaw) * side, h.y + y, z - Math.sin(yaw) * side);
+      o.rotation.set(0, yaw, 0);
+      o.scale.set(w, t, len);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  const steel = std(0x6d6a68, 0.6);
+  put(segs, 3.4, 0.3, 0, -0.1, std(0x77726a));
+  put(ties, 2.6, 0.1, 0, 0.05, std(0x8d8a84));
+  put(segs, 0.14, 0.12, -0.72, 0.13, steel);
+  put(segs, 0.14, 0.12, 0.72, 0.13, steel);
+  return g;
 }
