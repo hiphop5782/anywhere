@@ -6,15 +6,16 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=317'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=317';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=317';
+import { createSeoulBackdrop } from './seoul-terrain.js?v=318';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=318';
 import { createLandmarkHighlight } from './landmark-highlight.js?v=317';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=317';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=317';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=318';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=318';
 import { retoneCityGround } from './seoul-ground-tone.js?v=317';
-import { addRoadDetail } from './seoul-road-detail.js?v=317';
+import { addRoadDetail } from './seoul-road-detail.js?v=318';
 import { addChunkInfill } from './seoul-infill.js?v=317';
 import { generateDioramaTrafficData } from './city-traffic-extra.js?v=317';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=318';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -1448,56 +1449,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function getMountainTreeAssets() {
     if (mountainTreeAssets) return mountainTreeAssets;
-    // 1. Korean Red Pine (소나무 적송): crooked reddish bark trunk splitting into broad undulating needle clouds
-    const pineTrunks = mergeNonIndexedParts([
-      { geom: new THREE.CylinderGeometry(0.24, 0.44, 3.1, 6), colorHex: 0x5c3621, offset: [0, 1.55, 0] },
-      { geom: new THREE.CylinderGeometry(0.16, 0.24, 2.5, 6), colorHex: 0x7a482d, offset: [0.30, 3.9, -0.14] },
-      { geom: new THREE.CylinderGeometry(0.11, 0.16, 1.9, 5), colorHex: 0x845034, offset: [-0.68, 4.5, 0.36] }
-    ]);
-    const pineGeom = _mergeColoredGeoms([
-      pineTrunks,
-      _buildJitteredBlob(2.90, 1.15, 2.75, 1, 0x174223, [-0.95, 5.0, 0.45], 1.1),
-      _buildJitteredBlob(3.10, 1.20, 2.90, 1, 0x1e502a, [0.68, 5.6, -0.35], 2.4),
-      _buildJitteredBlob(2.55, 1.05, 2.45, 1, 0x255f31, [-0.30, 6.4, -0.60], 3.7),
-      _buildJitteredBlob(2.15, 0.96, 2.05, 1, 0x2c6a38, [0.22, 7.2, 0.20], 5.0)
-    ]);
-
-    // 2. Korean Broadleaf Oak/Zelkova (상수리·느티나무): multi-forked dark bark + lush organic smooth crown lobes
-    const oakTrunks = mergeNonIndexedParts([
-      { geom: new THREE.CylinderGeometry(0.22, 0.42, 3.0, 6), colorHex: 0x483220, offset: [0, 1.5, 0] },
-      { geom: new THREE.CylinderGeometry(0.12, 0.20, 2.0, 5), colorHex: 0x563c27, offset: [-0.58, 3.45, 0.34] },
-      { geom: new THREE.CylinderGeometry(0.12, 0.20, 1.9, 5), colorHex: 0x563c27, offset: [0.60, 3.35, -0.36] }
-    ]);
-    const oakGeom = _mergeColoredGeoms([
-      oakTrunks,
-      _buildJitteredBlob(2.70, 1.60, 2.55, 1, 0x1e471f, [-1.05, 4.4, 0.52], 0.8),
-      _buildJitteredBlob(2.65, 1.55, 2.55, 1, 0x265625, [1.05, 4.3, -0.50], 2.1),
-      _buildJitteredBlob(2.45, 1.48, 2.45, 1, 0x2b6027, [-0.22, 4.8, -0.95], 3.4),
-      _buildJitteredBlob(2.35, 1.42, 2.35, 1, 0x336a2d, [0.18, 5.1, 0.92], 4.6),
-      _buildJitteredBlob(2.75, 1.68, 2.65, 2, 0x387430, [0.05, 6.2, 0.04], 6.1)
-    ]);
-
-    // 3. Mountain Conifer/Spruce (전나무): tapered tiers of smooth evergreen needle boughs
-    const firTrunks = mergeNonIndexedParts([
-      { geom: new THREE.CylinderGeometry(0.14, 0.36, 5.9, 6), colorHex: 0x4c3320, offset: [0, 2.95, 0] }
-    ]);
-    const firGeom = _mergeColoredGeoms([
-      firTrunks,
-      _buildJitteredBlob(2.90, 1.28, 2.90, 1, 0x143820, [0.08, 3.4, -0.06], 1.5),
-      _buildJitteredBlob(2.40, 1.24, 2.40, 1, 0x1a4627, [-0.10, 4.9, 0.08], 2.8),
-      _buildJitteredBlob(1.85, 1.18, 1.85, 1, 0x21542d, [0.05, 6.4, -0.04], 4.1),
-      _buildJitteredBlob(1.22, 1.10, 1.22, 1, 0x286233, [0.0, 7.8, 0.02], 5.4)
-    ]);
-
-    const mat = new THREE.MeshStandardMaterial({
-      name: 'SeoulMountainForestMat',
-      vertexColors: true,
-      roughness: 0.90,
-      metalness: 0.0
-    });
-    mat.userData.sharedMat = true;
-    patchFoliageShader(mat);
-    mountainTreeAssets = { pineGeom, oakGeom, firGeom, mat };
+    const tpls = getBotanicalTreeTemplates();
+    const { forestMat } = getBotanicalMaterials(envShaderUniforms);
+    mountainTreeAssets = {
+      pineGeom: tpls.mountainPine,
+      oakGeom: tpls.mountainOak,
+      firGeom: tpls.mountainFir,
+      mat: forestMat
+    };
     return mountainTreeAssets;
   }
 
@@ -1894,6 +1853,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function enhanceCityBuildingMaterials(model, glbId = '') {
     if (!model) return;
+    getBotanicalMaterials(envShaderUniforms);
     const allowSharedTex = glbId !== 'seoul-tower';
     model.traverse((obj) => {
       if (!obj.isMesh || !obj.material) return;
@@ -1955,6 +1915,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           patchFoliageShader(m);
           continue;
         }
+        if (m.userData?.botanicalPatched || /^(UrbanBotanicalTreeMat|SeoulMountainForestMat)$/.test(mn)) continue;
         if (m.userData?.curtainWall) continue;
         if (!mn.startsWith('CityBuilding')) {
           patchDioramaClip(m, mn);
@@ -2250,7 +2211,45 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     poolInst.frustumCulled = false;
 
     for (let i = 0; i < lampCount; i++) {
-      const [lx, ly, lz, yaw] = SEOUL_STREETLIGHTS[i];
+      let [lx, ly, lz, yaw] = SEOUL_STREETLIGHTS[i];
+      // 광화문 월대·율곡로·세종대로·남단교차로 차도/횡단보도 내부 가로등 → 보도·연석 안전 위치로 이동
+      if (lz > -2745 && lz < -2654 && lx > -1062 && lx < -880) {
+        if (lx < -1008 && lz > -2708) {
+          lx = -1042.5;
+          lz = -2696.2;
+          yaw = -Math.PI * 0.5;
+        } else if (lx >= -1008 && lx < -955) {
+          lx = lz < -2678 ? -966.0 : -959.8;
+          lz = lz < -2678 ? -2705.2 : -2654.0;
+          yaw = lz < -2678 ? -Math.PI * 0.5 : Math.PI;
+        } else if (lx >= -955 && lx < -880 && lz > -2742 && lz < -2682) {
+          // 율곡로 동북측 커브 차도 위 가로등(810~812) → 북측 궁장 보도 연석
+          lz = lx < -922 ? -2710.0 - (lx + 938) * 0.65 - 24.5 : -2726.0 - (lx + 904) * 0.16 - 20.0;
+          yaw = -Math.PI * 0.35;
+        }
+      } else if (lz >= -2654 && lz <= -2040 && lx > -1064 && lx < -942) {
+        if (lz > -2137 && lz <= -2040) {
+          if (lx < -1034) {
+            lx = -1067.5;
+            lz = -2097.5;
+            yaw = Math.PI * 0.5;
+          } else if (lx <= -988 && lz > -2132 && lz < -2102) {
+            // 이순신 장군 남단 앞 교차로 가로등 → 광장 남서/남동 연석 모서리
+            const goW = lx < -1008;
+            lx = goW ? -1031.2 : -991.5;
+            lz = goW ? -2129.0 : -2132.5;
+            yaw = goW ? Math.PI * 0.5 : 0;
+          } else if (lx > -1016 && lx < -944) {
+            const onWest = lx < -980;
+            lx = onWest ? -1017.8 : -943.2;
+            if (lz > -2136 && lz < -2091) lz = lz < -2115 ? -2136.5 : -2090.0;
+            yaw = onWest ? 0 : Math.PI;
+          }
+        } else if (lx > -988 && lx < -960.2) {
+          lx = -959.8;
+          yaw = Math.PI;
+        }
+      }
       dummy.position.set(lx, ly, lz);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(1, 1, 1);
@@ -4156,11 +4155,15 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function addTreeAt(x, z, scale = 1) {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.36 * scale, 2.8 * scale, 6), treeTrunkMat);
-    trunk.position.set(x, 1.4 * scale, z);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.9 * scale, 5.2 * scale, 7), treeLeafMat);
-    crown.position.set(x, 4.6 * scale, z);
-    propsGroup.add(trunk, crown);
+    const tpls = getBotanicalTreeTemplates();
+    const { heroMat } = getBotanicalMaterials(envShaderUniforms);
+    const geom = (Math.abs(Math.sin(x * 12.9 + z * 78.2)) > 0.45) ? tpls.urbanZelkova : tpls.urbanPine;
+    const mesh = new THREE.Mesh(geom, heroMat);
+    mesh.position.set(x, -0.08 * scale, z);
+    mesh.rotation.y = (x * 0.7 + z * 1.1) % (Math.PI * 2);
+    mesh.scale.setScalar(scale * 0.85);
+    mesh.userData.sharedTreeAsset = true;
+    propsGroup.add(mesh);
   }
 
   function addLampAt(x, z) {
@@ -4355,7 +4358,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     BridgeGoldCap: [0x000000, 0xd97706, 0.12, 0.44],
     RainbowCyanGlow: [0x22d3ee, 0x22d3ee, 0.30, 0.78],
     RainbowPinkGlow: [0xf472b6, 0xf472b6, 0.28, 0.76],
-    SeoulMountainForestMat: [0x000000, 0x0c1c10, 0, 0.16],
+    SeoulMountainForestMat: [0x000000, 0x0a140d, 0, 0.05],
     DesertTerrainMat: [0x000000, 0x000000, 0, 0],
     EiffelGlow: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
     ClockFace: [0xd69b3a, 0xd69b3a, 0.14, 0.68],
@@ -4775,6 +4778,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       style
     });
     applyLandmarkOverlay(id, model);
+    upgradeGlbTrees(model, id, { envUniforms: envShaderUniforms, lite: isLite, isDiorama: true });
     // 외곽 확장 그룹(파리 센강/도로, 런던 템스강/도로 등)에도 실사 물·노면·지붕 셰이더 적용
     model.traverse((o) => {
       if (o.userData?.overlay && o !== model) enhanceCityBuildingMaterials(o, id);
@@ -4914,6 +4918,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           seoulRefModel = model;
           seoulBackdrop.attach(model);
           seoulBackdrop.addChunk(id, model);
+          upgradeGlbTrees(model, 'seoul-tower', { envUniforms: envShaderUniforms, lite: new URLSearchParams(location.search).get('lite') === '1' });
           loadSeoulTrafficData().then((data) => {
             if (!active || seq !== loadSeq || seoulRefModel !== model) return;
             seoulTraffic = buildSeoulStreetlightsAndTraffic(model, data);
@@ -5331,6 +5336,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           landmarkGroup.add(cModel);
           invalidateObstacleCache();
           seoulBackdrop.addChunk(chunk.id, cModel);
+          upgradeGlbTrees(cModel, chunk.id, { envUniforms: envShaderUniforms, lite: new URLSearchParams(location.search).get('lite') === '1' });
           batchStaticMeshes(cModel); // 건물 조각 합치기 (그리기 횟수 줄임, perf-governor.js)
           setTimeout(() => {
             if (!active || seq !== loadSeq) return;

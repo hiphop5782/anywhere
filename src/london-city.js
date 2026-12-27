@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LONDON_BLDGS, LONDON_PARKS, LONDON_ROADS, LONDON_WATER, LONDON_TREES } from './data/london-surround.js?v=317';
-import { buildSurroundMetropolis } from './city-surround-common.js?v=317';
+import { buildSurroundMetropolis } from './city-surround-common.js?v=318';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 

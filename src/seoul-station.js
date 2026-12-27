@@ -7,6 +7,7 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=318';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 const G = -7.6; // 역 앞 땅 높이
@@ -138,8 +139,6 @@ export function buildSeoulStation(model) {
   const curtain = patternMat('SST_CurtainGlass', '#5d7d90', 'sst-curtain-v1', CURTAIN, { roughness: 0.1, metalness: 0.65, emissive: '#dfeeff' });
   const steel = new THREE.MeshStandardMaterial({ name: 'SST_Steel', color: '#c9ced3', roughness: 0.4, metalness: 0.6 });
   const planterMat = new THREE.MeshStandardMaterial({ name: 'SST_Planter', color: '#bdbab3', roughness: 0.85 });
-  const leafMat = new THREE.MeshStandardMaterial({ name: 'SST_Leaf', color: '#4f7c3a', roughness: 0.9 });
-  const trunkMat = new THREE.MeshStandardMaterial({ name: 'SST_Trunk', color: '#5a4636', roughness: 0.9 });
   const ledMat = new THREE.MeshStandardMaterial({ name: 'SST_SeoulloLed', color: '#1a2a44', roughness: 0.6, emissive: '#3d7dff', emissiveIntensity: 0 });
 
   const L = { brick: [], granite: [], slate: [], dome: [], win: [], clock: [], dark: [], curtain: [], steel: [] };
@@ -319,30 +318,32 @@ export function buildSeoulStation(model) {
       const n = spots.length;
       const pot = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16), planterMat, n);
       const led = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 16, 1, true), ledMat, n);
-      const trees = spots.filter((s) => s[4] < 0.55);
-      const shrubs = spots.filter((s) => s[4] >= 0.55);
-      const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.16, 1, 6), trunkMat, Math.max(1, trees.length));
-      const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), leafMat, Math.max(1, trees.length + shrubs.length));
+      const { urbanZelkova } = getBotanicalTreeTemplates();
+      const { heroMat } = getBotanicalMaterials();
+      const botTrees = new THREE.InstancedMesh(urbanZelkova, heroMat, n);
+      botTrees.userData.sharedTreeAsset = true;
       const m4 = new THREE.Matrix4();
+      const e = new THREE.Euler();
       const q = new THREE.Quaternion();
       const S = new THREE.Vector3();
       const T = new THREE.Vector3();
-      spots.forEach(([x, y, z, r], i) => {
-        pot.setMatrixAt(i, m4.compose(T.set(x, y + 0.45, z), q, S.set(r, 0.9, r)));
-        led.setMatrixAt(i, m4.compose(T.set(x, y + 0.14, z), q, S.set(r + 0.05, 0.26, r + 0.05)));
+      const col = new THREE.Color();
+      spots.forEach(([x, y, z, r, k], i) => {
+        pot.setMatrixAt(i, m4.compose(T.set(x, y + 0.45, z), q.set(0, 0, 0, 1), S.set(r, 0.9, r)));
+        led.setMatrixAt(i, m4.compose(T.set(x, y + 0.14, z), q.set(0, 0, 0, 1), S.set(r + 0.05, 0.26, r + 0.05)));
+        q.setFromEuler(e.set(0, (i * 2.39996) % (Math.PI * 2), 0));
+        if (k < 0.55) {
+          const sc = (2.8 + k * 3.0) / 5.4;
+          botTrees.setMatrixAt(i, m4.compose(T.set(x, y + 0.72, z), q, S.set(sc * 0.94, sc, sc * 0.94)));
+        } else {
+          const sc = Math.max(0.28, r * 0.26);
+          botTrees.setMatrixAt(i, m4.compose(T.set(x, y + 0.55, z), q, S.set(sc * 1.18, sc * 0.72, sc * 1.18)));
+        }
+        col.setRGB(0.86 + (i % 5) * 0.03, 0.92 + ((i + 2) % 4) * 0.025, 0.84 + (i % 3) * 0.03);
+        botTrees.setColorAt(i, col);
       });
-      let c = 0;
-      trees.forEach(([x, y, z, r, k], i) => {
-        const h = 2.6 + k * 3;
-        trunk.setMatrixAt(i, m4.compose(T.set(x, y + 0.9 + h / 2, z), q, S.set(1, h, 1)));
-        crown.setMatrixAt(c++, m4.compose(T.set(x, y + 0.9 + h + 0.6, z), q, S.set(1.3 + k, 1.2 + k * 0.8, 1.3 + k)));
-      });
-      shrubs.forEach(([x, y, z, r]) => {
-        crown.setMatrixAt(c++, m4.compose(T.set(x, y + 1.1, z), q, S.set(r * 0.85, 0.55, r * 0.85)));
-      });
-      crown.count = c;
-      trunk.count = trees.length;
-      for (const im of [pot, led, trunk, crown]) {
+      if (botTrees.instanceColor) botTrees.instanceColor.needsUpdate = true;
+      for (const im of [pot, led, botTrees]) {
         im.name = `SeoulloPlanters_${im.material.name}`;
         im.castShadow = !LITE && im !== led;
         im.receiveShadow = !LITE;

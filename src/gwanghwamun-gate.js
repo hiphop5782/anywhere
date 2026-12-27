@@ -699,17 +699,20 @@ export function buildGwanghwamunProps(model) {
     h.scale.setScalar(0.95);
     root.add(h);
   }
-  // 가로등: 월대 앞 광장 양옆으로 줄지어
+  // 가로등: 월대 앞 차도를 침범하지 않도록 광장 북단·동서 연석 가장자리로 정렬
   const lamps = [];
-  for (const z of [-2684, -2660, -2636, -2612]) {
-    for (const x of [-1044, -970]) {
-      const y = groundY(x, z, null);
-      if (y === null || y > 6) continue;
-      const l = buildLamp(metal, glass);
-      l.position.set(x, y, z);
-      root.add(l);
-      lamps.push(l);
-    }
+  for (const [x, z] of [
+    [-1034.5, -2696.2], [-981.5, -2696.2],
+    [-1038.5, -2656.5], [-990.5, -2656.5],
+    [-1038.5, -2632.0], [-990.5, -2632.0],
+    [-1038.5, -2608.0], [-990.5, -2608.0]
+  ]) {
+    const y = groundY(x, z, 1.45);
+    if (y === null || y > 6) continue;
+    const l = buildLamp(metal, glass);
+    l.position.set(x, y, z);
+    root.add(l);
+    lamps.push(l);
   }
   root.traverse((o) => {
     if (o.isMesh) {

@@ -11,7 +11,7 @@ import {
   getCityTitleMeta,
   getSpotCaption
 } from './data/tour-i18n.js?v=317';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=317';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=318';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
