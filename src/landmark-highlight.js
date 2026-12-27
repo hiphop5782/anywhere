@@ -522,14 +522,14 @@ export function createLandmarkHighlight(root) {
         phase = 0;
       }
       // 명소 청크·덧씌운 모델이 아직 덜 불러와졌을 수 있음: 처음 몇 초는 다시 찾아 봄
-      if (!glow && !current.overlay && current.tries < 8 && (current.retry -= dt) <= 0) {
+      if ((!current.ok || (!glow && !current.overlay)) && current.tries < 8 && (current.retry -= dt) <= 0) {
         current.retry = 0.8;
         current.tries++;
-        const ov = pickOverlay(target) || (!current.ok ? pickGlb(target) : null);
+        const ov = pickExtra(glow, target) || pickOverlay(target) || (!current.ok ? pickGlb(target) : null);
         if (ov) {
           const keep = current;
           clear();
-          current = { ...keep, attached: ov.attached, own: ov.own, ok: true, overlay: !ov.own };
+          current = { ...keep, attached: ov.attached, own: ov.own, ok: true, overlay: Boolean(!ov.own && !glow) };
           setSize(ov.size);
         }
       }

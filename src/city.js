@@ -8,7 +8,7 @@ let seoulTrafficDataP = null;
 const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=317'));
 import { createSeoulBackdrop } from './seoul-terrain.js?v=318';
 import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=318';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=317';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=319';
 import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=318';
 import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=318';
 import { retoneCityGround } from './seoul-ground-tone.js?v=317';
@@ -329,7 +329,7 @@ const CITY_FAST_SPOTS = {
     { id: 'andong-dam', label: '🏞️ 안동댐·민속촌', ox: 140, oy: 160, oz: 120, tx: 640, ty: 26, tz: -320 }
   ],
   'paris-eiffel': [
-    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스 정원', ox: 260, oy: 205, oz: 300, tx: 0, ty: 125, tz: 0,
+    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스 정원', ox: 290, oy: 225, oz: 335, tx: 0, ty: 148, tz: 0,
       glow: { pick: [[0, 0]], paths: [{ p: [[-260, -260], [0, 0], [320, 320]], w: 16, cap: 26 }] } },
     { id: 'eiffel-top', label: '✨ 에펠탑 상단 전망대·첨탑', ox: -220, oy: 285, oz: 190, tx: 0, ty: 175, tz: 0,
       glow: { pick: [[0, 0]] } },
@@ -470,7 +470,7 @@ const CITY_FAST_SPOTS = {
     { id: 'rio-bay-view', label: '🌊 구아나바라만·리우 시가지 조망', ox: -290, oy: 340, oz: -290, tx: -90, ty: 190, tz: -30 }
   ],
   'dubai-burj': [
-    { id: 'burj-khalifa', label: '🇦🇪 부르즈 칼리파(828m)', ox: 660, oy: 460, oz: 860, tx: 0, ty: 335, tz: 0, glow: { pick: [[0, 0]] } },
+    { id: 'burj-khalifa', label: '🇦🇪 부르즈 칼리파(828m)', ox: 730, oy: 475, oz: 940, tx: 0, ty: 385, tz: 0, glow: { pick: [[0, 0]] } },
     { id: 'burj-spire', label: '✨ 부르즈 칼리파 첨탑(828m)', ox: -320, oy: 590, oz: 410, tx: 0, ty: 560, tz: 0, glow: { pick: [[0, 0]] } },
     { id: 'dubai-downtown', label: '🌆 두바이 다운타운·분수 호수', ox: 520, oy: 185, oz: 520, tx: 80, ty: 45, tz: 180 }
   ],
@@ -636,6 +636,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let seoulStreamSeq = 0;
   let seoulInFlight = 0;
   let lastStreamCheckTime = -10;
+  let seoulPrefetchTarget = null;
   const seoulStreamMap = new Map();
   const nightWindowMapCache = new Map();
   const buildingPbrMapCache = new Map();
@@ -3741,7 +3742,24 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function spotGlowFor(id) {
     if (!id) return null;
     const sp = (CITY_FAST_SPOTS[currentLandmarkId] || []).find((s) => s.id === id.replace(/-encore$/, ''));
-    return sp?.glow || null;
+    const glow = sp?.glow || null;
+    if (!glow || currentLandmarkId !== 'seoul-tower' || !seoulRefModel) return glow;
+    landmarkGroup.updateMatrixWorld(true);
+    const mw = seoulRefModel.matrixWorld;
+    const tv = new THREE.Vector3();
+    return {
+      pick: glow.pick?.map(([x, z, y]) => {
+        tv.set(x, y ?? 0, z).applyMatrix4(mw);
+        return y != null ? [tv.x, tv.z, tv.y] : [tv.x, tv.z];
+      }),
+      paths: glow.paths?.map((path) => ({
+        ...path,
+        p: path.p.map(([x, z]) => {
+          tv.set(x, 0, z).applyMatrix4(mw);
+          return [tv.x, tv.z];
+        })
+      }))
+    };
   }
   function updateTourHighlight(targetVec, alpha, dt = 0) {
     tourHlAt = animTime;
@@ -4906,6 +4924,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         });
         enhanceCityBuildingMaterials(model, id);
         landmarkGroup.add(model);
+        landmarkGroup.updateMatrixWorld(true);
         invalidateObstacleCache();
         updateDioramaPerimeterAndHorizon(id);
         if (isDiorama) {
@@ -5267,6 +5286,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const offZ = seoulRefModel.position.z || 0;
     const seq = loadSeq;
 
+    const pfx = optTargetX ?? (seoulPrefetchTarget && animTime < seoulPrefetchTarget.until ? seoulPrefetchTarget.x : null);
+    const pfz = optTargetZ ?? (seoulPrefetchTarget && animTime < seoulPrefetchTarget.until ? seoulPrefetchTarget.z : null);
     // 1. Prioritize nearby chunks within bounded circular range (max 3 concurrent loads)
     const MAX_SEOUL_CHUNKS = 8;
     const camAltBoost = Math.min(550, Math.max(0, camera.position.y - 140) * 1.1);
@@ -5275,8 +5296,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const wx = chunk.cx * scX + offX;
       const wz = chunk.cz * scX + offZ;
       let dist = Math.min(Math.hypot(wx - tx, wz - tz), Math.hypot(wx - camera.position.x, wz - camera.position.z));
-      if (optTargetX != null && optTargetZ != null) {
-        dist = Math.min(dist, Math.hypot(wx - optTargetX, wz - optTargetZ));
+      if (pfx != null && pfz != null) {
+        dist = Math.min(dist, Math.hypot(wx - pfx, wz - pfz));
       }
       const effLoadR = chunk.loadR * 0.72 + camAltBoost;
       const entry = seoulStreamMap.get(chunk.id);
@@ -5408,19 +5429,57 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function resolveSpotPose(spot) {
     if (!spot) return spot;
-    if (spot.id === 'gangnam-street' && gangnamStreetShowcase) {
+    if (spot._worldCoords) return spot;
+    const cleanId = spot.id?.replace(/-encore$/, '');
+    if (cleanId === 'gangnam-street' && gangnamStreetShowcase) {
       const cOut = new THREE.Vector3();
       const tOut = new THREE.Vector3();
       if (gangnamStreetShowcase.getHeroCameraPose(cOut, tOut)) {
-        return { ...spot, ox: cOut.x, oy: cOut.y, oz: cOut.z, tx: tOut.x, ty: tOut.y, tz: tOut.z };
+        return { ...spot, ox: cOut.x, oy: cOut.y, oz: cOut.z, tx: tOut.x, ty: tOut.y, tz: tOut.z, _worldCoords: true };
       }
+    }
+    if (currentLandmarkId === 'seoul-tower' && seoulRefModel) {
+      landmarkGroup.updateMatrixWorld(true);
+      const mw = seoulRefModel.matrixWorld;
+      const oVec = new THREE.Vector3(spot.ox, spot.oy, spot.oz).applyMatrix4(mw);
+      const tVec = new THREE.Vector3(spot.tx, spot.ty, spot.tz).applyMatrix4(mw);
+      return { ...spot, ox: oVec.x, oy: oVec.y, oz: oVec.z, tx: tVec.x, ty: tVec.y, tz: tVec.z, _worldCoords: true };
     }
     return spot;
   }
 
   function prefetchSpot(spot) {
     if (!active || !spot || currentLandmarkId !== 'seoul-tower') return;
-    updateSeoulChunkStreaming(true, spot.tx, spot.tz);
+    const p = resolveSpotPose(spot);
+    seoulPrefetchTarget = { x: p.tx, z: p.tz, until: animTime + 35 };
+    updateSeoulChunkStreaming(true, p.tx, p.tz);
+  }
+
+  function isSpotReady(spot) {
+    if (!active || glbLoadedSeq !== loadSeq) return false;
+    if (currentLandmarkId !== 'seoul-tower' || !seoulRefModel || !spot) return true;
+    const p = resolveSpotPose(spot);
+    const cleanId = spot.id?.replace(/-encore$/, '');
+    if (cleanId === 'gangnam-street' && !gangnamStreetShowcase) return false;
+    const scX = seoulRefModel.scale.x || 1;
+    const offX = seoulRefModel.position.x || 0;
+    const offZ = seoulRefModel.position.z || 0;
+    let closestChunk = null;
+    let closestDist = Infinity;
+    for (const chunk of SEOUL_STREAM_CHUNKS) {
+      const wx = chunk.cx * scX + offX;
+      const wz = chunk.cz * scX + offZ;
+      const d = Math.hypot(wx - p.tx, wz - p.tz);
+      if (d < closestDist) {
+        closestDist = d;
+        closestChunk = chunk;
+      }
+    }
+    if (closestChunk && closestDist <= closestChunk.loadR * 0.7) {
+      const st = seoulStreamMap.get(closestChunk.id);
+      if (!st || st.status !== 'loaded') return false;
+    }
+    return true;
   }
 
   function syncCityCameraFrustum() {
@@ -5533,6 +5592,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     extraTraffics = [];
     seoulRefModel = null;
     gangnamStreetShowcase = null;
+    seoulPrefetchTarget = null;
     if (landmark.id !== 'seoul-tower') seoulBackdrop.dispose();
     else seoulBackdrop.hide();
     currentLandmarkMeters = LANDMARK_REAL_SIZE_M[landmark.id] || 110;
@@ -5591,6 +5651,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     extraTraffics = [];
     seoulRefModel = null;
     gangnamStreetShowcase = null;
+    seoulPrefetchTarget = null;
     londonWheel = null;
     cosmoWheel = null;
     torchFlame = null;
@@ -5833,6 +5894,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     updateTourHighlight,
     resolveSpotPose,
     prefetchSpot,
+    isSpotReady,
     getActiveSpotId: () => activeSpotId,
     setActiveSpotId: (id) => {
       activeSpotId = id || null;
