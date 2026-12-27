@@ -11,7 +11,6 @@ const ROAD_RANK = new Map([
   ['secondary', 3]
 ]);
 const CELL_SIZE = 50;
-const LANE_TAPER = 25;
 const ROUTE_MIN = 400;
 const ROUTE_MAX = 9000;
 const TARGET_CARS = 4750;
@@ -184,55 +183,84 @@ function buildChains(network) {
   return chains;
 }
 
-function smoothstep01(value) {
-  const x = Math.max(0, Math.min(1, value));
-  return x * x * (3 - 2 * x);
+// 그려진 차선(build_meshes 의 stripe)과 같은 셈으로 차로 한가운데를 잡음. fromRight = 길 가장자리에서 몇 번째 차로
+function laneOffset(edge, index, fromRight) {
+  const { road, dir } = edge, hl = road.hl[index], hr = road.hr[index];
+  const w = road._wmed ??= road.hl.map((v, i) => v + road.hr[i]).sort((a, b) => a - b)[road.hl.length >> 1];
+  if (road.ow) {
+    const count = Math.max(1, Math.round(w / 3.35)), k = Math.min(fromRight, count - 1);
+    return hr - ((hl + hr) * (k + 0.5)) / count;
+  }
+  const count = Math.max(1, Math.round(w / 2 / 3.35)), side = dir > 0 ? hr : hl, k = Math.min(fromRight, count - 1);
+  return side - (side * (k + 0.5)) / count;
 }
 
-function lanePoints(edge) {
-  const road = edge.road;
-  const source = edge.dir > 0
-    ? road.p.map((point, index) => ({ point, index }))
-    : road.p.map((point, index) => ({ point, index })).reverse();
-  const cumulative = [0];
-  for (let i = 1; i < source.length; i++) {
-    cumulative.push(cumulative[i - 1] + Math.hypot(
-      source[i].point[0] - source[i - 1].point[0],
-      source[i].point[2] - source[i - 1].point[2]
-    ));
+function lanePoints(edge, fromRight) {
+  const n = edge.road.p.length, order = Array.from({ length: n }, (_, i) => (edge.dir > 0 ? i : n - 1 - i));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const c = edge.road.p[order[i]], a = edge.road.p[order[Math.max(0, i - 1)]], b = edge.road.p[order[Math.min(n - 1, i + 1)]];
+    let ux = c[0] - a[0], uz = c[2] - a[2], vx = b[0] - c[0], vz = b[2] - c[2];
+    const u = Math.hypot(ux, uz), v = Math.hypot(vx, vz);
+    if (u < 0.01) { ux = vx / (v || 1); uz = vz / (v || 1); } else { ux /= u; uz /= u; }
+    if (v < 0.01) { vx = ux; vz = uz; } else { vx /= v; vz /= v; }
+    let tx = ux + vx, tz = uz + vz; const t = Math.hypot(tx, tz) || 1; tx /= t; tz /= t;
+    const o = laneOffset(edge, order[i], fromRight) / Math.max(0.75, tx * ux + tz * uz); // 굽은 곳에서 차로 폭 유지
+    out.push([c[0] - tz * o, c[1], c[2] + tx * o]); // 진행 방향 오른쪽
   }
-  const total = cumulative[cumulative.length - 1];
-  const output = [];
-  for (let i = 0; i < source.length; i++) {
-    const { point, index } = source[i];
-    const before = source[Math.max(0, i - 1)].point;
-    const after = source[Math.min(source.length - 1, i + 1)].point;
-    let tx = after[0] - before[0];
-    let tz = after[2] - before[2];
-    const tangentLength = Math.hypot(tx, tz) || 1;
-    tx /= tangentLength;
-    tz /= tangentLength;
-    const available = edge.dir > 0 ? road.hr[index] : road.hl[index];
-    const laneInset = Math.min(1.75, Math.max(0.65, available * 0.45));
-    const laneDistance = Math.max(0.35, available - laneInset);
-    const taper = smoothstep01(Math.min(cumulative[i], total - cumulative[i]) / LANE_TAPER);
-    const offset = -laneDistance * taper;
-    output.push([
-      point[0] + tz * offset,
-      point[1],
-      point[2] - tx * offset
-    ]);
-  }
-  return output;
+  return out;
 }
 
-function chainPoints(chain) {
+function cutLine(points, from, to) { // 앞에서 from, 뒤에서 to 만큼 잘라 냄
+  let P = points;
+  for (const d of [from, to]) {
+    let left = d; const Q = P.slice();
+    while (Q.length > 2 && left > 0) { const L = horizontalGap(Q[0], Q[1]); if (L > left) break; left -= L; Q.shift(); }
+    const L = horizontalGap(Q[0], Q[1]); if (left > 0 && L > left) Q[0] = Q[0].map((v, i) => v + ((Q[1][i] - v) * left) / L);
+    P = Q.reverse();
+  }
+  return P;
+}
+
+// 길 토막마다 제 차로로 달리고, 교차로 안에서만 부드러운 곡선으로 다음 차로에 이어짐
+function chainPoints(chain, fromRight, roadIndex) {
+  const E = chain.edges.map((edge) => ({ edge, p: lanePoints(edge, fromRight) })).filter((e, i, all) => i === 0 || i === all.length - 1 || horizontalLength(e.p) > 14);
+  for (const e of E) e.len = horizontalLength(e.p);
+  const curve = (P, Q, ca, cb) => { // P 끝을 ca, Q 앞을 cb 잘라 이은 곡선 (양 끝점 포함)
+    const A = cutLine(P, 0, ca), B = cutLine(Q, cb, 0), a = A[A.length - 1], a0 = A[A.length - 2], b = B[0], b1 = B[1], L = horizontalGap(a, b);
+    const la = horizontalGap(a0, a) || 1, lb = horizontalGap(b, b1) || 1, steps = Math.max(2, Math.ceil(L / 2)), out = [a];
+    const ta = [(a[0] - a0[0]) / la, (a[2] - a0[2]) / la], tb = [(b1[0] - b[0]) / lb, (b1[2] - b[2]) / lb];
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2;
+      out.push([h0 * a[0] + h1 * L * ta[0] + h2 * b[0] + h3 * L * tb[0], a[1] + (b[1] - a[1]) * t, h0 * a[2] + h1 * L * ta[1] + h2 * b[2] + h3 * L * tb[1]]);
+    }
+    out.push(b);
+    return out;
+  };
+  const cost = (C) => { // 노면을 벗어나거나 거꾸로 가거나 급히 꺾이면 비쌈
+    let c = 0;
+    for (let i = 1; i < C.length; i++) {
+      const m = [0, 1, 2].map((k) => (C[i - 1][k] + C[i][k]) / 2), dx = C[i][0] - C[i - 1][0], dz = C[i][2] - C[i - 1][2], d = Math.hypot(dx, dz) || 1;
+      const hit = roadMatchesAt(roadIndex, m, -0.7, 2.5);
+      if (!hit.length) c += 10;
+      else if (hit.every((h) => h.segment.road.ow && (h.segment.dx * dx + h.segment.dz * dz) / (h.segment.horizontal * d) < -0.2)) c += 6;
+      if (i > 1) { const ex = C[i - 1][0] - C[i - 2][0], ez = C[i - 1][2] - C[i - 2][2], q = (ex * dx + ez * dz) / ((Math.hypot(ex, ez) || 1) * d); if (q < 0.95) c += (0.95 - q) * 12; }
+    }
+    return c;
+  };
+  const joints = E.slice(1).map((e, i) => {
+    const P = E[i].p, Q = e.p, want = 7 + horizontalGap(P[P.length - 1], Q[0]) * 2.2; let best = null;
+    for (const f of [1, 1.6, 0.6, 2.4, 0.3, 3.5]) for (const g of [1, 1.8, 0.55]) {
+      const ca = Math.min(want * f * g, E[i].len * 0.42), cb = Math.min((want * f) / g, e.len * 0.42), C = curve(P, Q, ca, cb), c = cost(C) + Math.abs(f - 1) * 0.3 + Math.abs(g - 1) * 0.3;
+      if (!best || c < best.c) best = { c, ca, cb, C };
+    }
+    return best;
+  });
   const points = [];
-  for (const edge of chain.edges) {
-    const next = lanePoints(edge);
-    if (points.length && horizontalGap(points[points.length - 1], next[0]) < 0.05) next.shift();
-    points.push(...next);
-  }
+  E.forEach((e, i) => {
+    points.push(...cutLine(e.p, i ? joints[i - 1].cb : 0, i < joints.length ? joints[i].ca : 0));
+    if (joints[i]) points.push(...joints[i].C.slice(1, -1));
+  });
   return points;
 }
 
@@ -302,7 +330,7 @@ function maxRouteTurn(points) {
   return maximum;
 }
 
-function selectRoutes(chains) {
+function selectRoutes(chains, roadIndex) {
   const landmarks = [
     [-1000, -2700], // Gwanghwamun
     [-1060, -1600], // central Seoul / Sejong-daero
@@ -311,7 +339,7 @@ function selectRoutes(chains) {
     [3480, 5900]    // Gangnam-daero
   ];
   const candidates = chains.map((chain, index) => {
-    const raw = chainPoints(chain);
+    const raw = chainPoints(chain, index % 2, roadIndex); // 절반은 가장자리 차로, 절반은 그 안쪽 차로
     const points = simplifyPoints(raw);
     const length = polylineLength(points);
     const bestRank = Math.min(...chain.edges.map((edge) => ROAD_RANK.get(edge.road.c)));
@@ -569,9 +597,9 @@ function formatAnomaly(anomaly) {
 export async function buildTraffic(networkFile, existingFile, outputFile) {
   const network = loadNetwork(networkFile);
   const chains = buildChains(network);
-  const { selected, cars } = selectRoutes(chains);
-  if (!selected.length) throw new Error('no routes selected');
   const roadIndex = buildRoadIndex(network);
+  const { selected, cars } = selectRoutes(chains, roadIndex);
+  if (!selected.length) throw new Error('no routes selected');
   const lights = buildStreetlights(selected, roadIndex);
   const routes = roundRoutes(selected);
   const roundedLights = roundLights(lights);

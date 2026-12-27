@@ -2,6 +2,7 @@
 // - 로드된 도시 GLB의 _Roads / _Bridges / _Rails / _Water / _Terrain 메시를 2D 래스터로 분석해
 //   별도 데이터 파일 없이도 실제 도로·다리 위 차량·가로등, 수면 위 유람선·페리, 철도 열차 경로를 추출함.
 import * as THREE from 'three';
+import { toLanes } from './road-tidy.js?v=332';
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -307,7 +308,7 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
         yLift: 0.14,
         dedupeR: 32
       });
-      for (const pts of rawRoutes) trafficRoutes.push(pts);
+      for (const pts of toLanes(rawRoutes, model, id)) trafficRoutes.push(pts); // 길 한가운데가 아니라 상·하행 차로로
 
       // Well-spaced streetlights along outer edges of real asphalt roads
       const { occ, topY, nx, nz, minX: rx0, minZ: rz0, cell: gCell } = rGrid;

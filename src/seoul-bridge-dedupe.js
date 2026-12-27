@@ -4,7 +4,7 @@
 // 전용 다리 상판 자리(tools/seoul/build_bridge_footprint.py 가 뽑은 4m 격자) 근처의 청크 다리 띠만 지움.
 // 전용 모델에 없는 다리는 띠가 그대로 남아서 다리가 사라지지 않음. GLB 파일은 건드리지 않음(불러온 사본만).
 import * as THREE from 'three';
-import { cutTriangles } from './landmark-overlays.js?v=331';
+import { cutTriangles } from './landmark-overlays.js?v=332';
 
 const SRC = './src/assets/terrain/hanriver-bridge-decks.json';
 const NEAR_CELLS = 14; // 4m × 14 = 56m 안: OSM 은 상하행 차로를 따로 그리고, 전용 모델이 지도보다 30~45m 어긋난 다리도 있음(월드컵대교). 가장 가까운 이웃 다리(한강대교↔한강철교)도 150m 떨어져 있어 안전
@@ -69,7 +69,7 @@ export function dedupeHanBridges(model) {
 // ── 전용 3D 모델에 없는 한강 다리 (지도 띠만 있는 것: 한강철교·당산철교 등) ──
 // 지도 띠는 물 위에 떠 있는 얇은 판이라서, 아래에 거더(상판 두께)와 교각을 붙여 실제 다리처럼 보이게 함.
 // 자리는 tools/seoul/build_bridge_piers.py 가 미리 뽑아 둔 hanriver-bridge-piers.json (장면 좌표).
-const PIER_SRC = './src/assets/terrain/hanriver-bridge-piers.json';
+const PIER_SRC = './src/assets/terrain/hanriver-bridge-piers.json?v=2';
 const WATER_Y = -30; // 강물(-28.3)보다 조금 아래까지 교각을 내림
 
 export function buildHanBridgeSupports(group, { lite = false } = {}) {
