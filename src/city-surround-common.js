@@ -3,7 +3,7 @@
 //   city.js의 실사 PBR/Fresnel 물·젖은 아스팔트·수관 셰이더가 외곽 시가지까지 자연스럽게 이어짐.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=332';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=333';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
