@@ -150,6 +150,7 @@ export const TOUR_I18N = {
       gwanghwamun: { name: '광화문 · 월대', desc: '조선 법궁 경복궁의 정문이자 월대와 해태상이 놓인 공간입니다.' },
       gyeongbokgung: { name: '경복궁 · 경회루', desc: '1395년에 지어진 조선 왕조의 으뜸 궁궐과 연못 위 누각입니다.' },
       cheongwadae: { name: '청와대 · 북촌', desc: '북악산 기슭에 자리한 푸른 기와 본관과 전통 주거지입니다.' },
+      dongnimmun: { name: '독립문 · 서대문형무소', desc: '1897년 세운 독립문과 독립운동가들이 갇혔던 옛 형무소가 함께 있는 공원입니다.' },
       changdeok: { name: '창덕궁 · 종묘', desc: '자연과 조화를 이룬 유네스코 세계유산 조선 궁궐입니다.' },
       dongdaemun: { name: '흥인지문 (동대문)', desc: '한양도성의 동쪽 대문이자 보물 제1호로 지정된 성문입니다.' },
       ddp: { name: '동대문디자인플라자(DDP)', desc: '곡선형 은빛 외관이 돋보이는 복합 문화 예술 공간입니다.' },
@@ -475,6 +476,7 @@ export const TOUR_I18N = {
       gwanghwamun: { name: 'Gwanghwamun Gate · Woldae', desc: 'Royal main gate and ceremonial stone terrace of Gyeongbokgung Palace.' },
       gyeongbokgung: { name: 'Gyeongbokgung · Gyeonghoeru', desc: 'Primary royal palace of the Joseon Dynasty built in 1395.' },
       cheongwadae: { name: 'Cheongwadae · Bukchon', desc: 'Blue-tiled presidential compound nestled beneath Mt. Bugaksan.' },
+      dongnimmun: { name: 'Independence Gate · Seodaemun Prison', desc: 'The 1897 granite arch and the former prison where independence activists were held.' },
       changdeok: { name: 'Changdeokgung Palace · Jongmyo', desc: 'UNESCO World Heritage royal palace harmonized with natural hills.' },
       dongdaemun: { name: 'Heunginjimun Gate (Dongdaemun)', desc: 'Historic eastern citadel gate of Hanyang City Wall.' },
       ddp: { name: 'Dongdaemun Design Plaza (DDP)', desc: 'Futuristic silver-curved cultural complex in downtown fashion district.' },
@@ -778,6 +780,7 @@ export const TOUR_I18N = {
     },
     spots: {
       summit: { name: '南山山頂 · Nソウルタワー', desc: '標高243mの南山からソウル全域を一望するランドマークタワーです。' },
+      dongnimmun: { name: '独立門 · 西大門刑務所', desc: '1897年に建てられた独立門と、独立運動家が収監された旧刑務所が並ぶ公園です。' },
       'tokyo-tower-main': { name: '東京タワー(333m) · 芝公園', desc: '1958年開業の赤白トラス構造の総合電波塔と芝公園です。' },
       'zojoji-minato': { name: '増上寺 三解脱門(1622)', desc: '江戸初期1622年建造の国指定重要文化財・木造二重門と本堂です。' },
       'asakusa-skytree': { name: '東京スカイツリー(634m)', desc: '五重塔の心柱制振構造を応用した自立式電波塔です。' },
