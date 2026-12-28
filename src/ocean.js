@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=334';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=334';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=334';
-import * as DECOR from './ocean-decor.js?v=334';
-import { createOceanAudio } from './ocean-audio.js?v=334';
-import { LITE } from './ocean-textures.js?v=334';
-import { createBehavior } from './ocean-behavior.js?v=334';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=334';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=334';
-import { fitOneLine } from './tour-ui.js?v=334';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=334';
-import { createOceanDex } from './ocean-dex.js?v=334';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=335';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=335';
+import { createReefLife } from './ocean-life.js?v=335';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=335';
+import * as DECOR from './ocean-decor.js?v=335';
+import { createOceanAudio } from './ocean-audio.js?v=335';
+import { LITE } from './ocean-textures.js?v=335';
+import { createBehavior } from './ocean-behavior.js?v=335';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=335';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=335';
+import { fitOneLine } from './tour-ui.js?v=335';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=335';
+import { createOceanDex } from './ocean-dex.js?v=335';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -458,18 +459,34 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   const nearList = () => ({ value: Array.from({ length: OCEAN_NEAR }, () => new THREE.Vector4(0, -999, 0, 0)) });
   // uPush: 해초를 밀치는 가까운 동물(x·y·z·닿는 거리), uShade: 그림자를 드리우는 큰 동물(A = 자리·세기, B = 방향·몸 반길이·반폭)
+  const colTop = new THREE.Color();
+  const colMid = new THREE.Color();
+  const colLow = new THREE.Color();
   const shared = { uTime: { value: 0 }, uCaustic: { value: 1 }, uPush: nearList(), uShadeA: nearList(), uShadeB: nearList() };
+  shared.water = { uWTop: { value: colTop }, uWMid: { value: colMid }, uWLow: { value: colLow }, uWEat: { value: new THREE.Vector3() }, uWDense: { value: 0 } };
   const pos = new THREE.Vector3();
   const vel = new THREE.Vector3();
   const wish = new THREE.Vector3();
+  // 🎥 부드러운 카메라: 화면(eye)은 다이버 몸(pos)이 지나온 길을 조금 늦게 따라가고, 고개는 서서히 돌기 시작해 서서히 멈춤
+  const eye = new THREE.Vector3();
+  const eyeV = new THREE.Vector3();
+  const wishLag = new THREE.Vector3();
+  const turnV = { yaw: 0, pitch: 0, ffYaw: 0, ffPitch: 0, goalYaw: 0, goalPitch: 0, on: false, was: false };
+  const drag = { yaw: 0, pitch: 0 };
+  let keyTurn = 0;
+  let travelV = 0;
+  let follow = 0; // 1 = 자동헤엄 카메라(느긋하게 따라감), 0 = 직접 조종(바로 따라감)
+  let cardShift = 0; // 정보 카드가 오른쪽을 가리면 친구를 살짝 왼쪽에 둠
+  let fovV = 0;
+  let orbitDir = 1;
+  let orbitWait = 0;
+  let peek = 0; // 바위에 가려지면 더 떠올라 넘겨다보는 높이
+  const FOV = 72;
   const lookDir = new THREE.Vector3();
   const right = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const keysHeld = new Set();
   const touch = { forward: false, backward: false, left: false, right: false, up: false, down: false };
-  const colTop = new THREE.Color();
-  const colMid = new THREE.Color();
-  const colLow = new THREE.Color();
   const waterTop = new THREE.Color();
   const waterMid = new THREE.Color();
   const waterLow = new THREE.Color();
@@ -628,7 +645,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   // 바닥에 장식 흩뿌리기. where(x, z, info) → 0~1 확률
-  function scatter(geo, mat, count, { where, scale = [0.7, 1.4], colors, sink = 0.05, stretch = null, tilt = 0.12, avoidStart = 0, hug = 0, reach = AREA.r + 30 }) {
+  function scatter(geo, mat, count, { where = () => 1, pick = null, scale = [0.7, 1.4], colors, sink = 0.05, stretch = null, tilt = 0.12, avoidStart = 0, hug = 0, reach = AREA.r + 30 }) {
     const mesh = new THREE.InstancedMesh(geo, mat, count);
     const d = new THREE.Object3D();
     const c = new THREE.Color();
@@ -643,8 +660,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const a = Math.random() * Math.PI * 2;
       // 탐험 구역 가운데에 더 촘촘하게
       const r = Math.pow(Math.random(), 0.8) * reach;
-      const x = AREA.x + Math.cos(a) * r;
-      const z = AREA.z + Math.sin(a) * r;
+      const at = pick?.(); // 자리를 직접 정해 주는 장식(산호 무더기)
+      const x = at ? at[0] : AREA.x + Math.cos(a) * r;
+      const z = at ? at[1] : AREA.z + Math.sin(a) * r;
       if (avoidStart && Math.hypot(x - START.x, z - START.z) < avoidStart) continue;
       const y = floorY(x, z);
       const info = { rel: y + site.depth, slope: slopeAt(x, z) };
@@ -836,6 +854,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       scatter(DECOR.anemoneGeo('#ffffff', '#ffffff', 0.4, 40), swaying(0.1, 0.5), 30, { where: (x, z, i) => (i.rel > 0.8 ? 0.9 : 0.1), scale: [0.4, 0.8], colors: ['#f472b6', '#34d399', '#fde68a'] });
     }
     if (!site.river && t !== 'antarctica') buildPlants(t, swaying, rigid);
+    if (PATCH_COLORS[t]) buildPatches(t, corals, rocks, fanMat);
 
     // 물가에 서는 풀: 무릎 깊이 물에서 둑 위까지
     function reeds(geo, n, colors, scale) {
@@ -847,6 +866,70 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         scale, colors, tilt: 0.12, sink: 0.02
       });
     }
+  }
+
+  // 🪸 산호 무더기: 휑한 모래밭 군데군데 바위 하나를 뼈대로 여러 산호가 모여 자란 작은 정원
+  const PATCH_COLORS = {
+    reef: ['#e2725b', '#c084fc', '#60a5fa', '#f2b84a', '#f08aa8', '#6fc7a8', '#c9a878'],
+    lagoon: ['#e2826b', '#b79af0', '#7ab4f0', '#e8c06a', '#7cc8b0', '#d0b088'],
+    wall: ['#e2725b', '#e05a90', '#f0913a', '#c084fc', '#e8c06a', '#c9a878'],
+    lava: ['#c9b458', '#b8a65a', '#9fae6a', '#d98a6a']
+  };
+  function buildPatches(t, corals, rocks, fanMat) {
+    const spots = [];
+    const want = LITE ? 9 : 16;
+    for (let i = 0; i < 700 && spots.length < want; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * (AREA.r - 6);
+      const x = AREA.x + Math.cos(a) * r;
+      const z = AREA.z + Math.sin(a) * r;
+      if (Math.hypot(x - START.x, z - START.z) < 6 || slopeAt(x, z) > 0.3 || floorY(x, z) + site.depth > 1.4) continue;
+      if (spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < 9)) continue;
+      spots.push([x, z, 1.3 + Math.random() * 1.7]);
+    }
+    if (!spots.length) return;
+    patches = spots;
+    // 가운데일수록 자주: 무더기가 둥글게 솟아 보임
+    const pick = (k) => () => {
+      const [x, z, r] = spots[Math.floor(Math.random() * spots.length)];
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.pow(Math.random(), 0.75) * r * k;
+      return [x + Math.cos(a) * d, z + Math.sin(a) * d];
+    };
+    const n = (k) => Math.round(spots.length * k * (LITE ? 0.6 : 1));
+    const colors = PATCH_COLORS[t];
+    const open = () => 1;
+    const both = (o) => oceanMat({ roughness: 0.75, ...o }, { detail: 'coral' });
+    const rockCol = t === 'lava' ? ['#3a3835', '#45423c'] : ['#a08f70', '#8f8064', '#b09c7a'];
+    scatter(DECOR.rockGeo(LITE ? 2 : 3), oceanMat({ roughness: 0.95 }, { detail: 'rock' }), n(6), { where: open, pick: pick(0.75), scale: [0.45, 1.25], colors: rockCol, sink: 0.3, tilt: 0.6 });
+    corals(n(20), { where: open, pick: pick(1.15), scale: [0.3, 0.95], colors, sink: 0.12, tilt: 0.5 });
+    scatter(DECOR.staghornGeo(), both({ side: THREE.DoubleSide }), n(12), { where: open, pick: pick(1), scale: [0.6, 1.5], colors, tilt: 0.3 });
+    scatter(DECOR.brainGeo(), both(), n(4), { where: open, pick: pick(1.1), scale: [0.5, 1.2], colors: ['#d4b36a', '#9bc27a', '#e8a87c'], sink: 0.15 });
+    if (t !== 'lava') {
+      scatter(DECOR.tableGeo(), both(), n(1.6), { where: open, pick: pick(0.6), scale: [0.9, 1.6], colors: ['#a7c4a0', '#d1b48c', '#b8a0c8'] });
+      scatter(DECOR.fanGeo(), fanMat(DECOR.fanTexture()), n(2), { where: open, pick: pick(0.8), scale: [0.6, 1.2], colors: ['#c026d3', '#e2503a', '#f0913a'], tilt: 0.25 });
+    }
+  }
+  let patches = [];
+  // 작은 물고기 떼가 모일 자리: 산호 무더기와, 둘레보다 솟은 바위·산호 꼭대기
+  function buildLife() {
+    const spots = patches.slice(0, 9).map(([x, z, r]) => [x, solidY(x, z) + 0.9, z, r * 0.9 + 0.5]);
+    const tops = [];
+    for (let i = 0; i < 420; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * (AREA.r - 8);
+      const x = AREA.x + Math.cos(a) * r;
+      const z = AREA.z + Math.sin(a) * r;
+      const y = solidY(x, z);
+      if (y < -1.9 && (!site.river || Math.abs(x - riverMid(z)) < site.river.half - 2)) tops.push([x, y, z, y + slopeAt(x, z) * 2 + Math.random() * 2]);
+    }
+    tops.sort((p, q) => q[3] - p[3]);
+    for (const [x, y, z] of tops) {
+      if (spots.length >= (LITE ? 9 : 17)) break;
+      if (spots.every((s) => Math.hypot(s[0] - x, s[2] - z) > 7)) spots.push([x, y + 0.9, z, 1.6 + Math.random() * 1.2]);
+    }
+    const life = createReefLife({ kind: site.terrain, spots, floor: solidY, shared });
+    if (life) root.add(life);
   }
 
   // 부딪히는 것들(빙산·다리 기둥·나무): 다이버와 동물이 옆으로 비켜 감. y0 보다 높은 곳에서만 막음
@@ -1368,10 +1451,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     waterLow.set(site.water.low);
     grazeSpots = [];
     obstacles = [];
+    patches = [];
     resetSolid();
     buildWater();
     buildTerrain();
     buildDecor();
+    buildLife();
     buildCreatures();
     buildEventStage();
   }
@@ -1410,6 +1495,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       floorY,
       light,
       makeCreature: makeModel,
+      // 사건 무대에 놓을 산호·바위 하나
+      decor(kind, color) {
+        const make = { rock: () => DECOR.rockGeo(LITE ? 2 : 3), clump: () => DECOR.clumpGeo(LITE ? 3 : 5), finger: DECOR.fingerGeo, cabbage: DECOR.cabbageGeo, brain: DECOR.brainGeo, staghorn: DECOR.staghornGeo, fan: DECOR.fanGeo }[kind];
+        const flat = kind === 'fan' ? { map: DECOR.fanTexture(), alphaTest: 0.4 } : {};
+        return new THREE.Mesh(make(), oceanMat({ color, roughness: 0.85, side: THREE.DoubleSide, vertexColors: kind !== 'fan', ...flat }, kind === 'fan' ? {} : { detail: kind === 'rock' ? 'rock' : 'coral' }));
+      },
       // 사건에서 새로 만든 물체(해녀·태왁 등)도 생물처럼 물빛·물결 무늬를 입힘
       dress(obj) {
         obj.traverse((o) => {
@@ -1780,7 +1871,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   function aimAt(target) {
-    tmp.copy(target).sub(pos);
+    tmp.copy(target).sub(eye); // 화면이 실제로 있는 자리에서 겨눔
     const horiz = Math.hypot(tmp.x, tmp.z);
     return { yaw: Math.atan2(-tmp.x, -tmp.z), pitch: THREE.MathUtils.clamp(Math.atan2(tmp.y, horiz), -0.9, 0.9), dist: tmp.length() };
   }
@@ -1913,7 +2004,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const ev = stage.current;
       const info = EVENT_INFO[ev.kind];
       const aim = aimAt(ev.focus);
-      if (!pointer) steer(aim.yaw, aim.pitch, 1.3, dt, true);
+      if (!pointer) steer(aim.yaw, Math.max(aim.pitch, -0.6), TURN_WATCH, dt);
       tmp.copy(ev.focus).sub(pos);
       tmp.y = 0;
       const d = Math.max(tmp.length(), 0.01);
@@ -1921,6 +2012,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const dy = info.dy ?? (ev.kind === 'lava' ? 3.5 : null);
       const goalY = THREE.MathUtils.clamp(dy != null ? ev.focus.y + dy : -3.5, floorY(pos.x, pos.z) + 1.5, -1.2);
       wish.set((tmp.x / d) * k, THREE.MathUtils.clamp((goalY - pos.y) * 0.5, -0.6, 0.6), (tmp.z / d) * k);
+      if (d < info.keep * 1.6) orbitStep(tmp.x, tmp.z, Math.min(0.2, 0.025 * info.keep), dt); // 구경하는 동안 천천히 옆으로 흐름
       return;
     }
     scanTimer -= dt;
@@ -1934,27 +2026,47 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (autoMode === 'watch') {
       const c = watch.c;
       const p = c.model.group.position;
-      const aim = aimAt(p);
-      // 카메라는 생물을 따라 돌림
-      if (!pointer) steer(aim.yaw, aim.pitch, showMode ? 1.1 : 1.6, dt, true);
       const seek = watch.pinned || watch.tour; // 멀리 있어도 찾아감
       const keep = seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9);
+      // 겨누는 점은 친구 자리를 살짝 고르게 따라감: 몸을 까딱이는 것까지 화면이 따라 떨지 않게
+      if (!watch.aim) {
+        watch.aim = p.clone();
+        watch.last = p.clone();
+        watch.vel = new THREE.Vector3();
+        orbitDir = Math.random() < 0.5 ? -1 : 1;
+      }
+      tmp.copy(p).sub(watch.last).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 2);
+      for (const a of ['x', 'y', 'z']) {
+        watch.vel[a] = THREE.MathUtils.damp(watch.vel[a], tmp[a], 1.6, dt);
+        watch.aim[a] = THREE.MathUtils.damp(watch.aim[a], p[a] + watch.vel[a] * 0.3, 3.2, dt);
+      }
+      watch.last.copy(p);
+      const aim = aimAt(watch.aim);
+      cardShift = THREE.MathUtils.damp(cardShift, el.fact.classList.contains('show') && canvas.width > canvas.height ? 0.11 : 0, 0.8, dt);
+      if (!pointer) steer(aim.yaw - cardShift, Math.max(aim.pitch, -0.48), TURN_WATCH, dt); // 다가가며 내려가는 동안 바닥만 비추지 않게
       tmp.copy(p).sub(pos);
       const d = tmp.length();
-      const k = THREE.MathUtils.clamp((d - keep) * 0.6, -0.5, seek ? (showMode ? 1.8 : 2.6) : 1.5);
-      wish.copy(tmp).normalize().multiplyScalar(k);
-      // 언덕에 가려 안 보이면 위로 떠올라 넘겨다봄
+      const flat = Math.max(Math.hypot(tmp.x, tmp.z), 0.01);
+      const near = 1 - THREE.MathUtils.smoothstep(d, keep * 1.3, keep * 2.4);
+      // 정수리를 내려다보지 않고 옆에서: 올려다보거나 내려다보는 각도를 20도 안팎으로
+      const el0 = THREE.MathUtils.clamp(Math.atan2(-tmp.y, flat), -0.3, 0.34);
+      // 언덕·바위에 가려 안 보이면 위로 떠올라 넘겨다봄
+      let hidden = 0;
       for (let k = 1; k < 6; k++) {
         const f = k / 6;
-        const ly = pos.y + (p.y - pos.y) * f;
-        if (floorY(pos.x + (p.x - pos.x) * f, pos.z + (p.z - pos.z) * f) > ly - 0.25) {
-          wish.y = Math.max(wish.y, 1.2);
-          break;
-        }
+        if (floorY(pos.x + tmp.x * f, pos.z + tmp.z * f) > pos.y + tmp.y * f - 0.2) hidden = 1;
       }
-      // 따라가는 길에 바닥에 부딪히지 않게
-      const under = floorY(pos.x, pos.z) + 1.2;
-      if (pos.y < under) wish.y = Math.max(wish.y, (under - pos.y) * 1.5);
+      peek = THREE.MathUtils.damp(peek, hidden ? 2.4 : 0, hidden ? 0.8 : 0.3, dt);
+      const goalY = THREE.MathUtils.clamp(p.y + Math.sin(el0) * Math.min(d, keep * 1.6) + peek, solidY(pos.x, pos.z) + 0.85, -0.9);
+      const top = seek ? (showMode ? 1.7 : 2.4) : 1.4;
+      const k = THREE.MathUtils.clamp((flat - keep * Math.cos(el0)) * 0.5, -0.45, top);
+      // 등지고 있으면 먼저 돌아보고 나서 나아감
+      const facing = 0.25 + 0.75 * THREE.MathUtils.smoothstep(Math.cos(wrapAngle(aim.yaw - yaw)), -0.1, 0.8);
+      wish.set((tmp.x / flat) * k * facing, THREE.MathUtils.clamp((goalY - pos.y) * 0.55, -0.7, 0.8), (tmp.z / flat) * k * facing);
+      // 곁에서는 친구와 나란히 흐르며 아주 천천히 둘레를 돎
+      wish.x += watch.vel.x * near * 0.7;
+      wish.z += watch.vel.z * near * 0.7;
+      if (near > 0.05) orbitStep(tmp.x, tmp.z, near * Math.min(0.24, 0.07 * keep), dt);
       if (showMode) tourWatching(c, d, keep, dt);
       if (!watch.tour || watch.arrived) watch.left -= dt;
       watch.lost = !seek && d > c.data.see * 2 ? watch.lost + dt : 0;
@@ -1963,18 +2075,21 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
 
     wpTimer -= dt;
-    if (!waypoint || wpTimer < 0 || Math.hypot(waypoint.x - pos.x, waypoint.z - pos.z) < 3) pickWaypoint();
+    if (!waypoint || wpTimer < 0 || Math.hypot(waypoint.x - pos.x, waypoint.z - pos.z) < 4.5) pickWaypoint();
     tmp.copy(waypoint).sub(pos);
     const goalYaw = Math.atan2(-tmp.x, -tmp.z);
-    travelYaw += wrapAngle(goalYaw - travelYaw) * (1 - Math.exp(-0.9 * dt));
+    travelV = easeTurn(travelV, wrapAngle(goalYaw - travelYaw), 0.26, 0.16, 0.7, dt);
+    travelYaw = wrapAngle(travelYaw + travelV * dt);
+    cardShift = THREE.MathUtils.damp(cardShift, 0, 0.8, dt);
+    peek = THREE.MathUtils.damp(peek, 0, 0.5, dt);
     // 바닥이 앞에서 솟아 있으면 미리 떠오름
     const ahead = floorY(pos.x - Math.sin(travelYaw) * 4, pos.z - Math.cos(travelYaw) * 4) + 1.5;
     const vy = THREE.MathUtils.clamp((Math.max(waypoint.y, ahead) - pos.y) * 0.4, -0.5, 0.7);
     wish.set(-Math.sin(travelYaw) * AUTO_SPEED, vy, -Math.cos(travelYaw) * AUTO_SPEED);
     // 헤엄치는 쪽을 기본으로 보며 좌우·위아래를 천천히 둘러봄
-    const glance = Math.sin(time * 0.19) * 0.65 + Math.sin(time * 0.071 + 1.3) * 0.45;
-    const lookUp = Math.sin(time * 0.13) * 0.18 + THREE.MathUtils.smoothstep(Math.sin(time * 0.045), 0.85, 1) * 0.55;
-    if (!pointer) steer(travelYaw + glance, -0.12 + lookUp + vy * 0.25, 1.1, dt);
+    const glance = Math.sin(time * 0.15) * 0.36 + Math.sin(time * 0.061 + 1.3) * 0.26;
+    const lookUp = Math.sin(time * 0.11) * 0.13 + THREE.MathUtils.smoothstep(Math.sin(time * 0.045), 0.7, 1) * 0.42;
+    if (!pointer) steer(travelYaw + glance, -0.1 + lookUp + vy * 0.15, TURN_TOUR, dt);
   }
 
   function findFriend() {
@@ -2259,6 +2374,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     yaw = site.terrain === 'jeju' ? -0.55 : site.terrain === 'wall' || site.terrain === 'dokdo' ? 0.4 : 0;
     pitch = -0.22;
     kick = 0;
+    snapEye();
+    follow = 0;
+    fovV = 0;
     turnGoal = null;
     hudTimer = 0;
     releaseInput();
@@ -2273,7 +2391,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     };
     controls.enabled = false;
     camera.rotation.order = 'YXZ';
-    camera.fov = 72;
+    camera.fov = FOV;
     camera.far = 600;
     camera.updateProjectionMatrix();
     scene.fog = new THREE.FogExp2(site.water.mid, site.water.fog);
@@ -2444,6 +2562,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
     shared.uCaustic.value = 0.9 * (0.3 + 0.7 * wx.sun);
     shared.uTime.value = time;
+    // 바닷물은 붉은빛을, 흙·낙엽이 녹은 강물은 푸른빛을 먼저 삼킴. 물 밖에서는 끔
+    shared.water.uWDense.value = above ? 0 : scene.fog.density;
+    if (site.river) shared.water.uWEat.value.set(0.003, 0.004, 0.012);
+    else shared.water.uWEat.value.set(0.013, 0.002, 0.0);
 
     parts.sky.position.copy(camera.position);
     parts.surface.position.set(camera.position.x, 0, camera.position.z);
@@ -2474,10 +2596,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     // 오리발 차기에 맞춰 살짝 출렁이고, 물결에 몸이 조금씩 흔들림
     const bob = Math.sin(kick) * 0.012 * speedK * sway;
     const surge = Math.sin(time * 0.31) * 0.025 * sway;
-    camera.position.copy(pos).addScaledVector(right, surge);
+    camera.position.copy(eye).addScaledVector(right, surge);
     camera.position.y += bob + Math.sin(time * 0.5) * 0.015 * sway;
     // 수면 가까이에서는 파도에 몸이 오르내림
-    camera.position.y += Math.sin(time * 1.15) * 0.08 * THREE.MathUtils.smoothstep(pos.y, -0.9, -0.2);
+    camera.position.y += Math.sin(time * 1.15) * 0.08 * THREE.MathUtils.smoothstep(eye.y, -0.9, -0.2);
     camera.rotation.set(
       pitch + Math.sin(kick * 2) * 0.002 * speedK * sway,
       yaw + Math.sin(time * 0.23) * 0.004 * sway,
@@ -2965,17 +3087,98 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
   }
 
-  function steer(goalYaw, goalPitch, rate, dt, gentle = false) {
-    const k = 1 - Math.exp(-rate * dt);
-    let dy = wrapAngle(goalYaw - yaw) * k;
-    let dp = (goalPitch - pitch) * k;
-    if (gentle) {
-      // 자동으로 헤엄칠 때는 뒤쪽 친구를 찾아도 고개를 휙 돌리지 않게 도는 빠르기에 상한을 둠
-      dy = THREE.MathUtils.clamp(dy, -0.5 * dt, 0.5 * dt);
-      dp = THREE.MathUtils.clamp(dp, -0.3 * dt, 0.3 * dt);
+  // 가속도와 빠르기에 상한을 둔 속도 고르기: 출발도 멈춤도 완만하게
+  function easeTurn(v, err, max, acc, rate, dt, ff = 0) {
+    const want = Math.sign(err) * Math.min(max, rate * Math.abs(err), Math.sqrt(1.2 * acc * Math.abs(err))) + ff;
+    return v + THREE.MathUtils.clamp((want - v) * (1 - Math.exp(-dt / 0.22)), -acc * dt, acc * dt);
+  }
+  const TURN_TOUR = { max: 0.28, acc: 0.18, rate: 0.9 }; // 둘러볼 때 (라디안/초)
+  const TURN_WATCH = { max: 0.4, acc: 0.3, rate: 1.3 }; // 친구를 따라볼 때
+  const TURN_QUICK = { max: 1.5, acc: 3.2, rate: 3 }; // 손으로 '찾기'를 눌렀을 때
+  function steer(goalYaw, goalPitch, how, dt) {
+    const T = turnV;
+    // 움직이는 친구는 그 빠르기만큼 미리 따라 돎(뒤처지지 않게). 친구가 바뀌면 이어 쓰지 않음
+    const gy = T.was ? wrapAngle(goalYaw - T.goalYaw) / dt : 0;
+    const gp = T.was ? (goalPitch - T.goalPitch) / dt : 0;
+    const jump = Math.abs(gy) > 1.5 || Math.abs(gp) > 1.5;
+    T.ffYaw = THREE.MathUtils.damp(T.ffYaw, jump ? 0 : THREE.MathUtils.clamp(gy, -0.3, 0.3), 1.3, dt);
+    T.ffPitch = THREE.MathUtils.damp(T.ffPitch, jump ? 0 : THREE.MathUtils.clamp(gp, -0.2, 0.2), 1.3, dt);
+    T.goalYaw = goalYaw;
+    T.goalPitch = goalPitch;
+    const dy = wrapAngle(goalYaw - yaw);
+    const dp = goalPitch - pitch;
+    const k = 1 - THREE.MathUtils.smoothstep(Math.abs(dy), 0.3, 0.9);
+    T.yaw = easeTurn(T.yaw, dy, how.max, how.acc, how.rate, dt, T.ffYaw * k);
+    T.pitch = easeTurn(T.pitch, dp, how.max * 0.55, how.acc * 0.6, how.rate, dt, T.ffPitch * k);
+    T.on = true;
+  }
+  // 이번 프레임의 고개 돌리기를 한꺼번에 반영
+  function applyTurn(dt) {
+    if (pointer) turnV.yaw = turnV.pitch = 0;
+    else if (!turnV.on) {
+      const k = Math.exp(-4 * dt);
+      turnV.yaw *= k;
+      turnV.pitch *= k;
     }
-    yaw += dy;
-    pitch += dp;
+    turnV.was = turnV.on;
+    turnV.on = false;
+    // 손으로 끈 만큼은 아주 짧게 미끄러지듯
+    const k = 1 - Math.exp(-16 * dt);
+    yaw = wrapAngle(yaw + turnV.yaw * dt + drag.yaw * k);
+    pitch = THREE.MathUtils.clamp(pitch + turnV.pitch * dt + drag.pitch * k, -1.45, 1.45);
+    drag.yaw *= 1 - k;
+    drag.pitch *= 1 - k;
+  }
+  // 임계감쇠 용수철: 넘치지 않고 부드럽게 따라감
+  function springEye(dt) {
+    follow = THREE.MathUtils.damp(follow, autoSwim ? 1 : 0, 1.6, dt);
+    if (eye.distanceToSquared(pos) > 16) snapEye();
+    const w = 2 / (0.03 + 0.55 * follow);
+    const x = w * dt;
+    const e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    for (const a of ['x', 'y', 'z']) {
+      const d = eye[a] - pos[a];
+      const t = (eyeV[a] + w * d) * dt;
+      eyeV[a] = (eyeV[a] - w * t) * e;
+      eye[a] = pos[a] + (d + t) * e;
+    }
+    const low = floorY(eye.x, eye.z) + 0.4;
+    if (eye.y < low) eye.y = THREE.MathUtils.damp(eye.y, low, 8, dt);
+  }
+  function snapEye() {
+    eye.copy(pos);
+    eyeV.set(0, 0, 0);
+    wishLag.set(0, 0, 0);
+    turnV.yaw = turnV.pitch = turnV.ffYaw = turnV.ffPitch = drag.yaw = drag.pitch = keyTurn = travelV = 0;
+    turnV.was = false;
+  }
+  // 화각: 여행 모드에서는 조금 좁혀 영상처럼 담고, 친구 앞에서는 아주 천천히 더 다가간 듯이
+  function updateLens(dt) {
+    let goal = FOV;
+    if (showMode) {
+      goal = 64;
+      if (watch && (watch.arrived || !watch.tour)) goal = THREE.MathUtils.clamp(52 + watch.c.data.see * 0.5, 54, 66);
+    } else if (autoSwim && watch) goal = 66;
+    // 천천히 시작해 천천히 멈추는 줌
+    const want = THREE.MathUtils.clamp((goal - camera.fov) * 0.45, -2.2, 2.2);
+    fovV = THREE.MathUtils.damp(fovV, want, 1.4, dt);
+    if (Math.abs(fovV) > 0.002) {
+      camera.fov += fovV * dt;
+      camera.updateProjectionMatrix();
+    }
+  }
+  // 옆으로 천천히 도는 걸음: 앞이 바위로 막히면 반대로 돎
+  function orbitStep(dx, dz, speed, dt) {
+    orbitWait -= dt;
+    const h = Math.max(Math.hypot(dx, dz), 0.01);
+    const tx = (-dz / h) * orbitDir;
+    const tz = (dx / h) * orbitDir;
+    if (orbitWait < 0 && solidY(pos.x + tx * 1.8, pos.z + tz * 1.8) > pos.y - 0.25) {
+      orbitDir *= -1;
+      orbitWait = 6;
+    }
+    wish.x += tx * speed;
+    wish.z += tz * speed;
   }
 
   let syncTimer = 4;
@@ -3008,7 +3211,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (manual || pointer) turnGoal = null;
     handsOff = manual || pointer ? 0 : handsOff + dt;
     // A·D(←·→)는 제자리에서 왼쪽·오른쪽으로 몸을 돌림
-    if (turn) yaw = wrapAngle(yaw - turn * TURN_SPEED * (fast > 1 ? 1.5 : 1) * dt);
+    keyTurn = THREE.MathUtils.damp(keyTurn, turn * TURN_SPEED * (fast > 1 ? 1.5 : 1), 8, dt);
+    if (Math.abs(keyTurn) > 0.001) yaw = wrapAngle(yaw - keyTurn * dt);
 
     lookDir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     right.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -3020,10 +3224,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       // 둘레를 도는 사건(돌고래·수달 등)이 화면 밖으로 나가지 않게, 손을 뗀 지 2.5초 지나면 천천히 따라봄
       if (!turnGoal && stage?.current && handsOff > 2.5) {
         const aim = aimAt(stage.current.focus);
-        steer(aim.yaw, aim.pitch, 1.1, dt, true);
+        steer(aim.yaw, aim.pitch, TURN_WATCH, dt);
       }
       if (turnGoal) {
-        steer(turnGoal.yaw, turnGoal.pitch, 3, dt);
+        steer(turnGoal.yaw, turnGoal.pitch, TURN_QUICK, dt);
         turnGoal.left -= dt;
         if (turnGoal.left < 0) turnGoal = null;
       }
@@ -3034,11 +3238,15 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       wish.y += vert * SWIM_SPEED * fast;
     }
 
+    applyTurn(dt);
+    // 자동헤엄은 가고 싶은 쪽 자체도 서서히 바꿔서, 친구를 바꿀 때 몸이 홱 쏠리지 않게
+    if (autoSwim) for (const a of ['x', 'y', 'z']) wishLag[a] = THREE.MathUtils.damp(wishLag[a], wish[a], 1.5, dt);
+    else wishLag.copy(wish);
     // 물속이라 천천히 속도가 붙고 천천히 멈춤
-    const drag = wish.lengthSq() > 0 ? 1.6 : 0.9;
-    vel.x = THREE.MathUtils.damp(vel.x, wish.x, drag, dt);
-    vel.y = THREE.MathUtils.damp(vel.y, wish.y, drag, dt);
-    vel.z = THREE.MathUtils.damp(vel.z, wish.z, drag, dt);
+    const slow = wish.lengthSq() > 0 ? 1.6 : 0.9;
+    vel.x = THREE.MathUtils.damp(vel.x, wishLag.x, slow, dt);
+    vel.y = THREE.MathUtils.damp(vel.y, wishLag.y, slow, dt);
+    vel.z = THREE.MathUtils.damp(vel.z, wishLag.z, slow, dt);
     const fromX = pos.x;
     const fromZ = pos.z;
     pos.addScaledVector(vel, dt);
@@ -3070,7 +3278,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     for (const s of [0.5, 1, 1.6, 2.2]) ahead = Math.max(ahead, diverFloor(pos.x + vel.x * s, pos.z + vel.z * s));
     const rise = Math.min(ahead, SURFACE_Y) - pos.y;
     if (rise > 0) vel.y = Math.max(0, vel.y);
-    lift = THREE.MathUtils.damp(lift, THREE.MathUtils.clamp(rise * 1.8, 0, 1.3 * fast), 4, dt);
+    lift = THREE.MathUtils.damp(lift, THREE.MathUtils.clamp(rise * 1.8, 0, 1.3 * fast), autoSwim ? 2.6 : 4, dt);
     pos.y += lift * dt;
     const ground = shut(pos.x, pos.z) ? diverFloor(pos.x, pos.z) : floorY(pos.x, pos.z) + HEAD_CLEAR;
     if (pos.y < ground) {
@@ -3091,6 +3299,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
     const speedK = Math.min(1, vel.length() / SWIM_SPEED);
     kick += dt * (1.2 + speedK * 3.4);
+    springEye(dt);
+    updateLens(dt);
     updateCamera(speedK);
     updateEnvironment(dt);
     updateBubbles(dt);
@@ -3128,8 +3338,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     pointer.moved += Math.abs(dx) + Math.abs(dy);
-    yaw -= dx * 0.004;
-    pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.45, 1.45);
+    drag.yaw -= dx * 0.004;
+    drag.pitch -= dy * 0.004;
   });
   const endPointer = (e) => {
     if (!pointer || e.pointerId !== pointer.id) return;
@@ -3296,6 +3506,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     pos.y = THREE.MathUtils.clamp(y, Math.min(diverFloor(pos.x, pos.z), HEAD_UP), HEAD_UP);
     yaw = ry;
     pitch = THREE.MathUtils.clamp(rp, -1.45, 1.45);
+    snapEye();
     updateCamera(0);
     updateEnvironment();
   }

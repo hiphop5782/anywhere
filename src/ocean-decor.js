@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { anemoneGeo, ball, mergeParts, paint, paintBy, urchinGeo } from './ocean-models.js?v=334';
+import { anemoneGeo, ball, mergeParts, paint, paintBy, urchinGeo } from './ocean-models.js?v=335';
 
 // 바닥 장식(산호·해초·다시마·바위) 모양. 모두 바닥(y = 0)에서 위로 자라고 크기는 약 1m 입니다.
 // 꼭짓점 색은 밝게 두고 인스턴스 색으로 물들입니다.
@@ -467,13 +467,13 @@ function blade(w, h, { segs = 8, bend = 0.25, ripple = 0, taper = 0.35, tip = '#
 // 잘피(거머리말)·거북말 풀밭: 넓적한 띠 잎이 한 포기에 여러 장
 export function seagrassGeo() {
   const parts = [];
-  for (let i = 0; i < 7; i++) {
-    const h = 0.55 + hashNoise(i, 5, 1) * 0.5;
+  for (let i = 0; i < 9; i++) {
+    const h = 0.45 + hashNoise(i, 5, 1) * 0.5;
     const a = i * 0.9 + hashNoise(i, 1, 9);
     parts.push(
-      blade(0.07, h, { bend: 0.18 + hashNoise(i, 2, 7) * 0.2, segs: 8, taper: 0.8 }).applyMatrix4(
+      blade(0.03 + hashNoise(i, 7, 2) * 0.014, h, { bend: 0.14 + hashNoise(i, 2, 7) * 0.34, segs: 7, taper: 0.85, tip: '#fff6d8', base: '#8f9a86' }).applyMatrix4(
         new THREE.Matrix4().compose(
-          new THREE.Vector3((hashNoise(i, 3, 3) - 0.5) * 0.1, 0, (hashNoise(i, 4, 4) - 0.5) * 0.1),
+          new THREE.Vector3((hashNoise(i, 3, 3) - 0.5) * 0.2, 0, (hashNoise(i, 4, 4) - 0.5) * 0.2),
           new THREE.Quaternion().setFromEuler(new THREE.Euler((hashNoise(i, 6, 6) - 0.5) * 0.3, a, 0)),
           new THREE.Vector3(1, 1, 1)
         )

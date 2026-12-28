@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=334';
+import { urchinGeo } from './ocean-models.js?v=335';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -1171,37 +1171,25 @@ export function createEventStage(ctx) {
   }
   function buildStation({ pos }) {
     const st = { pos: pos.clone(), cleaners: [], mats: [] };
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#b09676', roughness: 0.95 });
-    const rock = new THREE.Mesh(lump, rockMat);
-    rock.scale.set(1.5, 0.95, 1.3);
-    rock.position.set(pos.x, pos.y + 0.45, pos.z);
-    group.add(rock);
-    st.mats.push(rockMat);
-    // 바위 위 산호·해면 몇 개
-    const deco = ['#ff7a9c', '#ffb347', '#8f6ad8', '#4fd1c5', '#f25f5c', '#ffd166', '#c084fc', '#2dd4bf', '#fb7185'];
-    deco.forEach((col, i) => {
-      const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 });
-      st.mats.push(m);
-      const a = (i / deco.length) * Math.PI * 2 + i;
-      const rr = 0.3 + (i % 3) * 0.35;
-      const x = pos.x + Math.cos(a) * rr * 1.4;
-      const z = pos.z + Math.sin(a) * rr * 1.2;
-      const y = pos.y + 0.45 + 0.95 * Math.sqrt(Math.max(0, 1 - (rr / 1.25) ** 2));
-      if (i % 3 === 1) {
-        // 가지 산호
-        for (let k = 0; k < 4; k++) {
-          const br = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.35, 5), m);
-          br.position.set(x + Math.sin(k * 1.7) * 0.08, y + 0.15, z + Math.cos(k * 1.7) * 0.08);
-          br.rotation.set(Math.sin(k * 2.3) * 0.5, 0, Math.cos(k * 2.3) * 0.5);
-          group.add(br);
-        }
-      } else {
-        const blob = new THREE.Mesh(lump, m);
-        const r = 0.16 + (i % 2) * 0.08;
-        blob.scale.set(r, r * 0.75, r);
-        blob.position.set(x, y, z);
-        group.add(blob);
-      }
+    // 산호가 빼곡히 덮은 바위 하나: 장식 모양은 ocean.js 가 바다 재질(물결 무늬·물빛)을 입혀 만들어 줌
+    const put = (kind, color, x, y, z, sx, sy = sx, sz = sx, lean = 0) => {
+      const m = ctx.decor(kind, color);
+      m.position.set(x, y, z);
+      m.scale.set(sx, sy, sz);
+      m.rotation.set(Math.sin(x * 9) * lean, x * 7 + z * 5, Math.cos(z * 9) * lean);
+      group.add(m);
+      st.mats.push(m.material);
+    };
+    put('rock', '#a8977a', pos.x, pos.y + 0.2, pos.z, 1.7, 1.6, 1.55);
+    put('rock', '#9a8a6c', pos.x + 1.3, pos.y + 0.1, pos.z + 0.5, 0.7, 0.7, 0.8);
+    put('rock', '#b3a284', pos.x - 1.2, pos.y + 0.1, pos.z - 0.6, 0.8, 0.6, 0.7);
+    const deco = [['brain', '#d4b36a'], ['staghorn', '#8aa8f0'], ['clump', '#e88aa0'], ['finger', '#c084fc'], ['cabbage', '#7cc8a0'], ['clump', '#f2a25a'], ['staghorn', '#f0c890'], ['brain', '#a8c078'], ['finger', '#f08a70'], ['cabbage', '#d8b07a'], ['clump', '#9a86e0'], ['fan', '#d0457a'], ['clump', '#e8c65a']];
+    deco.forEach(([kind, col], i) => {
+      const a = i * 2.4;
+      const rr = 0.35 + 0.95 * Math.sqrt(i / deco.length);
+      const y = pos.y + 0.3 + 0.95 * Math.sqrt(Math.max(0, 1 - (rr / 1.5) ** 2));
+      const k = { brain: 0.32, staghorn: 0.75, clump: 0.5, finger: 0.5, cabbage: 0.45, fan: 0.6 }[kind];
+      put(kind, col, pos.x + Math.cos(a) * rr, y - 0.06, pos.z + Math.sin(a) * rr, k * (0.85 + (i % 3) * 0.15), undefined, undefined, 0.35);
     });
     st.top = pos.y + 1.6;
     for (let i = 0; i < 8; i++) {
