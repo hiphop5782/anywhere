@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=334';
+import { LITE, oceanTexture } from './ocean-textures.js?v=335';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -172,6 +172,19 @@ const SWIM_STYLE = {
 };
 
 // ---------- 공용 셰이더: 물결 빛(caustics) + 해초 흔들림 + 물고기 몸 흔들기 ----------
+// 🌊 물빛 안개: 멀수록 붉은빛부터 사라지고, 보는 방향(위는 밝게·아래는 깊게)의 물색에 녹아듦. 배경 물색(ocean.js 의 하늘 공)과 같은 식이라 경계가 안 보임
+export const WATER_FOG = `
+  uniform vec3 uWTop; uniform vec3 uWMid; uniform vec3 uWLow; uniform vec3 uWEat; uniform float uWDense;
+  vec3 waterFog(vec3 col, vec3 world) {
+    vec3 v = world - cameraPosition;
+    float d = length(v);
+    vec3 dir = v / max(d, 1e-4);
+    vec3 w = dir.y > 0.0 ? mix(uWMid, uWTop, smoothstep(0.0, 0.85, dir.y)) : mix(uWMid, uWLow, smoothstep(0.0, 0.6, -dir.y));
+    w += vec3(0.9, 1.0, 0.95) * pow(max(dot(dir, vec3(0.323, 0.924, 0.203)), 0.0), 12.0) * 0.35;
+    w = linearToOutputTexel(vec4(w, 1.0)).rgb;
+    float f = 1.0 - exp(-uWDense * uWDense * d * d);
+    return mix(col * exp(-min(d, 45.0) * uWEat), w, f);
+  }`;
 export function patchOceanMaterial(mat, shared, fx = {}) {
   if (mat.userData.oceanPatched) return mat;
   mat.userData.oceanPatched = true;
@@ -186,6 +199,7 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uCaustic = shared.uCaustic;
+    if (shared.water) Object.assign(shader.uniforms, shared.water);
     shader.uniforms.uSway = { value: sway };
     shader.uniforms.uSwayH = { value: fx.swayH || 1 };
     shader.uniforms.uSwim = { value: swim };
@@ -343,6 +357,7 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
         uniform float uTime; uniform float uCaustic; uniform float uCausticK;
         varying vec3 vOceanW; varying float vOceanUp;
         ${DETAIL_FRAG}
+        ${shared.water ? WATER_FOG : ''}
         float oceanCaustic(vec2 p) {
           float v = 0.0;
           for (int i = 0; i < 3; i++) {
@@ -353,6 +368,12 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
           return pow(v / 3.0, 5.0);
         }`
       )
+      .replace('#include <fog_fragment>', shared.water ? `if (uWDense > 0.0) gl_FragColor.rgb = waterFog(gl_FragColor.rgb, vOceanW);
+#ifdef USE_FOG
+ else {
+#include <fog_fragment>
+ }
+#endif` : '#include <fog_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>
 ${DETAIL_COLOR}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

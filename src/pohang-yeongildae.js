@@ -3,8 +3,8 @@
 // 실제 영일대 바닷가에는 철도가 없음: 해변 열차는 모형에서 다니던 열차에 제대로 된 길을 놓아 준 것.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=334';
-import { makeGroundSampler } from './gyeongbokgung.js?v=334';
+import { rng, canvasTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=335';
+import { makeGroundSampler } from './gyeongbokgung.js?v=335';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 // 전망대 한가운데가 원점, +z 가 바닷가 쪽(영일교 방향)
