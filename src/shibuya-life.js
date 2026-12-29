@@ -1,9 +1,9 @@
 // 시부야의 움직임: 보행 신호가 켜지면 사방에서 한꺼번에 건너는 인파, 신호를 지키는 차(좌측통행), 야마노테선·긴자선 열차
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, boxAt } from './gwanghwamun-gate.js?v=340';
-import { groundY, occ, resample, offsetLine, SCR } from './shibuya-site.js?v=340';
-import { SHIBUYA as D } from './data/shibuya.js?v=340';
+import { rng, canvasTex, boxAt } from './gwanghwamun-gate.js?v=341';
+import { groundY, occ, resample, offsetLine, SCR } from './shibuya-site.js?v=341';
+import { SHIBUYA as D } from './data/shibuya.js?v=341';
 
 const CYCLE = 42, CAR_EW = 10, CAR_NS = 19, WALK0 = 20, WALK1 = 40;
 // 기다리는 모퉁이 [x, z, 가로, 세로]

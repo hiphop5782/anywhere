@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=340';
+import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=341';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -174,7 +174,7 @@ export const EVENT_INFO = {
     end: '🤿 해녀가 다음 자리로 헤엄쳐 가요',
     endDesc: '제주 해녀 문화는 2016년 유네스코 인류무형문화유산이 되었어요. 너무 작은 전복은 잡지 않고, 정해진 때에만 따서 바다를 함께 지켜요.',
     dist: 10,
-    keep: 6.5
+    keep: 4.6, lens: 44, deep: true
   },
   otterlunch: {
     emoji: '🦦',
@@ -197,8 +197,8 @@ export const EVENT_INFO = {
     desc: '얼음 위에 모여 있던 젠투펭귄들이 한꺼번에 바다로 풍덩! 물속에서는 뒤뚱거리던 모습과 딴판으로 빠르게 날아다녀요.',
     end: '🐧 펭귄들이 물 위로 올라갔어요',
     endDesc: '펭귄은 크릴과 작은 물고기를 잡아먹어요. 바다표범 같은 천적이 노리고 있을지 몰라서 여럿이 한꺼번에 뛰어든대요.',
-    dist: 12,
-    keep: 8
+    dist: 14,
+    keep: 12
   },
   hammerschool: {
     emoji: '🦈',
@@ -1280,7 +1280,7 @@ export function createEventStage(ctx) {
       e.said = 1;
       ctx.say('🧽 청소놀래기가 몸을 콕콕 쪼아요', '작은 청소놀래기들이 몸에 붙은 기생충과 죽은 피부를 쪼아 먹어요. 큰 물고기는 잡아먹지 않고 가만히 몸을 맡겨요. 입 안까지 들어가게 해 줄 때도 있어요!');
     }
-    e.focus.lerp(T < 36 ? e.hover : p, 1 - Math.exp(-dt));
+    e.focus.lerp(T < 7 ? v.copy(e.hover).setY(e.hover.y - 1.1) : T < 36 ? e.hover : p, 1 - Math.exp(-dt));
     if (T > 50) {
       drop(o);
       return false;
@@ -1848,7 +1848,7 @@ export function createEventStage(ctx) {
       const s = T - p.delay;
       const o = p.m.group;
       if (s < 0 || p.out) continue;
-      const W = 0.48 * p.wd; // 한 바퀴 13초쯤 = 초속 3.5m 안팎
+      const W = 0.4 * p.wd; // 한 바퀴 16초쯤 = 초속 3m 안팎
       const ang = p.a0 + W * s;
       const dive = smooth(s, 0, 2.6) * (1 - smooth(s, 15, 19));
       const r = p.r + Math.sin(s * 0.7 + p.ph) * 1.2;
@@ -1885,7 +1885,7 @@ export function createEventStage(ctx) {
       _hp.add(o.position);
       n++;
     }
-    if (n) e.focus.lerp(_hp.divideScalar(n), 1 - Math.exp(-1.2 * dt));
+    if (n) e.focus.lerp(_hp.divideScalar(n).lerp(v.set(c.x, e.D, c.z), 0.55), 1 - Math.exp(-1.6 * dt)); // 도는 둘레 전체가 화면에 담기게
     if (T > 6 && !e.whoosh) {
       e.whoosh = 1;
       ctx.sound('whoosh', e.focus, {});
@@ -2064,7 +2064,11 @@ export function createEventStage(ctx) {
       _hp.add(o.position);
       n++;
     }
-    if (n) e.focus.lerp(_hp.divideScalar(n), 1 - Math.exp(-1.5 * dt));
+    if (n) {
+      _hp.divideScalar(n);
+      v.set(e.center.x, _hp.y, e.center.z);
+      e.focus.lerp(_hp.lerp(v, 0.3), 1 - Math.exp(-1.8 * dt));
+    }
     if (cfg.sound) {
       e.talk -= dt;
       if (e.talk < 0) {
