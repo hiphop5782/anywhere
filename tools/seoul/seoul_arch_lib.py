@@ -829,6 +829,8 @@ def drape_osm_highways(
     bridge_min_clearance=6.5,
     abutment_z_fn=None,
     approach_pts=None,
+    road_half_w=None,
+    bridge_max_arch=None,
 ):
     """Clips, finely resamples, drapes above lateral wheel slopes, and bridges OSM roads without discontinuities."""
     if "highway" not in tags or tags.get("tunnel") == "yes" or str(tags.get("layer", "0")).startswith("-"):
@@ -903,7 +905,7 @@ def drape_osm_highways(
         seg_r = resample_polyline_2d(seg, 8.5)
         n_s = len(seg_r)
         if is_br:
-            half_w = ALL_ROAD_WIDTHS[hw] if is_road_type else 1.65
+            half_w = (road_half_w if road_half_w is not None else ALL_ROAD_WIDTHS[hw]) if is_road_type else 1.65
             offset = 0.36 if is_road_type else 0.30
             dx0, dy0 = seg_r[1][0] - seg_r[0][0], seg_r[1][1] - seg_r[0][1]
             ln0 = math.hypot(dx0, dy0) or 1.0
@@ -912,13 +914,16 @@ def drape_osm_highways(
             z0 = _abut_end_z(seg_r[0][0], seg_r[0][1], -dy0 / ln0, dx0 / ln0, half_w, offset)
             z1 = _abut_end_z(seg_r[-1][0], seg_r[-1][1], -dy1 / ln1, dx1 / ln1, half_w, offset)
             arch = 0.0
+            max_arch = bridge_max_arch if bridge_max_arch is not None else 14.0
             for idx in range(1, n_s - 1):
                 u = idx / (n_s - 1)
+                if bridge_max_arch is not None and (u < 0.22 or u > 0.78):
+                    continue
                 x, y = seg_r[idx]
                 z_lin = z0 * (1.0 - u) + z1 * u
                 req = max(water_z + bridge_min_clearance, sample_elev_fn(x, y) + 1.35)
                 if req > z_lin:
-                    arch = max(arch, min(14.0, (req - z_lin) / max(0.32, math.sin(math.pi * u))))
+                    arch = max(arch, min(max_arch, (req - z_lin) / max(0.32, math.sin(math.pi * u))))
             br_pts = []
             for idx, (x, y) in enumerate(seg_r):
                 u = idx / max(1, n_s - 1)
@@ -928,7 +933,7 @@ def drape_osm_highways(
                 br_pts.append((x, y, deck_z))
             add_ribbon_fn(bm_bridges, br_pts, half_w)
         elif is_road_type:
-            half_w = ALL_ROAD_WIDTHS[hw]
+            half_w = road_half_w if road_half_w is not None else ALL_ROAD_WIDTHS[hw]
             rd_pts = []
             for idx, (x, y) in enumerate(seg_r):
                 dx = (seg_r[idx + 1][0] - x) if idx < n_s - 1 else (x - seg_r[idx - 1][0])
@@ -1029,14 +1034,14 @@ def paint_smooth_terrain_bmesh(bm_ter, col_layer, vgrid, water_fn, is_park_fn, w
                     )
         cols = nxt
 
-    vert_col_map = {vgrid[j][i].index: cols[j][i] for j in range(gy) for i in range(gx)}
+    vert_col_map = {vgrid[j][i]: cols[j][i] for j in range(gy) for i in range(gx)}
     for j in range(gy - 1):
         for i in range(gx - 1):
             v00, v10, v11, v01 = vgrid[j][i], vgrid[j][i + 1], vgrid[j + 1][i + 1], vgrid[j + 1][i]
             f = bm_ter.faces.new((v00, v10, v11, v01))
             f.smooth = True
             for loop in f.loops:
-                loop[col_layer] = vert_col_map[loop.vert.index]
+                loop[col_layer] = vert_col_map[loop.vert]
 
 
 def add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl_fn, bm_add_sphere_fn, x, y, z0, sc=1.0, seed=0):

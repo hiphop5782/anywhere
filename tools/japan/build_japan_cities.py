@@ -52,6 +52,12 @@ from seoul_arch_lib import (  # noqa: E402
     _bm_box,
     _pt_in_poly,
 )
+from japan_road_net import (  # noqa: E402
+    build_japan_road_network,
+    clamp_sliver_building_height,
+    create_japan_sidewalk_materials,
+    is_unwanted_park_kiosk,
+)
 from build_kr_expansion import bm_add_cyl, bm_add_sphere  # noqa: E402
 from build_kr_stage2 import build_stage2_water_mesh, stitch_rings, _pt_in_poly_vec  # noqa: E402
 from japan_arch_lib import (  # noqa: E402
@@ -407,6 +413,8 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
                     if sp:
                         inner_polys.append(sp)
         if t.get("waterway") in ("river", "canal") and len(el.get("geometry", [])) >= 2:
+            if t.get("tunnel") in ("yes", "culvert") or str(t.get("layer", "0")).startswith("-") or t.get("covered") == "yes":
+                continue
             rpts = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
             hw = 28.0 if t.get("waterway") == "river" else 10.0
             for idx in range(len(rpts) - 1):
@@ -472,6 +480,9 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
 
     def in_water(x, y):
         return sample_wf(x, y) >= 0.42
+
+    def in_shore_water(x, y):
+        return sample_wf(x, y) >= 0.28
 
     # 160x160 Smooth Carved Terrain
     gx, gy = 160, 160
@@ -592,6 +603,7 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
             prev_l, prev_r = vl, vr
 
     bm_roads, bm_trails, bm_bridges, bm_rails = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    bm_sidewalks = bmesh.new()
     bm_park, bm_lines, bm_bldg, bm_rooftop = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     bm_veh, bm_trunks, bm_leaves = bmesh.new(), bmesh.new(), bmesh.new()
     bm_hero, bm_wheel = bmesh.new(), bmesh.new()
@@ -609,34 +621,41 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
         rng_seed += 1
         add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, x, y, safe_z(x, y), sc=sc, seed=rng_seed)
 
-    # Roads, Railways, Parking
+    # Roads, Sidewalks, Pruned Alleys, Railways (road-first hierarchy)
+    corridors, r_stats = build_japan_road_network(
+        osm.get("elements", []),
+        latlon_to_xy,
+        x_min,
+        x_max,
+        y_min,
+        y_max,
+        park_polys,
+        safe_z,
+        sample_elev,
+        water_z,
+        add_ribbon,
+        bm_roads,
+        bm_sidewalks,
+        bm_trails,
+        bm_bridges,
+        bm_rails,
+        add_railway_track,
+        local_water_z_fn=local_water_z,
+        abutment_z_fn=abutment_z_fn,
+        approach_pts=approach_pts,
+        is_water_fn=in_shore_water,
+    )
+
+    # Surface parking lots
     for el in osm.get("elements", []):
         if el.get("type") != "way" or not el.get("geometry"):
             continue
         t = el.get("tags", {}) or {}
-        pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
-
-        if "highway" in t:
-            drape_osm_highways(
-                t, pts2d, x_min, x_max, y_min, y_max,
-                safe_z, sample_elev, water_z, add_ribbon,
-                bm_roads, bm_trails, bm_bridges, bridge_min_clearance=7.5,
-                abutment_z_fn=abutment_z_fn, approach_pts=approach_pts,
-            )
-
-        if t.get("railway") in ("rail", "light_rail", "monorail", "tram"):
-            if t.get("tunnel") == "yes":
-                continue
-            for seg in clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max):
-                if len(seg) >= 2:
-                    is_rbr = t.get("bridge") == "yes"
-                    r_pts = [(x, y, (max(local_water_z(x, y) + 7.5, sample_elev(x, y)) if is_rbr else safe_z(x, y)) + 0.22) for x, y in resample_polyline_2d(seg, 14.0)]
-                    add_railway_track(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not t.get("service"))
-
-        if t.get("amenity") == "parking" and len(pts2d) >= 4:
+        if t.get("amenity") == "parking" and len(el["geometry"]) >= 4:
+            pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
             poly = pts2d[:-1] if pts2d[0] == pts2d[-1] else pts2d
             cx, cy = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
-            if in_chunk(cx, cy) and not in_water(cx, cy):
+            if in_chunk(cx, cy) and not in_water(cx, cy) and corridors.point_clear(cx, cy, extra=0.0):
                 pz = safe_z(cx, cy) + 0.35
                 try:
                     bm_park.faces.new([bm_park.verts.new((p[0], p[1], pz)) for p in poly])
@@ -645,9 +664,10 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
                 except ValueError:
                     pass
 
-    # Buildings (filter hero exclusion circles + cap vertex density cleanly)
+    # Buildings (strictly conformed to roads & sidewalks; un-fittable alley buildings pruned)
     b_count = 0
     bldg_centroids = {}
+    cand_bldgs = []
     for el in osm.get("elements", []):
         tags = el.get("tags", {}) or {}
         if ("building" not in tags and "building:part" not in tags) or not el.get("geometry"):
@@ -669,6 +689,32 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
         b_xs, b_ys = [p[0] for p in pts_base], [p[1] for p in pts_base]
         if (max(b_xs) - min(b_xs)) < 2.8 or (max(b_ys) - min(b_ys)) < 2.8:
             continue
+        aligned = corridors.align_or_prune_building(pts_base, r_stats)
+        if aligned is None:
+            continue
+        pts_base, cx, cy = aligned
+        if not (x_min <= cx < x_max and y_min <= cy < y_max):
+            continue
+        if in_water(cx, cy) or in_shore_water(cx, cy) or any(sample_wf(px, py) >= 0.30 for px, py in pts_base):
+            continue
+        if any(math.hypot(cx - kx, cy - ky) < kr for kx, ky, kr in clear_zones):
+            continue
+        if key == "jp_tokyo_asakusa" and -85.0 <= cy <= 205.0:
+            if abs(cx - (-640.0 + (cy + 97.0) * 0.068)) < 14.5:
+                continue
+        est_lv = 3.0
+        for hk in ("building:levels", "height"):
+            if hk in tags:
+                try:
+                    est_lv = max(est_lv, float(str(tags[hk]).split()[0].replace("m", "")) * (0.33 if hk == "height" else 1.0))
+                except ValueError:
+                    pass
+        span = (max(p[0] for p in pts_base) - min(p[0] for p in pts_base)) * (max(p[1] for p in pts_base) - min(p[1] for p in pts_base))
+        imp = est_lv * 6.0 + math.sqrt(max(1.0, span)) * 0.25 + (2.0 if "building" in tags else 0.0)
+        cand_bldgs.append((imp, pts_base, cx, cy, tags, el))
+
+    cand_bldgs.sort(key=lambda item: -item[0])
+    for _, pts_base, cx, cy, tags, el in cand_bldgs:
         gx_c, gy_c = int(cx // 6), int(cy // 6)
         if any((ox - cx) ** 2 + (oy - cy) ** 2 < 24.0 for ix in range(gx_c - 1, gx_c + 2) for iy in range(gy_c - 1, gy_c + 2) for ox, oy in bldg_centroids.get((ix, iy), ())):
             continue
@@ -684,6 +730,9 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
         except ValueError:
             raw_h = 0.0
         h = max(4.2, min(310.0, raw_h if raw_h > 3.5 else (levels * 3.5 if levels > 0 else 12.5)))
+        if is_unwanted_park_kiosk(tags, cx, cy, pts_base, h, park_polys):
+            continue
+        h = clamp_sliver_building_height(pts_base, h)
         mat_i = pick_jp_building_mat_index(tags, levels, h, b_count, nm, key)
         try:
             add_extruded_building(bm_bldg, uv_bldg, bm_rooftop, pts_base, cx, cy, cz, h, mat_i, roof_mat_i=6)
@@ -703,8 +752,14 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
             ty = max(y_min + 20, min(pys))
             while ty <= min(y_max - 20, max(pys)) and tree_n < 480:
                 if _pt_in_poly(tx, ty, pp) and not in_water(tx, ty):
-                    if not any(math.hypot(tx - kx, ty - ky) < 16.0 for kx, ky, _ in clear_zones):
-                        add_tree(tx + ((tree_n * 7) % 11) - 5.0, ty + ((tree_n * 13) % 11) - 5.0, sc=1.05)
+                    tx_j = tx + ((tree_n * 7) % 11) - 5.0
+                    ty_j = ty + ((tree_n * 13) % 11) - 5.0
+                    if (
+                        not in_water(tx_j, ty_j)
+                        and not any(math.hypot(tx_j - kx, ty_j - ky) < 16.0 for kx, ky, _ in clear_zones)
+                        and corridors.point_clear(tx_j, ty_j, extra=0.8)
+                    ):
+                        add_tree(tx_j, ty_j, sc=1.05)
                         tree_n += 1
                 ty += step
             tx += step
@@ -790,7 +845,13 @@ def build_japan_city(key, glb_name, half_ext, is_coastal, base_elev, water_z, al
         bpy.context.collection.objects.link(obj)
         return obj
 
+    print(
+        f"  [{key}] road_net: kept={r_stats['roads_kept']} dropped={r_stats['roads_dropped']} "
+        f"sidewalked={r_stats['sidewalked']} trails={r_stats['trails_kept']} | "
+        f"bldgs: ok={r_stats['untouched']} clip={r_stats['clipped']} rm={r_stats['removed']}"
+    )
     finish(bm_roads, f"{key}_Roads", [mat_asphalt])
+    finish(bm_sidewalks, f"{key}_Sidewalks", create_japan_sidewalk_materials())
     finish(bm_trails, f"{key}_Trails", [mat_trail])
     finish(bm_bridges, f"{key}_Bridges", [mat_bridge])
     finish(bm_rails, f"{key}_Rails", rail_mats)
@@ -865,6 +926,9 @@ def upgrade_tokyo_tower_zojoji():
     add_japanese_temple_hall(bm, uv, 253.0, -133.0, zd_z, yaw=math.radians(-78.0), w=42.0, d=30.0, wall_h=12.0, roof_h=12.0, podium_h=2.4)
     add_japanese_gate(bm, uv, 398.0, -166.0, sg_z, yaw=math.radians(-78.0), w=28.7, d=17.6, total_h=21.0, mat_wall=3, mat_col=3, tiers=2)
 
+    for old_obj in list(bpy.data.objects):
+        if old_obj.name == "tokyo_tower_Zojoji" or old_obj.name.startswith("tokyo_tower_Zojoji."):
+            bpy.data.objects.remove(old_obj, do_unlink=True)
     mesh = bpy.data.meshes.new("ZojojiHistorical_Mesh")
     bm.to_mesh(mesh)
     bm.free()

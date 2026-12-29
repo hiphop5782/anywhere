@@ -691,6 +691,19 @@ body:-webkit-full-screen {
   color: #0b132b;
 }
 
+.globe-city-btn.city-wx-btn {
+  border-color: rgba(147, 197, 253, 0.52);
+  background: rgba(59, 130, 246, 0.16);
+  color: #e0f2fe;
+}
+
+.globe-city-btn.city-wx-btn.active {
+  background: linear-gradient(135deg, #60a5fa, #38bdf8);
+  border-color: #bae6fd;
+  color: #07101f;
+  font-weight: 700;
+}
+
 .globe-typhoon-stages {
   display: flex;
   flex-wrap: wrap;
