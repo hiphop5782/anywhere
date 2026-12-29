@@ -8,10 +8,10 @@
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=337';
-import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=337';
-import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=337';
-import { addChunkInfill } from './seoul-infill.js?v=337';
+import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=338';
+import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=338';
+import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=338';
+import { addChunkInfill } from './seoul-infill.js?v=338';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 const [RX0, RX1, RZ0, RZ1] = BUSAN_CORE_RECT;

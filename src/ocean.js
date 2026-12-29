@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=337';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=337';
-import { createReefLife } from './ocean-life.js?v=337';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=337';
-import * as DECOR from './ocean-decor.js?v=337';
-import { createOceanAudio } from './ocean-audio.js?v=337';
-import { LITE } from './ocean-textures.js?v=337';
-import { createBehavior } from './ocean-behavior.js?v=337';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage } from './ocean-events.js?v=337';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=337';
-import { fitOneLine } from './tour-ui.js?v=337';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=337';
-import { createOceanDex } from './ocean-dex.js?v=337';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=338';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=338';
+import { createReefLife } from './ocean-life.js?v=338';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=338';
+import * as DECOR from './ocean-decor.js?v=338';
+import { createOceanAudio } from './ocean-audio.js?v=338';
+import { LITE } from './ocean-textures.js?v=338';
+import { createBehavior } from './ocean-behavior.js?v=338';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=338';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=338';
+import { fitOneLine } from './tour-ui.js?v=338';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=338';
+import { createOceanDex } from './ocean-dex.js?v=338';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -2042,7 +2042,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       }
       watch.last.copy(p);
       const aim = aimAt(watch.aim);
-      cardShift = THREE.MathUtils.damp(cardShift, el.fact.classList.contains('show') && canvas.width > canvas.height ? 0.11 : 0, 0.8, dt);
+      cardShift = THREE.MathUtils.damp(cardShift, el.fact.classList.contains('show') && canvas.width > canvas.height ? 0.11 * Math.min(1, camera.fov / 64) : 0, 0.8, dt);
       if (!pointer) steer(aim.yaw - cardShift, Math.max(aim.pitch, -0.48), TURN_WATCH, dt); // 다가가며 내려가는 동안 바닥만 비추지 않게
       tmp.copy(p).sub(pos);
       const d = tmp.length();
@@ -2397,7 +2397,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     scene.fog = new THREE.FogExp2(site.water.mid, site.water.fog);
     buildScene();
     const extra = loadSiteModels(site.creatures.map((c) => c.id));
-    if (SITE_EVENTS[site.id]?.includes('haenyeo')) loadSiteModels(['haenyeo']); // 해녀 물질 사건에 나올 사람 모델
+    loadSiteModels(eventCreatures(site.id)); // 사건에만 나오는 손님(독도 돌고래, 제주 해녀 등)도 제 모델로
     if (extra) {
       // GLB 가 아직이면 이 바다에 사는 생물만 받는 대로 다시 만듦
       const entered = site;
@@ -3068,7 +3068,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       if (!found.has(c.id) || !dex.metToday(c.id)) {
         tmp.copy(g.position).project(camera);
         const onScreen = tmp.z < 1 && Math.abs(tmp.x) < 0.9 && Math.abs(tmp.y) < 0.9;
-        c.seen = onScreen && g.position.distanceTo(pos) < c.data.see ? c.seen + frameDt : 0;
+        c.seen = onScreen && canSee(c, g.position.distanceTo(eye)) ? c.seen + frameDt : 0;
         if (c.seen > 0.6 && !found.has(c.id)) {
           found.add(c.id);
           saveFound();
@@ -3152,12 +3152,37 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     turnV.yaw = turnV.pitch = turnV.ffYaw = turnV.ffPitch = drag.yaw = drag.pitch = keyTurn = travelV = 0;
     turnV.was = false;
   }
+  // 눈에 정말 보이는지: 거리, 물빛에 흐려진 정도, 화면에서의 크기, 언덕에 가렸는지
+  function canSee(c, d) {
+    if (d > c.data.see || d * (scene.fog?.density || 0) > 1.25 || bodySpan(c) / d < 0.045) return false;
+    const p = c.model.group.position;
+    for (let k = 1; k < 5; k++) {
+      const f = k / 5;
+      if (floorY(eye.x + (p.x - eye.x) * f, eye.z + (p.z - eye.z) * f) > eye.y + (p.y - eye.y) * f + 0.1) return false;
+    }
+    return true;
+  }
+  // 친구 몸길이(m): 무리면 무리 전체의 폭. 한 번만 잼
+  const spanBox = new THREE.Box3();
+  function bodySpan(c) {
+    if (c.span === undefined) {
+      spanBox.setFromObject(c.model.group).getSize(tmp2Span);
+      c.span = Number.isFinite(tmp2Span.x) && tmp2Span.x >= 0 ? Math.max(tmp2Span.x, tmp2Span.y, tmp2Span.z) : 1;
+    }
+    return c.span;
+  }
+  const tmp2Span = new THREE.Vector3();
   // 화각: 여행 모드에서는 조금 좁혀 영상처럼 담고, 친구 앞에서는 아주 천천히 더 다가간 듯이
   function updateLens(dt) {
     let goal = FOV;
     if (showMode) {
       goal = 64;
-      if (watch && (watch.arrived || !watch.tour)) goal = THREE.MathUtils.clamp(52 + watch.c.data.see * 0.5, 54, 66);
+      if (stage?.current) goal = EVENT_INFO[stage.current.kind]?.lens ?? 50;
+      else if (watch && (watch.arrived || !watch.tour)) {
+        // 몸길이가 화면 너비의 3분의 1쯤 차게 망원으로 당김 (작은 친구도 무늬까지 보이게)
+        const d = Math.max(0.8, watch.c.model.group.position.distanceTo(eye));
+        goal = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(2 * Math.atan(bodySpan(watch.c) / (1.15 * d))), 38, 66);
+      }
     } else if (autoSwim && watch) goal = 66;
     // 천천히 시작해 천천히 멈추는 줌
     const want = THREE.MathUtils.clamp((goal - camera.fov) * 0.45, -2.2, 2.2);
