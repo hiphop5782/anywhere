@@ -2,7 +2,8 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=335';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=336';
+import { routeUrl } from './page-meta.js?v=336';
 import {
   detectTourLocale,
   setTourLocale,
@@ -10,8 +11,8 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=335';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=335';
+} from './data/tour-i18n.js?v=336';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=336';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -1400,13 +1401,13 @@ export function createLandmarkTour({
 
   function buildShareUrl() {
     const params = new URLSearchParams();
-    params.set('tour', 'landmark');
+    params.set('tour', 'cities');
     if (group !== 'all') params.set('group', group);
     const lm = playlist[lmIdx];
     if (lm) params.set('id', lm.id);
     if (locale !== 'ko') params.set('lang', locale);
     if (new URLSearchParams(location.search).get('lite') === '1') params.set('lite', '1');
-    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    return routeUrl('city', params.toString());
   }
 
   function refreshLocaleUi(nextLoc = detectTourLocale()) {

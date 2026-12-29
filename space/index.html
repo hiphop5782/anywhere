@@ -2,28 +2,30 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D 우주 여행 — 어디든 탐험대</title>
 <meta name="description" content="태양과 행성, 일식·혜성·탐사선까지 3D로 탐험하는 우리 태양계 여행">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="canonical" href="https://anywhere.sysout.co.kr/space">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="어디든 탐험대">
 <meta property="og:title" content="3D 우주 여행 — 어디든 탐험대">
 <meta property="og:description" content="태양과 행성, 일식·혜성·탐사선까지 3D로 탐험하는 우리 태양계 여행">
-<meta property="og:image" content="https://solar.sysout.co.kr/og/space.jpg">
+<meta property="og:image" content="https://anywhere.sysout.co.kr/og/space.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://solar.sysout.co.kr/space">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3D 우주 여행 — 어디든 탐험대">
 <meta name="twitter:description" content="태양과 행성, 일식·혜성·탐사선까지 3D로 탐험하는 우리 태양계 여행">
-<meta name="twitter:image" content="https://solar.sysout.co.kr/og/space.jpg">
-<!-- TV 리모컨으로 짧게 치는 바로가기: solar.sysout.co.kr/space → 우주 여행 모드로 바로 들어감 -->
-<meta http-equiv="refresh" content="0; url=/?tour=space">
+<meta name="twitter:image" content="https://anywhere.sysout.co.kr/og/space.jpg">
+<!-- anywhere.sysout.co.kr/space : 보던 화면 정보(m·z·tour…)가 붙어 있으면 그대로, 없으면 여행 모드로 앱을 엶 -->
 <script>
-  var extra = location.search ? '&' + location.search.slice(1) : '';
-  location.replace('/?tour=space' + extra);
+  var q = location.search.slice(1);
+  var saved = /(^|&)(m|mode|z|tour|sl|sel|v|cam)=/.test(q);
+  location.replace('/app.html?' + (saved ? q : 'tour=space' + (q ? '&' + q : '')) + location.hash);
 </script>
 </head>
 <body style="background:#050816;color:#fff;font:24px sans-serif;text-align:center;padding-top:40vh">
-우주로 떠나는 중… <a href="/?tour=space" style="color:#9fb8ff">안 넘어가면 여기</a>
+우주로 떠나는 중… <a href="/app.html?tour=space" style="color:#9fb8ff">안 넘어가면 여기</a>
 </body>
 </html>

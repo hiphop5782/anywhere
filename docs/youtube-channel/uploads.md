@@ -73,7 +73,7 @@
 1:07:09 🦎 갈라파고스 화산섬 — 친구 13마리
 
 바다마다 따로 보기는 🐠 바다 여행 재생목록에 있어요.
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #틀어두기
 ```
@@ -141,7 +141,7 @@
 4:58 🐟 고등어 떼
 5:13 🌞 개복치
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #독도
 ```
@@ -205,7 +205,7 @@
 5:04 🐡 혹돔
 5:18 🦑 갑오징어
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #제주
 ```
@@ -254,7 +254,7 @@
 1:48 🐢 자라
 2:02 🐟 잉어
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #한강
 ```
@@ -330,7 +330,7 @@
 8:04 🐡 가시복
 8:42 🥒 해삼
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #산호초
 ```
@@ -401,7 +401,7 @@
 5:39 🎨 트리거피시
 5:54 🦋 나비고기
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #오키나와
 ```
@@ -453,7 +453,7 @@
 2:05 🐟 남극빙어
 2:49 🐋 혹등고래
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #남극
 ```
@@ -514,7 +514,7 @@
 4:48 🐟 자이언트 블랙시배스
 5:05 🦇 박쥐가오리
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #다시마숲
 ```
@@ -585,7 +585,7 @@
 7:00 🐋 고래상어
 7:21 🎨 트리거피시
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #몰디브
 ```
@@ -633,7 +633,7 @@
 1:48 🐟 나일농어
 2:09 🐢 나일자라
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #나일강
 ```
@@ -701,7 +701,7 @@
 6:02 🐟 전갱이(트레발리) 떼
 6:14 🐍 곰치
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #하와이
 ```
@@ -750,7 +750,7 @@
 1:59 🐉 피라루쿠
 2:30 ⚡ 전기뱀장어
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #아마존
 ```
@@ -821,7 +821,7 @@
 7:34 👑 황제엔젤피시
 7:56 🔨 귀상어(망치상어)
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #홍해
 ```
@@ -881,7 +881,7 @@
 5:24 🔨 귀상어(망치상어)
 7:19 🐧 갈라파고스펭귄
 
-👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr
+👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea
 
 #어린이 #바다동물 #3D탐험 #어디든탐험대 #갈라파고스
 ```

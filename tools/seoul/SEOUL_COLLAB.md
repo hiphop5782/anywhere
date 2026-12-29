@@ -82,7 +82,7 @@ from joseon_gates import make_gate_materials, add_ornate_joseon_gate
 2. **기존 GLB 파일 소유권**:
    - 기존 `src/assets/models/` 내 Gemini 관리 GLB(`seoul-tower.glb`, `namsan-*.glb`, `kr-*.glb` 및 기존 `city-*.glb`)는 사전 합의 없이 덮어쓰지 않습니다.
    - 새 지역은 새 청크 파일 `src/assets/models/city-<region>-<district>.glb` 로 추가하세요.
-3. **`src/city.js`·`index.html`·`src/main.js` 수정 일원화**:
+3. **`src/city.js`·`app.html`·`src/main.js` 수정 일원화**:
    - Claude는 새 청크 GLB 및 `src/seoul-terrain.js`만 수정·커밋하고, `SEOUL_STREAM_CHUNKS`·`CITY_FAST_SPOTS` 등록과 캐시 무효화 쿼리(`?v=134` → `?v=137` 등)는 통합 단계에서 Gemini가 일괄 반영합니다.
 4. **최종 검증 필수**:
    - `node --check src/city.js` 및 `node --check src/main.js`

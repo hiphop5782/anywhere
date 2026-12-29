@@ -8,16 +8,18 @@
 ## 1. 기술 스택 및 배포 구조
 - **프론트엔드**: 순수 HTML / CSS / JavaScript (ES Modules, 빌드 도구 없음)
 - **3D 엔진**: Three.js (`0.170.0`, `importmap`으로 CDN 로드 — `OrbitControls`, `CSS2DRenderer`)
-- **호스팅 / 도메인**: GitHub Pages + 커스텀 도메인 `https://solar.sysout.co.kr` (`CNAME`)
+- **호스팅 / 도메인**: GitHub Pages + 커스텀 도메인 `https://anywhere.sysout.co.kr` (`CNAME`)
 - **자동 배포**: [.github/workflows/deploy.yml](.github/workflows/deploy.yml)
-  - `deploy` 브랜치에 push되면 `index.html`, `styles.css`, `CNAME`, `src/`만 `_site/`로 모아 GitHub Pages에 자동 배포합니다.
+  - `deploy` 브랜치에 push되면 `index.html`, `app.html`, `styles.css`, `CNAME`, `src/`만 `_site/`로 모아 GitHub Pages에 자동 배포합니다.
   - **작업 규칙**: `main`에서 개발/커밋 후 `deploy` 브랜치로 병합하여 push합니다.
-  - **캐시 주의**: GitHub Pages + Cloudflare 앞단 캐시(최대 10분) 때문에 코드 수정 시 `index.html`과 `src/main.js`·`src/events.js`의 import 쿼리 문자열(`?v=17` 등)을 함께 올려주는 것이 좋습니다.
+  - **캐시 주의**: GitHub Pages + Cloudflare 앞단 캐시(최대 10분) 때문에 코드 수정 시 `app.html`과 `src/main.js`·`src/events.js`의 import 쿼리 문자열(`?v=17` 등)을 함께 올려주는 것이 좋습니다.
 
 ---
 
 ## 2. 파일 구성
-- [index.html](index.html) — 상단 HUD, 우측 설명 카드, 지구 하늘 별자리 패널, 우주 체험 배너, 하단 행성 도크
+- **주소 구조**: `/`([index.html](index.html), 메인페이지) → `/space`·`/sea`·`/cities`. 각 폴더의 `index.html`은 미리보기 태그만 담고 앱([app.html](app.html))으로 넘기며, 앱은 화면이 바뀔 때마다 주소창을 해당 경로로 바꿈(`src/page-meta.js` `routeUrl`). `/landmarks`와 `/s/*.html`, `/?m=…` 같은 옛 주소도 계속 열림
+- **메인페이지 그림**: `home/*.webp` 는 앱의 3D 모델을 구운 것. 섬·건물 배치는 `tools/home/render.js` 에서 고치고 `node tools/home/render.mjs` 로 다시 구움. 그림 모양대로 누르는 영역은 `index.html` 의 `.hit` clip-path
+- [app.html](app.html) — 상단 HUD, 우측 설명 카드, 지구 하늘 별자리 패널, 우주 체험 배너, 하단 행성 도크
 - [styles.css](styles.css) — `Jua` + `Noto Sans KR` 폰트, 유리 질감 UI, 반응형 레이아웃 (`--hud-bottom` 동적 계산)
 - [src/main.js](src/main.js) — 3D 씬, 태양 점광원(`PointLight`) 실시간 그림자, 소행성대, 실제 천구 좌표 별자리, 지구 하늘 보기, 전체화면(`requestFullscreen`) 처리
 - [src/textures.js](src/textures.js) — 외부 이미지 없이 캔버스로 생성하는 태양·행성·구름·토성 고리(카시니 간극) 절차적 텍스처
@@ -26,8 +28,8 @@
 - [src/data/countries.js](src/data/countries.js) — 나라별 위도·경도 데이터 (`한국`, `미국`, `영국`, `호주`, `북극권`, `적도`)
 - [src/events.js](src/events.js) — 7가지 `✨ 우주 체험` 시뮬레이션 컨트롤러
 - [src/planet-look.js](src/planet-look.js) — 태양계 화면의 행성 겉모습(v204, 클로드). 행성·위성 무늬를 GPU 셰이더로 시작할 때 한 번 구워 씀(3D 노이즈라 이음매·극 찌그러짐 없음, 외부 사진 없음). 지구·달만 three.js 예제 사진(지구본 모드와 같은 것) + 밤 도시 불빛. 대기 테두리 빛, 끓는 태양 표면과 구 모양 코로나, 토성 고리(C·B·A 고리, 카시니·엥케 간극)와 고리↔행성 그림자는 계산으로 그림. 그림자 맵은 일식에 필요한 지구·달만 씀(위성 그림자가 큰 검은 구멍처럼 보이던 문제). TV(`lite`)는 큰 행성만 1024 크기로 굽고 작은 위성은 예전 그림
-- [src/space-tour.js](src/space-tour.js) — 🌌 우주 순회 모드(v204, 클로드). 메뉴 '📺 우주 순회 모드', TV 메뉴 첫 줄, 주소 `/?tour=space`(바로가기 `/space`). 전체 → 태양·행성을 하나씩 천천히 돌아보며 이름·설명, 두 행성마다 우주 체험 하나(일식은 땅에서 본 뒤 우주에서, 혜성·탐사선·보이저는 카메라가 따라감). `REAL_EVENTS`(실제 일식·월식 날짜)와 `SHOWERS`(해마다 유성우)에서 10일 안에 일어나는 게 있으면 그 체험을 먼저 보여 주고, 왼쪽 위에 60일 안의 '실제 우주 소식'을 띄움. 이벤트 쪽은 events.js `getFocus()`(움직이는 것 위치)만 씀
-- [src/landmark-tour.js](src/landmark-tour.js) — 🏛️ 명소 순회 모드(v205, 제미니). 메뉴 '📺 명소 순회 모드', 지구본 '명소 보기'/'기능 버튼', 도시 모드 하단 바, TV 메뉴, 주소 `/?tour=landmark&group=all|trad|kr|world&id=<명소id>`(바로가기 `/landmarks`). 4개 테마(전체·전통 유산·한국 도시·세계 9대 명소)별로 GLB 로드 완료까지 부드러운 암전 전환 후 명소 내 다중 포인트 드론 궤도 비행 + 마지막 스폿 자동 야경 전환 + 자막 카드 + ◀/⏸/▶/🌙/Esc/Space/방향키 지원.
+- [src/space-tour.js](src/space-tour.js) — 🌌 우주 순회 모드(v204, 클로드). 메뉴 '📺 우주 순회 모드', TV 메뉴 첫 줄, 주소 `/space`. 전체 → 태양·행성을 하나씩 천천히 돌아보며 이름·설명, 두 행성마다 우주 체험 하나(일식은 땅에서 본 뒤 우주에서, 혜성·탐사선·보이저는 카메라가 따라감). `REAL_EVENTS`(실제 일식·월식 날짜)와 `SHOWERS`(해마다 유성우)에서 10일 안에 일어나는 게 있으면 그 체험을 먼저 보여 주고, 왼쪽 위에 60일 안의 '실제 우주 소식'을 띄움. 이벤트 쪽은 events.js `getFocus()`(움직이는 것 위치)만 씀
+- [src/landmark-tour.js](src/landmark-tour.js) — 🏛️ 명소 순회 모드(v205, 제미니). 메뉴 '📺 명소 순회 모드', 지구본 '명소 보기'/'기능 버튼', 도시 모드 하단 바, TV 메뉴, 주소 `/cities?group=all|trad|kr|world&id=<명소id>`(옛 `/landmarks`도 연결). 4개 테마(전체·전통 유산·한국 도시·세계 9대 명소)별로 GLB 로드 완료까지 부드러운 암전 전환 후 명소 내 다중 포인트 드론 궤도 비행 + 마지막 스폿 자동 야경 전환 + 자막 카드 + ◀/⏸/▶/🌙/Esc/Space/방향키 지원.
 
 ---
 
