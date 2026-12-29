@@ -198,6 +198,11 @@ const recorder = `(async () => {
     audio: { suppressLocalAudioPlayback: false },
     preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', systemAudio: 'include'
   });
+  await new Promise((r) => setTimeout(r, 1500)); // 화면 크기가 다 바뀐 다음에 녹화 시작
+  if (innerHeight !== screen.height || innerWidth !== screen.width) {
+    log('! 창 ' + innerWidth + 'x' + innerHeight + ' 가 모니터 ' + screen.width + 'x' + screen.height + ' 를 다 못 채움');
+    throw new Error('창 크기가 모니터와 다름 — 녹화 취소');
+  }
   const v = stream.getVideoTracks()[0].getSettings();
   log('화면 ' + v.width + 'x' + v.height + ' @' + v.frameRate + 'fps, 소리 트랙 ' + stream.getAudioTracks().length);
   const mime = ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
@@ -261,7 +266,22 @@ const recorder = `(async () => {
   }, 200);
   return mime;
 })()`;
-console.log('녹화 형식:', await evaluate(recorder));
+// 페이지 전체화면을 먼저 켜야 '탭 공유 중' 알림줄이 안 생김 (생기면 화면이 56px 줄고 맨 아래에 찌꺼기 띠가 녹화됨)
+await send('Page.bringToFront');
+for (let i = 0; i < 6; i++) {
+  const fs1 = await evaluate("document.fullscreenElement ? 'ok' : document.documentElement.requestFullscreen().then(() => 'ok', (e) => String(e))");
+  if (fs1 === 'ok') break;
+  console.log('  · 전체화면 다시 시도:', fs1);
+  await new Promise((r) => setTimeout(r, 1000));
+}
+await new Promise((r) => setTimeout(r, 1000));
+try {
+  console.log('녹화 형식:', await evaluate(recorder));
+} catch (e) {
+  console.log('! 녹화 실패:', e.message.slice(0, 300));
+  chrome.kill();
+  process.exit(1);
+}
 await finished;
 const mb = (fs.statSync(outFile).size / 1e6).toFixed(1);
 const orderFile = path.join(outDir, 'logs/meet-order-final.json');

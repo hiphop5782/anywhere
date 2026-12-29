@@ -1239,112 +1239,275 @@ def build_nudibranch():
 # ---------------------------------------------------------------- 게
 #   노드: body(등딱지·눈자루·입), legL0~3·legR0~3(엉덩이 관절), clawL·clawR(어깨 관절, 집게 몸통+고정 손가락),
 #   pinchL·pinchR(움직이는 손가락, 경첩 관절). ocean-models.js 에서 pinch 를 claw 아래로 옮겨 붙여 함께 움직임
-@species
-def build_crab():
+# 게 한 마리: 각진 등딱지(홈·옆 가시), 마디로 나뉜 납작한 다리, 두툼한 집게. 꽃게류(crab)와 참게(mittencrab)가 함께 씀
+def crab_shape(o):
+    """등딱지 윤곽(오른쪽 반, 앞 가운데 → 뒤 가운데)을 각도 순서로 촘촘히."""
+    half = catmull([(x, y, 0) for x, y in o['outline']], 57)
+    pts = [Vector((p.x, p.y, 0)) for p in half]
+    for bx, by, r, ln in o['teeth']:  # 옆·이마 가시: 윤곽을 바깥으로 뾰족하게 당김
+        b = Vector((bx, by, 0))
+        for i, p in enumerate(half):
+            d = (Vector((p.x, p.y, 0)) - b).length
+            if d < r:
+                q = Vector((p.x * 0.8, p.y + 0.02, 0)).normalized()
+                pts[i] = pts[i] + q * ln * (1 - d / r)
+    pts[0].x = pts[-1].x = 0
+    return pts + [Vector((-p.x, p.y, 0)) for p in reversed(pts[1:-1])]
+
+
+def crab_groove(x, y):
+    """등딱지 홈(H 자 모양)의 깊이 0~1. x, y 는 등딱지 반너비·반길이로 나눈 값. numpy 배열도 됨."""
+    ax = np.abs(x)
+    neck = np.exp(-((y - (0.12 + 0.5 * (ax - 0.25))) / 0.055) ** 2) * smooth(0.16, 0.3, ax) * smooth(0.85, 0.6, ax)
+    mid = np.exp(-((ax - 0.24) / 0.045) ** 2) * smooth(-0.72, -0.5, y) * smooth(0.25, 0.05, y)
+    bar = np.exp(-((y + 0.12) / 0.045) ** 2) * smooth(0.3, 0.18, ax)
+    front = np.exp(-(ax / 0.035) ** 2) * smooth(0.45, 0.8, y)
+    return np.clip(neck + mid * 0.9 + bar * 0.8 + front * 0.7, 0, 1)
+
+
+def crab_body(sid, o):
+    c = {k: C(v) for k, v in o['col'].items()}
+    HX, HY = o['half']
+
     def shell_tx(U, K, N):
-        col = mix(C('#b93a10'), C('#8a2a0c'), smooth(0.3, 0.75, N))
-        spots = np.sin(U * 70 + N * 6) * np.sin(K * 60 + N * 5) > 0.72
-        col = np.where(spots[..., None], mix(col, C('#f2a066'), 0.75), col)
-        rim = smooth(0.38, 0.5, np.abs(U - 0.5))
-        return mix(col, C('#e07a3c'), rim * 0.5)
+        x, y = (U * 2 - 1), (K * 2 - 1)
+        N2 = fbm_like(U, K, N)
+        col = mix(c['shell'], c['dark'], smooth(0.35, 0.75, N))
+        col = mix(col, c['light'], smooth(0.62, 0.9, N2) * 0.45)
+        edge = smooth(0.72, 1.0, np.sqrt(x ** 2 + y ** 2))
+        col = mix(col, c['light'], edge * 0.35)
+        col = mix(col, c['dark'] * 0.55, crab_groove(x, y) * 0.65)
+        grain = np.random.default_rng(5).normal(0, 1, U.shape)  # 오톨도톨한 알갱이
+        return col * (1 + 0.035 * np.clip(grain, -2, 2))[..., None]
 
-    def leg_tx(U, K, N):
+    def seg_tx(U, K, N):
         up = up_of(U)
-        col = mix(C('#c2410c'), C('#8f2d0a'), smooth(-0.2, 0.7, up))
-        col = mix(col, C('#f0a070'), smooth(-0.3, -0.8, up) * 0.6)  # 다리 아랫면은 밝음
-        joint = np.exp(-((K - 0.42) / 0.025) ** 2) + np.exp(-((K - 0.7) / 0.022) ** 2)
-        col = mix(col, C('#5c1d08'), np.clip(joint, 0, 1) * 0.7)
-        col = mix(col, C('#2a1408'), smooth(0.86, 0.95, K))  # 발끝은 까맣고 뾰족
-        return col
+        col = mix(c['shell'], c['dark'], smooth(0.3, 0.75, N))
+        col = mix(col, c['belly'], smooth(-0.35, -0.9, up) * 0.6)
+        band = smooth(0.35, 0.65, np.sin(K * 11 + N * 2.5)) * o['banded']
+        col = mix(col, c['light'], band * 0.4)
+        ends = smooth(0.09, 0.0, K) + smooth(0.92, 1.0, K)
+        return mix(col, c['light'], np.clip(ends, 0, 1) * 0.55)  # 마디 끝은 밝은 관절막
 
-    sm = mt('crab_shell', tex('crab_shell', shell_tx, 512, seed=43), rough=0.38, spec=0.65)
-    bm_ = mt('crab_belly', col='#f4c49a', rough=0.5)
-    lm = mt('crab_leg', tex('crab_leg', leg_tx, 128, 256, seed=44), rough=0.45, spec=0.6)
-    tm = mt('crab_tip', col='#24140c', rough=0.3, spec=0.7)
+    def tip_tx(U, K, N):
+        col = mix(c['shell'], c['dark'], smooth(0.3, 0.8, N))
+        return mix(col, c['tip'], smooth(0.35, 0.8, K))
 
-    # 등딱지: 앞이 넓고 뒤가 좁은 부채꼴, 위는 볼록, 아래는 납작. 등에 오톨도톨한 혹
-    cara = sphere('cara', (0, 0, 0.1), (0.17, 0.12, 0.052), 48, 24)
+    def claw_tx(U, K, N):
+        up = up_of(U)
+        col = mix(c['claw'], c['dark'], smooth(0.45, 0.85, N) * 0.7)
+        col = mix(col, c['belly'], smooth(-0.1, -0.85, up) * 0.75)
+        knob = np.sin(U * 75 + N * 6) * np.sin(K * 48 + N * 6)
+        return mix(col, c['light'], smooth(0.72, 0.95, knob) * 0.45)
 
-    def cara_def(p):
-        y = p.y / 0.12
-        wide = 1 + 0.22 * max(0.0, y) - 0.12 * max(0.0, -y)
-        x = p.x * wide
-        yy = p.y * (0.82 if p.y > 0 else 1.0)  # 앞쪽은 살짝 납작하게 잘린 모양
-        z = p.z - 0.1
-        z = z * (0.35 if z < 0 else 1.0)
-        if z > 0:
-            z += 0.004 * math.sin(p.x * 90) * math.sin(p.y * 80) + 0.012 * (1 - (p.x / 0.17) ** 2) * (1 - abs(y))
-            z -= 0.008 * math.exp(-(p.x / 0.02) ** 2) * max(0.0, y)  # 가운데 홈
-        return (x, yy, z + 0.1)
-    deform(cara, cara_def)
-    planar_uv(cara, 0, 1)
+    R = o['rough']
+    sm = mt(f'{sid}_shell', tex(f'{sid}_shell', shell_tx, 768, seed=43), rough=R, spec=0.45)
+    bm_ = mt(f'{sid}_belly', col=o['col']['belly'], rough=0.6)
+    lm = mt(f'{sid}_leg', tex(f'{sid}_leg', seg_tx, 256, seed=44), rough=R + 0.05, spec=0.4)
+    dm = mt(f'{sid}_tip', tex(f'{sid}_tip', tip_tx, 128, 256, seed=45), rough=0.4, spec=0.5)
+    cm = mt(f'{sid}_claw', tex(f'{sid}_claw', claw_tx, 512, seed=46), rough=R, spec=0.45)
+    tooth_m = mt(f'{sid}_tooth', col='#c9a987', rough=0.5)
+    eye_m = mt(f'{sid}_eye', col='#17100b', rough=0.3, spec=0.5)
+
+    # ---- 등딱지: 가장자리에서 꺾여 배 쪽으로 말려 들어감
+    rim = crab_shape(o)
+    nr = len(rim)
+    tops, unders = 13, 4
+    Z0, H = 0.098, o['dome']
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new('UVMap')
+    mid = Vector((0, -0.004, 0))
+
+    def top_h(x, y, r):
+        g = float(crab_groove(np.array(x / HX), np.array(y / HY)))
+        bump = 0.0022 * math.sin(x * 118 + 1) * math.sin(y * 104)
+        return H * max(0.0, 1 - r ** 2.3) ** 0.62 - (g * 0.0075 - bump) * (1 - r ** 6)
+
+    rings = []
+    for i in range(1, tops + 1):
+        r = (i / tops) ** 0.85
+        rings.append([bm.verts.new((*(mid + (p - mid) * r).xy, Z0 + top_h(*(mid + (p - mid) * r).xy, r))) for p in rim])
+    for i in range(1, unders + 1):
+        r = 1 - 0.13 * i
+        rings.append([bm.verts.new((*(mid + (p - mid) * r).xy, Z0 - 0.036 * math.sin(i / unders * math.pi / 2))) for p in rim])
+    c0 = bm.verts.new((0, mid.y, Z0 + top_h(0, mid.y, 0)))
+    c1 = bm.verts.new((0, mid.y, Z0 - 0.038))
+    for j in range(nr):
+        k = (j + 1) % nr
+        bm.faces.new((c0, rings[0][k], rings[0][j]))
+        for a, b in zip(rings, rings[1:]):
+            bm.faces.new((a[j], a[k], b[k], b[j]))
+        bm.faces.new((c1, rings[-1][j], rings[-1][k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    for f in bm.faces:
+        for lp in f.loops:
+            lp[uvl].uv = (lp.vert.co.x / HX / 2 + 0.5, lp.vert.co.y / HY / 2 + 0.5)
+    cara = new_obj('cara', bm)
     finish(cara, sm, bm_)
-    mat_by(cara, lambda c, n: 1 if n.z < -0.35 else 0)
+    mat_by(cara, lambda q, n: 1 if n.z < -0.55 else 0)
     parts = [cara]
-    # 등딱지 옆 가장자리 가시 (앞쪽 옆)
+
+    # 배딱지(접힌 꼬리)와 입 덮개
+    flap = sphere('flap', (0, -0.045, 0.0655), (0.034, 0.045, 0.0045), 16, 8)
+    finish(flap, bm_)
+    parts.append(flap)
+    ex, ey = o['eye']
     for s in (-1, 1):
-        for i in range(5):
-            f = i / 4
-            ang = math.radians(28 + f * 48)
-            bx = s * 0.17 * 1.2 * math.sin(ang) * 0.96
-            by = 0.12 * 0.82 * math.cos(ang) * 0.96
-            out = Vector((s * math.sin(ang), math.cos(ang) * 0.6, 0.05)).normalized()
-            spike = cone(f'tooth{s}{i}', (bx, by, 0.1), (bx + out.x * 0.028, by + out.y * 0.028, 0.1 + out.z * 0.02), 0.011, 0.0, 6)
-            spike.data.materials.append(sm)
-            parts.append(spike)
-    # 이마 사이 작은 이 두 개
-    for s in (-1, 1):
-        t = cone(f'front{s}', (s * 0.012, 0.095, 0.112), (s * 0.014, 0.118, 0.112), 0.009, 0.0, 6)
-        t.data.materials.append(sm)
-        parts.append(t)
-    # 눈자루와 눈
-    for s in (-1, 1):
-        stalk = loft(f'st{s}', catmull([(s * 0.032, 0.088, 0.112), (s * 0.04, 0.1, 0.135), (s * 0.044, 0.104, 0.158)], 6), [(0.008, 0.008, 0.008)] * 6, 8, caps=(False, False))
+        jaw = sphere(f'jaw{s}', (s * 0.014, ey - 0.012, 0.08), (0.013, 0.007, 0.018), 12, 8, (0.35, 0, 0))
+        finish(jaw, cm)
+        parts.append(jaw)
+        # 짧은 눈자루와 눈, 눈 안쪽 작은 더듬이
+        stalk = loft(f'st{s}', catmull([(s * (ex - 0.012), ey - 0.012, 0.101), (s * (ex - 0.003), ey - 0.001, 0.113), (s * ex, ey + 0.002, 0.121)], 6), [(0.0085, 0.0085, 0.0085)] * 5 + [(0.0095, 0.0095, 0.0095)], 10, caps=(False, True))
         finish(stalk, lm)
-        parts += [stalk] + eye(f'eye{s}', (s * 0.045, 0.105, 0.168), 0.012, '#0d0d0d', (s * 0.3, 0.4, 1), flush=False)
-    # 입(아래턱 판)
-    mouth = sphere('mouth', (0, 0.075, 0.085), (0.04, 0.03, 0.01), 16, 8)
-    finish(mouth, mt('crab_mouth', col='#c8683a', rough=0.5))
-    parts.append(mouth)
+        ball = sphere(f'eye{s}', (s * (ex + 0.0005), ey + 0.003, 0.128), (0.0098, 0.0098, 0.0118), 14, 10)
+        finish(ball, eye_m)
+        ant = loft(f'ant{s}', catmull([(s * 0.014, ey - 0.002, 0.096), (s * 0.02, ey + 0.022, 0.104), (s * 0.03, ey + 0.045, 0.1)], 7), [lerp_list([(0.0028,) * 3, (0.0018,) * 3, (0.0006,) * 3], j / 6) for j in range(7)], 5)
+        finish(ant, lm)
+        parts += [stalk, ball, ant]
     out_parts = [join(parts, 'body')]
 
-    # 걷는 다리 넷씩: 엉덩이에서 위로 솟았다가(무릎) 아래로 뾰족한 발끝
-    LEG_Y = [0.055, 0.018, -0.02, -0.058]
-    LEG_DY = [0.05, 0.015, -0.02, -0.06]
-    LEG_L = [1.0, 1.08, 1.05, 0.92]
+    # ---- 걷는 다리: 넓적다리(납작·길쭉) · 무릎마디 · 종아리 · 뾰족한 발톱을 따로 만들어 이음
+    def seg(name, a, b, w0, w1, bulge, mat, tall=1.55, end=None, sag=0.0):
+        a, b = Vector(a), Vector(b)
+        n = 7
+        path = [a.lerp(b, j / (n - 1)) + Vector((0, 0, sag * math.sin(math.pi * j / (n - 1)))) for j in range(n)]
+        secs = []
+        for j in range(n):
+            t = j / (n - 1)
+            w = w0 * (1 - t) + w1 * t
+            if end is not None:
+                w = w0 * (1 - t) ** 0.8 + end * t
+            w *= 1 + bulge * math.sin(math.pi * min(1, t * 1.05)) - 0.22 * max(0.0, 1 - t / 0.12) - (0.12 * max(0.0, (t - 0.9) / 0.1) if end is None else 0)
+            secs.append((w, w * tall, w * tall))
+        o_ = loft(name, path, secs, 10, nexp=2.4, caps=(True, True), cap_ext=(w0 * 0.3, w1 * 0.35 if end is None else 0.001))
+        return finish(o_, mat)
+
     for s, nm in ((-1, 'L'), (1, 'R')):
         for i in range(4):
-            y, dy, L = LEG_Y[i], LEG_DY[i], LEG_L[i]
-            hip = (s * 0.14, y, 0.095)
-            # 엉덩이 → 넓적한 넓적다리(위로) → 꺾인 무릎 → 아래로 곧게 내려온 발끝
-            pts = [hip, (s * (0.14 + 0.07 * L), y + dy * 0.5, 0.135), (s * (0.14 + 0.13 * L), y + dy * 0.9, 0.15),
-                   (s * (0.14 + 0.165 * L), y + dy * 1.1, 0.1), (s * (0.14 + 0.185 * L), y + dy * 1.25, 0.04), (s * (0.14 + 0.195 * L), y + dy * 1.3, 0.0)]
-            n = 18
-            secs = [lerp_list([(0.019, 0.016, 0.013), (0.025, 0.02, 0.014), (0.019, 0.016, 0.012), (0.014, 0.012, 0.01), (0.009, 0.008, 0.007), (0.002, 0.002, 0.002)], j / (n - 1)) for j in range(n)]
-            leg = loft(f'leg{nm}{i}', catmull(pts, n), secs, 8, caps=(True, True), ref_up=(0, 0, 1))
-            finish(leg, lm)
-            out_parts.append(pivot(leg, hip))
-        # 집게발: 어깨 → 팔 → 볼록한 손바닥 + 아래쪽 고정 손가락. 오른쪽이 조금 더 큼
-        k = 1.12 if s > 0 else 1.0
-        sh = (s * 0.1, 0.075, 0.095)
-        arm = loft(f'arm{nm}', catmull([sh, (s * 0.17, 0.13, 0.115), (s * 0.155, 0.2, 0.118)], 10),
-                   [(0.018 * k, 0.016 * k, 0.014 * k), (0.024 * k, 0.02 * k, 0.017 * k), (0.022 * k, 0.019 * k, 0.016 * k)] * 3 + [(0.024 * k, 0.02 * k, 0.017 * k)], 10, caps=(True, False))
-        finish(arm, sm)
-        palm = loft(f'palm{nm}', catmull([(s * 0.15, 0.2, 0.118), (s * 0.145, 0.25, 0.12), (s * 0.14, 0.3, 0.118)], 10),
-                    [lerp_list([(0.028 * k, 0.034 * k, 0.026 * k), (0.042 * k, 0.044 * k, 0.032 * k), (0.04 * k, 0.04 * k, 0.03 * k), (0.03 * k, 0.03 * k, 0.024 * k)], j / 9) for j in range(10)], 14, caps=(True, True))
-        planar_uv(palm, 0, 1)
-        finish(palm, sm)
-        fixed = loft(f'fixed{nm}', catmull([(s * 0.148, 0.295, 0.105), (s * 0.15, 0.33, 0.104), (s * 0.142, 0.37, 0.11)], 10),
-                     [lerp_list([(0.018 * k, 0.012 * k, 0.012 * k), (0.012 * k, 0.009 * k, 0.009 * k), (0.002, 0.002, 0.002)], j / 9) for j in range(10)], 8, caps=(False, True))
-        finish(fixed, tm)
-        claw = join([arm, palm, fixed], f'claw{nm}')
-        out_parts.append(pivot(claw, sh))
-        hinge = (s * 0.133, 0.295, 0.135)
-        mov = loft(f'pinch{nm}', catmull([hinge, (s * 0.136, 0.33, 0.132), (s * 0.14, 0.365, 0.118)], 10),
-                   [lerp_list([(0.016 * k, 0.012 * k, 0.012 * k), (0.011 * k, 0.009 * k, 0.009 * k), (0.002, 0.002, 0.002)], j / 9) for j in range(10)], 8, caps=(True, True))
-        finish(mov, tm)
-        out_parts.append(pivot(mov, hinge))
-    export('crab', out_parts)
+            hy, ang, L = o['legs'][i]
+            a = math.radians(ang)
+            d = Vector((s * math.cos(a), math.sin(a), 0))
+            hip = Vector((s * o['hip'][i], hy, 0.078))
+            at = lambda r, z: hip + d * r * L + Vector((0, 0, z - 0.078))  # noqa: E731
+            p1, p2, p3, p4 = at(0.116, 0.133), at(0.151, 0.12), at(0.206, 0.072), at(0.24, 0.03)
+            w = o['leg_w'] * (0.92 if i in (0, 3) else 1)
+            bits = [seg('a', at(-0.02, 0.071), at(0.022, 0.088), w * 0.9, w * 0.95, 0.05, lm, 1.2),
+                    seg('b', at(0.016, 0.086), p1, w, w * 0.95, 0.22, lm, 1.6, sag=0.004),
+                    seg('c', p1.lerp(at(0.016, 0.086), 0.04), p2, w * 0.86, w * 0.9, 0.12, lm, 1.35, sag=0.003),
+                    seg('d', p2.lerp(p1, 0.12), p3, w * 0.86, w * 0.66, 0.12, lm, 1.45, sag=0.002),
+                    seg('e', p3.lerp(p2, 0.06), p4, w * 0.6, w * 0.5, 0.0, dm, 1.3, end=0.0012, sag=0.005)]
+            out_parts.append(pivot(join(bits, f'leg{nm}{i}'), hip))
+
+        # ---- 집게발: 팔 → 손목 → 두툼한 손바닥 → 끝이 맞물리는 손가락 둘(안쪽에 이)
+        k = o['claw'] * (1.1 if s > 0 else 1.0)
+        X = lambda x, y, z: Vector((s * x, y, z))  # noqa: E731
+        sh = X(0.1, 0.06, 0.088)
+        wr = X(0.158, 0.13, 0.1)
+        arm = seg('arm', X(0.085, 0.045, 0.085), X(0.15, 0.108, 0.098), 0.017 * k, 0.021 * k, 0.12, lm, 1.25)
+        wrist = sphere('wrist', wr, (0.027 * k, 0.026 * k, 0.026 * k), 16, 10)
+        planar_uv(wrist, 0, 1)
+        for d_ in wrist.data.uv_layers.active.data:  # 배 쪽 밝은 색을 피해 등 쪽 무늬만 씀
+            d_.uv = (0.4 + 0.2 * d_.uv[0], 0.2 + 0.2 * d_.uv[1])
+        finish(wrist, cm)
+        spur = cone('spur', wr + X(-0.02 * k, 0.008, 0.006), wr + X(-0.041 * k, 0.018, 0.009), 0.007 * k, 0.0, 6)
+        finish(spur, cm)
+        f = X(-0.24, 0.97, 0).normalized()  # 손바닥이 뻗는 방향(살짝 안쪽)
+        p0 = wr + f * 0.012
+        n = 14
+        palm = loft('palm', [p0 + f * 0.098 * k * j / (n - 1) for j in range(n)],
+                    [tuple(v * k for v in lerp_list([(0.014, 0.016, 0.016), (0.026, 0.036, 0.031), (0.03, 0.043, 0.036), (0.028, 0.04, 0.036), (0.02, 0.03, 0.032)], j / (n - 1))) for j in range(n)],
+                    18, nexp=2.25, cap_ext=(0.0, 0.004))
+        finish(palm, cm)
+        e = p0 + f * 0.09 * k
+        U3 = Vector((0, 0, 1))
+
+        def finger(name, pts, r0):
+            m_ = 12
+            return finish(loft(name, catmull([e + f * q[0] * k + U3 * q[1] * k for q in pts], m_),
+                               [tuple(v * k for v in lerp_list([(r0 * 0.8, r0, r0), (r0 * 0.72, r0 * 0.86, r0 * 0.86), (r0 * 0.5, r0 * 0.6, r0 * 0.6), (0.0015, 0.0015, 0.0015)], j / (m_ - 1))) for j in range(m_)], 12), dm)
+        fixed = finger('fixed', [(-0.022, -0.012), (0.016, -0.021), (0.05, -0.017), (0.078, 0.0)], 0.0175)
+        teeth = []
+        for q, z, r in ((0.014, -0.0095, 0.0068), (0.027, -0.0115, 0.006), (0.039, -0.0115, 0.0052), (0.05, -0.0105, 0.0044), (0.06, -0.0065, 0.0034)):
+            t = sphere('t', e + f * q * k + U3 * z * k, (r * k * 0.8, r * k, r * k), 8, 6)
+            teeth.append(finish(t, tooth_m))
+        claw_bits = [arm, wrist, spur, palm, fixed, *teeth]
+        if o['fur']:
+            claw_bits.append(crab_fur(palm, f, k, o['fur'], sid, s))
+        out_parts.append(pivot(join(claw_bits, f'claw{nm}'), sh))
+        hinge = e + f * -0.002 * k + U3 * 0.02 * k
+        mov = finger('mov', [(-0.014, 0.018), (0.02, 0.031), (0.054, 0.023), (0.08, 0.003)], 0.0155)
+        mt2 = [finish(sphere('t', e + f * q * k + U3 * z * k, (r * k * 0.8, r * k, r * k), 8, 6), tooth_m) for q, z, r in ((0.016, 0.0205, 0.006), (0.029, 0.0205, 0.0054), (0.041, 0.0185, 0.0046), (0.052, 0.0155, 0.0038))]
+        out_parts.append(pivot(join([mov, *mt2], f'pinch{nm}'), hinge))
+    for q in out_parts:  # 낮게 웅크린 자세: 발끝이 바닥(0)에 오게 통째로 내림
+        q.location.z -= 0.03
+    export(sid, out_parts)
+
+
+def fbm_like(U, K, N):
+    return 0.5 + 0.25 * np.sin(U * 23 + N * 8) * np.sin(K * 19 + N * 9) + 0.25 * np.sin(U * 41 - K * 37 + N * 11)
+
+
+def crab_fur(palm, f, k, col, sid, s):
+    """참게 집게의 털장갑: 손바닥 가운데를 두른 보드라운 털 뭉치(가는 털 수백 가닥)."""
+    rng = np.random.default_rng(7 + s)
+    m = mt(f'{sid}_fur', tex(f'{sid}_fur', lambda U, K, N: mix(C(col[0]), C(col[1]), smooth(0.1, 0.95, K)), 16, 64, seed=3), rough=0.95, spec=0.1)
+    me = palm.data
+    polys = [p for p in me.polygons if len(p.vertices) == 4]
+    a0 = min(v.co.dot(f) for v in me.vertices)
+    ln_ = max(v.co.dot(f) for v in me.vertices) - a0
+    use = [p for p in polys if 0.3 < (p.center.dot(f) - a0) / ln_ < 0.92]
+    w = np.array([p.area for p in use])
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new('UVMap')
+    nrm = []
+    for pi in rng.choice(len(use), 850, p=w / w.sum()):
+        p = use[pi]
+        q = [me.vertices[i].co for i in p.vertices]
+        a, b = rng.random(2)
+        base = q[0].lerp(q[1], a).lerp(q[3].lerp(q[2], a), b)
+        n = p.normal.copy()
+        # 가까운 털끼리 같은 쪽으로 쏠려 뭉침
+        cl = Vector((math.sin(base.x * 420 + base.z * 160), math.sin(base.y * 390), math.sin(base.z * 430 + base.y * 150)))
+        j = Vector(rng.normal(0, 0.1, 3)) + cl * 0.22
+        d1 = (n * 0.8 + f * 0.55 + j).normalized()
+        d2 = (n * 0.25 + f * 0.9 + j + Vector((0, 0, -0.55))).normalized()
+        L = (0.013 + 0.008 * rng.random()) * k
+        side = d1.cross(n + Vector(rng.normal(0, 0.6, 3))).normalized() * 0.0013 * k
+        q0, q1, q2 = base - n * 0.002, base + d1 * L * 0.55, base + d1 * L * 0.55 + d2 * L * 0.65
+        for sg in (1, -1):  # 앞뒤 두 면. 법선은 둘 다 손바닥 것을 써서 털이 반짝이지 않고 부드러워 보임
+            v = [bm.verts.new(q0 - side * sg), bm.verts.new(q0 + side * sg), bm.verts.new(q1 + side * 0.8 * sg), bm.verts.new(q1 - side * 0.8 * sg), bm.verts.new(q2)]
+            nrm += [(n * 0.8 + d1 * 0.4).normalized()] * 5
+            for vs, ks in (((v[0], v[1], v[2], v[3]), (0, 0, 0.6, 0.6)), ((v[3], v[2], v[4]), (0.6, 0.6, 1))):
+                fc = bm.faces.new(vs)
+                for lp, kk in zip(fc.loops, ks):
+                    lp[uvl].uv = (0.5, kk)
+    o_ = new_obj('fur', bm)
+    m.use_backface_culling = True
+    finish(o_, m)
+    o_.data.normals_split_custom_set_from_vertices([tuple(x) for x in nrm])
+    return o_
+
+
+@species
+def build_crab():
+    # 바위 바닷가의 붉은 게: 옆으로 넓은 부채꼴 등딱지, 앞옆 가장자리에 톱니
+    teeth = [(0.012, 0.099, 0.012, 0.007), (0.079, 0.093, 0.012, 0.01), (0.112, 0.081, 0.012, 0.011), (0.138, 0.063, 0.012, 0.012), (0.155, 0.04, 0.012, 0.013), (0.163, 0.013, 0.013, 0.014)]
+    crab_body('crab', {
+        'outline': [(0, 0.096), (0.022, 0.1), (0.036, 0.09), (0.052, 0.086), (0.068, 0.092), (0.1, 0.087), (0.135, 0.066), (0.157, 0.036), (0.163, 0.006), (0.15, -0.035), (0.118, -0.074), (0.078, -0.098), (0.036, -0.104), (0, -0.104)],
+        'teeth': teeth, 'half': (0.178, 0.108), 'dome': 0.047, 'eye': (0.05, 0.092), 'rough': 0.5, 'banded': 1.0, 'leg_w': 0.0125, 'claw': 1.0, 'fur': None,
+        'hip': (0.108, 0.118, 0.112, 0.092), 'legs': [(0.045, 30, 0.95), (0.012, 8, 1.05), (-0.024, -16, 1.03), (-0.056, -42, 0.9)],
+        'col': {'shell': '#a83c1c', 'dark': '#6b200f', 'light': '#dd8a55', 'belly': '#ecc9a0', 'claw': '#b8431d', 'tip': '#21130d'}})
+
+
+@species
+def build_mittencrab():
+    # 참게: 네모에 가까운 둥근 등딱지, 풀빛 도는 갈색, 긴 다리, 집게에 털장갑
+    teeth = [(0.014, 0.106, 0.011, 0.006), (0.045, 0.104, 0.011, 0.006), (0.093, 0.098, 0.012, 0.01), (0.117, 0.075, 0.012, 0.009), (0.129, 0.05, 0.012, 0.008), (0.136, 0.024, 0.011, 0.005)]
+    crab_body('mittencrab', {
+        'outline': [(0, 0.102), (0.026, 0.107), (0.045, 0.106), (0.058, 0.096), (0.074, 0.093), (0.092, 0.099), (0.114, 0.082), (0.13, 0.05), (0.138, 0.015), (0.137, -0.025), (0.12, -0.07), (0.088, -0.1), (0.042, -0.11), (0, -0.11)],
+        'teeth': teeth, 'half': (0.146, 0.114), 'dome': 0.052, 'eye': (0.064, 0.099), 'rough': 0.62, 'banded': 0.5, 'leg_w': 0.0112, 'claw': 1.0, 'fur': ('#2e1a05', '#8a5714'),
+        'hip': (0.1, 0.11, 0.106, 0.09), 'legs': [(0.05, 32, 1.0), (0.014, 9, 1.14), (-0.026, -14, 1.12), (-0.062, -40, 0.96)],
+        'col': {'shell': '#5c3d0d', 'dark': '#301e06', 'light': '#94682a', 'belly': '#c9b48a', 'claw': '#644410', 'tip': '#231809'}})
 
 
 # ---------------------------------------------------------------- 닭새우 (스파이니 랍스터)

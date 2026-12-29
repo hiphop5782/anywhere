@@ -11,7 +11,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { DIVE_SITES, SEA_CREATURES } = await import(pathToFileURL(path.join(ROOT, 'src/data/ocean.js')));
 const { SEA_FACTS } = await import(pathToFileURL(path.join(ROOT, 'src/data/ocean-facts.js')));
-const REC = path.join(ROOT, 'recordings');
+// --rec=폴더 : 녹화 폴더가 다른 작업 폴더에 있을 때
+const REC = path.resolve((process.argv.find((a) => a.startsWith('--rec=')) || '').slice(6) || path.join(ROOT, 'recordings'));
 const order = JSON.parse(fs.readFileSync(path.join(REC, 'logs/meet-order-final.json'), 'utf8'));
 
 // 바다마다 손으로 고른 제목 앞부분과 대표 친구(신기한 사실에 씀), 바다마다 다른 태그
