@@ -1,27 +1,28 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=338';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=339';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=338'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=338';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=338';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=338';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=338';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=338';
-import { retoneCityGround } from './seoul-ground-tone.js?v=338';
-import { addRoadDetail } from './seoul-road-detail.js?v=338';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=338';
-import { fadeTo } from './city-spot-fade.js?v=338';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=338';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=338';
-import { addChunkInfill } from './seoul-infill.js?v=338';
-import { tidyStreets } from './road-tidy.js?v=338';
-import { settleBuildings } from './city-blocks.js?v=338';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=338';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=338';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=339'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=339';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=339';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=339';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=339';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=339';
+import { retoneCityGround } from './seoul-ground-tone.js?v=339';
+import { addRoadDetail } from './seoul-road-detail.js?v=339';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=339';
+import { fadeTo } from './city-spot-fade.js?v=339';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=339';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=339';
+import { addChunkInfill } from './seoul-infill.js?v=339';
+import { tidyStreets } from './road-tidy.js?v=339';
+import { settleBuildings } from './city-blocks.js?v=339';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=339';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=339';
+import { createCityWeatherSystem } from './city-weather.js?v=339';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -263,7 +264,7 @@ const CITY_FAST_SPOTS = {
   'kr-buyeo-gungnamji': [
     { id: 'buyeo-jeongnimsa', label: '🪨 정림사지 오층석탑 (국보 9호)', ox: 138, oy: 42, oz: 224, tx: 190, ty: 19, tz: 160 },
     { id: 'buyeo-gungnamji', label: '🪷 궁남지·포룡정 연못 정원', ox: 26, oy: 48, oz: 1335, tx: 90, ty: 10, tz: 1240 },
-    { id: 'buyeo-nakhwaam', label: '⛰️ 낙화암·백화정·백마강 돛배', ox: -115, oy: 62, oz: -1445, tx: 95, ty: 24, tz: -1295 }
+    { id: 'buyeo-nakhwaam', label: '⛰️ 낙화암·백화정·백마강 돛배', ox: -190, oy: 98, oz: -1350, tx: 75, ty: 38, tz: -1220 }
   ],
   'kr-jeju-seongsan': [
     { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구·99봉', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 },
@@ -666,11 +667,36 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     uHorizonInnerR: { value: 920.0 },
     uIsOceanHorizon: { value: 0.0 },
     uIsDesert: { value: 0.0 },
-    uDioramaSquare: { value: 0.0 }
+    uDioramaSquare: { value: 0.0 },
+    uTerrainMin: { value: new THREE.Vector2(-1e5, -1e5) },
+    uTerrainMax: { value: new THREE.Vector2(1e5, 1e5) },
+    uHasTerrainClip: { value: 0.0 },
+    uCityCloud: { value: 0.0 },
+    uCityRain: { value: 0.0 },
+    uCitySnow: { value: 0.0 },
+    uCityFog: { value: 0.0 },
+    uCityLightning: { value: 0.0 },
+    uWxIsDesert: { value: 0.0 }
   };
+  let currentCityLandmark = null;
+  const cityWeather = createCityWeatherSystem({
+    scene,
+    envUniforms: envShaderUniforms,
+    onVisualChange: () => {
+      if (active) applyNightBlendNow(nightBlend);
+    }
+  });
 
   const _CITY_NOISE_GLSL = /* glsl */ `
     uniform float uDioramaSquare;
+    uniform float uIsOceanHorizon;
+    uniform vec2 uTerrainMin;
+    uniform vec2 uTerrainMax;
+    uniform float uHasTerrainClip;
+    bool _outsideTerrainClip(vec2 xz, float inset) {
+      if (uHasTerrainClip < 0.5) return false;
+      return xz.x < uTerrainMin.x + inset || xz.x > uTerrainMax.x - inset || xz.y < uTerrainMin.y + inset || xz.y > uTerrainMax.y - inset;
+    }
     float _cHash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float _cNoise2(vec2 p) {
       vec2 i = floor(p), f = fract(p);
@@ -689,8 +715,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       float _ar = max(halfExt.x, halfExt.y) / max(1.0, min(halfExt.x, halfExt.y));
       float _l2 = length(rel);
       float _l4 = pow(pow(abs(rel.x), 4.0) + pow(abs(rel.y), 4.0) + 1e-6, 0.25);
-      float _base = mix(_l2, _l4, max(smoothstep(1.25, 1.85, _ar), uDioramaSquare)) * (1.0 - 0.12 * uDioramaSquare);
-      float w = (_cFbm2(xz * 0.0014 + 3.7) - 0.5) * 0.11 + (_cNoise2(xz * 0.0038) - 0.5) * 0.025;
+      float _sqScale = mix(0.0, 0.015, uIsOceanHorizon);
+      float _base = mix(_l2, _l4, max(smoothstep(1.25, 1.85, _ar), uDioramaSquare)) * (1.0 - _sqScale * uDioramaSquare);
+      float _nAmp = mix(0.10, 0.055, uIsOceanHorizon);
+      float w = (_cFbm2(xz * 0.0014 + 3.7) - 0.5) * _nAmp + (_cNoise2(xz * 0.0038) - 0.5) * 0.02;
       return _base + w;
     }
     vec2 _cWaterGrad(vec2 wpN, float tN) {
@@ -718,6 +746,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     shader.uniforms.uIsOceanHorizon = envShaderUniforms.uIsOceanHorizon;
     shader.uniforms.uIsDesert = envShaderUniforms.uIsDesert;
     shader.uniforms.uDioramaSquare = envShaderUniforms.uDioramaSquare;
+    shader.uniforms.uTerrainMin = envShaderUniforms.uTerrainMin;
+    shader.uniforms.uTerrainMax = envShaderUniforms.uTerrainMax;
+    shader.uniforms.uHasTerrainClip = envShaderUniforms.uHasTerrainClip;
     shader.vertexShader = `
       uniform float uCityTime;
       uniform vec2 uDioramaCenter;
@@ -726,7 +757,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       uniform float uCircularMask;
       uniform float uHorizonHillAmp;
       uniform float uHorizonInnerR;
-      uniform float uIsOceanHorizon;
       uniform float uIsDesert;
       varying vec3 vCityWorldPos;
       ${passNormal ? 'varying vec3 vCityWorldNorm;' : ''}
@@ -752,16 +782,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       ` : ''}
     `).replace('#include <project_vertex>', edgeTaper === 'horizon' ? `
       vec4 _hWp = modelMatrix * vec4(transformed, 1.0);
-      float _hDist = length(_hWp.xz - uDioramaCenter);
-      float _hRamp = smoothstep(uHorizonInnerR, uHorizonInnerR * 2.5, _hDist);
+      float _hr = _dioramaRad(_hWp.xz, uDioramaCenter, uDioramaHalf);
+      float _hRamp = smoothstep(1.04, 1.95, _hr);
       float _hElev = (_cFbm2(_hWp.xz * 0.00046) * 0.68 + _cFbm2(_hWp.xz * 0.0014 + 5.1) * 0.32) * uHorizonHillAmp * _hRamp;
-      float _hPeakRamp = smoothstep(uHorizonInnerR * 1.5, uHorizonInnerR * 6.8, _hDist);
+      float _hPeakRamp = smoothstep(1.28, 4.6, _hr);
       float _hRidgeN = pow(1.0 - abs(_cFbm2(_hWp.xz * 0.00024 + 2.3) * 2.0 - 1.0), 1.35);
       float _hMtnPeak = _hRidgeN * mix(480.0, 42.0, uIsDesert) * _hPeakRamp * step(10.0, uHorizonHillAmp);
       _hWp.y += _hElev + _hMtnPeak;
       // 산골 도시(해인사·부여 등)는 가장자리 산이 골짜기보다 높아 지평선 바닥이 마을을 덮음 → 디오라마 안쪽에선 밑으로 내림 (클로드)
       if (uCircularMask > 0.5 && uIsOceanHorizon < 0.5) {
-        _hWp.y -= (1.0 - smoothstep(uHorizonInnerR * 0.62, uHorizonInnerR * 0.8, _hDist)) * 900.0;
+        _hWp.y -= (1.0 - smoothstep(uHorizonInnerR * 0.62, uHorizonInnerR * 0.8, length(_hWp.xz - uDioramaCenter))) * 900.0;
       }
       vCityWorldPos = _hWp.xyz;
       vec4 mvPosition = viewMatrix * _hWp;
@@ -774,7 +804,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       _dWp = modelMatrix * _dWp;
       if (uCircularMask > 0.5) {
         float _dR = _dioramaRad(_dWp.xz, uDioramaCenter, uDioramaHalf);
-        float _tTap = smoothstep(0.73, 0.95, _dR);
+        float _tTap = smoothstep(mix(0.73, 0.85, uIsOceanHorizon), mix(0.95, 0.945, uIsOceanHorizon), _dR);
         float _tapTargetY = mix(uDioramaEdgeY, min(_dWp.y, uDioramaEdgeY - 3.5), uIsOceanHorizon);
         _dWp.y = mix(_dWp.y, _tapTargetY, _tTap);
       }
@@ -799,7 +829,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.userData = { ...(mat.userData || {}), terrainPatched: true };
     mat.roughness = Math.max(mat.roughness || 0.9, 0.95);
     mat.metalness = 0.0;
-    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v9`;
+    mat.customProgramCacheKey = () => `city-terrain-${isHorizon ? 'hor' : 'dio'}-${isDesert ? 'des' : 'grn'}-v10`;
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false, true, isHorizon ? 'horizon' : true);
       shader.fragmentShader = `
@@ -810,7 +840,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform float uCircularMask;
         uniform float uHorizonHillAmp;
         uniform float uHorizonInnerR;
-        uniform float uIsOceanHorizon;
         uniform float uIsDesert;
         varying vec3 vCityWorldPos;
         varying vec3 vCityWorldNorm;
@@ -823,7 +852,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             float _hSeaT = vCityWorldPos.y - uDioramaEdgeY;
             if (uCircularMask > 0.5) {
               _dRadTer = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
-              if (uIsOceanHorizon > 0.5 && _hSeaT < 0.25 && _dRadTer > 0.85) discard;
+              if (uIsOceanHorizon > 0.5 && _hSeaT < -0.25 && _dRadTer > 0.90) discard;
               if (_dRadTer > 0.96) discard;
             }
           ` : ''}
@@ -876,16 +905,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             float _wetShore = (1.0 - smoothstep(0.15, 2.2, _hSeaT)) * (1.0 - _isWaterMask) * (1.0 - _desertVal);
             diffuseColor.rgb *= mix(1.0, 0.62, _wetShore * 0.55);
             if (uIsOceanHorizon > 0.5) {
-              vec3 _seabedCol = vec3(0.015, 0.075, 0.13);
-              if (_hSeaT < 0.35) {
-                diffuseColor.rgb = mix(_seabedCol, diffuseColor.rgb, smoothstep(-0.6, 0.35, _hSeaT) * 0.45);
+              vec3 _seabedCol = vec3(0.004, 0.015, 0.030);
+              if (_hSeaT < 0.08) {
+                diffuseColor.rgb = mix(_seabedCol, diffuseColor.rgb, smoothstep(-0.6, 0.08, _hSeaT) * 0.55);
               }
-              if (uCircularMask > 0.5 && _dRadTer > 0.72) {
-                vec3 _edgeCoast = mix(_seabedCol, vec3(0.09, 0.20, 0.11) * _turfVar, smoothstep(1.2, 6.0, _hSeaT));
-                diffuseColor.rgb = mix(diffuseColor.rgb, _edgeCoast, smoothstep(0.72, 0.90, _dRadTer));
+              if (uCircularMask > 0.5 && _dRadTer > 0.86) {
+                vec3 _edgeCoast = mix(_seabedCol, vec3(0.09, 0.20, 0.11) * _turfVar, smoothstep(0.2, 2.8, _hSeaT));
+                diffuseColor.rgb = mix(diffuseColor.rgb, _edgeCoast, smoothstep(0.86, 0.945, _dRadTer));
               }
             } else if (uCircularMask > 0.5 && _dRadTer > 0.74) {
-              vec3 _edgeBase = mix(vec3(0.11, 0.21, 0.11) * _turfVar, vec3(0.56, 0.46, 0.31), _desertVal);
+              vec3 _edgeBase = mix(vec3(0.095, 0.175, 0.090) * _turfVar, vec3(0.56, 0.46, 0.31), _desertVal);
               diffuseColor.rgb = mix(diffuseColor.rgb, _edgeBase, smoothstep(0.74, 0.92, _dRadTer));
             }
           ` : `
@@ -897,8 +926,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             float _hWood = smoothstep(0.38, 0.75, _cFbm2(_tw * 0.0014 + 3.1));
             vec3 _hField = mix(vec3(0.13, 0.21, 0.11), vec3(0.19, 0.22, 0.13), _hPatch);
             _hField = mix(_hField, vec3(0.075, 0.155, 0.075), _hWood * 0.65);
-            vec3 _hSuburbCol = mix(vec3(0.22, 0.23, 0.21), vec3(0.30, 0.28, 0.24), _hPlot);
-            _hField = mix(_hField, _hSuburbCol, _hSuburbMask * 0.56);
+            vec3 _hSuburbCol = mix(vec3(0.14, 0.20, 0.12), vec3(0.20, 0.23, 0.15), _hPlot);
+            _hField = mix(_hField, _hSuburbCol, _hSuburbMask * 0.22);
             vec3 _ridgeTarget = mix(_hField * mix(0.82, 1.12, _tMacro), vec3(0.07, 0.16, 0.08) * _turfVar, _hHillShade * 0.55);
             diffuseColor.rgb = mix(diffuseColor.rgb, _ridgeTarget, _isGreen * (1.0 - _desertVal) * (0.58 + 0.34 * _hHillShade));
             if (_desertVal > 0.5) {
@@ -950,7 +979,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function patchFoliageShader(mat) {
     if (!mat || mat.userData?.foliagePatched) return;
     mat.userData = { ...(mat.userData || {}), foliagePatched: true };
-    mat.customProgramCacheKey = () => 'city-foliage-v6';
+    mat.customProgramCacheKey = () => 'city-foliage-v7';
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, true, true);
       shader.fragmentShader = `
@@ -958,14 +987,16 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform vec2 uDioramaCenter;
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
-        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         varying vec3 vCityWorldNorm;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
           #include <color_fragment>
-          if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > mix(uDioramaHalf.x > 1550.0 ? 0.87 : 0.81, 0.67, uIsOceanHorizon)) discard;
+          if (uCircularMask > 0.5) {
+            if (_outsideTerrainClip(vCityWorldPos.xz, 4.0)) discard;
+            if (_dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > mix(uDioramaHalf.x > 1550.0 ? 0.87 : 0.83, 0.86, uIsOceanHorizon)) discard;
+          }
           float _trH = _cHash2(floor(vCityWorldPos.xz / 12.0));
           float _lf1 = _cFbm2(vCityWorldPos.xz * 0.65 + vec2(vCityWorldPos.y * 0.48, -vCityWorldPos.y * 0.35));
           float _lf2 = _cNoise2(vCityWorldPos.xz * 2.15 + vCityWorldPos.y * 1.45);
@@ -1006,7 +1037,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     mat.polygonOffset = true;
     mat.polygonOffsetFactor = isHorizon ? 1 : -1;
     mat.polygonOffsetUnits = isHorizon ? 2 : -2;
-    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v10' : 'city-water-v10');
+    mat.customProgramCacheKey = () => (isHorizon ? 'city-water-hor-v11' : 'city-water-v11');
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
@@ -1016,14 +1047,22 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform vec2 uDioramaCenter;
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
-        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader
         .replace('#include <color_fragment>', `
           #include <color_fragment>
+          float _wRimFade = 0.0;
           ${!isHorizon ? `
-            if (uCircularMask > 0.5 && uIsOceanHorizon < 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > 0.945) discard;
+            if (uCircularMask > 0.5) {
+              if (_outsideTerrainClip(vCityWorldPos.xz, 2.0)) discard;
+              float _dRadW = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
+              if (uIsOceanHorizon < 0.5) {
+                float _wCut = mix(0.905, 0.945, uDioramaSquare);
+                if (_dRadW > _wCut) discard;
+                _wRimFade = smoothstep(mix(0.74, 0.82, uDioramaSquare), _wCut - 0.01, _dRadW);
+              }
+            }
           ` : ''}
           vec2 _wp = vCityWorldPos.xz;
           float _wt = uCityTime * 0.52;
@@ -1037,6 +1076,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           _waterBase += mix(vec3(0.04, 0.09, 0.11), vec3(0.010, 0.022, 0.040), uCityNight) * _foam;
           // 물 체적 산란 알베도는 어둡게 유지하고(직사광 2.8x 과증폭 방지), 하늘 반사는 emissive 프레넬 항으로 물리 분리
           diffuseColor.rgb = _waterBase * mix(0.22, 0.12, uCityNight);
+          if (_wRimFade > 0.001) {
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.095, 0.175, 0.090) * mix(1.0, 0.22, smoothstep(0.32, 0.90, uCityNight)), _wRimFade);
+          }
         `)
         .replace('#include <roughnessmap_fragment>', `
           #include <roughnessmap_fragment>
@@ -1096,7 +1138,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const key = String(cutR);
     if (_dioramaClipDepthMats.has(key)) return _dioramaClipDepthMats.get(key);
     const dm = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    dm.customProgramCacheKey = () => `city-diorama-depth-${key}-v2`;
+    dm.customProgramCacheKey = () => `city-diorama-depth-${key}-v3`;
     dm.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
@@ -1107,7 +1149,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader.replace('#include <clipping_planes_fragment>', `
         #include <clipping_planes_fragment>
-        if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR.toFixed(3)}) discard;
+        if (uCircularMask > 0.5) {
+          if (_outsideTerrainClip(vCityWorldPos.xz, 6.0)) discard;
+          if (_dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR.toFixed(3)}) discard;
+        }
       `);
     };
     _dioramaClipDepthMats.set(key, dm);
@@ -1119,8 +1164,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const isVeh = /^(Car|TourBus|Vehicle)/i.test(matName) || matName === 'GraniteLight' || matName === 'PlazaLawn';
     const isArchWall = matName === 'DarkSteel' || matName === 'SilverSteel' || matName === 'FortressStone' || matName.startsWith('Gate');
     const cutR = isVeh ? '0.74' : matName === 'FortressStone' || matName.startsWith('Gate') ? '0.94' : isArchWall ? '0.90' : '0.88';
+    const clipInset = (matName === 'FortressStone' || matName.startsWith('Gate')) ? '1.5' : '4.0';
     mat.userData = { ...(mat.userData || {}), dioramaClipPatched: true };
-    mat.customProgramCacheKey = () => `city-clip-${matName}-v4`;
+    mat.customProgramCacheKey = () => `city-clip-${matName}-v5`;
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false);
       shader.fragmentShader = `
@@ -1131,7 +1177,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
-        if (uCircularMask > 0.5 && _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR}) discard;
+        if (uCircularMask > 0.5) {
+          if (_outsideTerrainClip(vCityWorldPos.xz, ${clipInset})) discard;
+          if (_dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR}) discard;
+        }
       `);
     };
     mat.needsUpdate = true;
@@ -1148,11 +1197,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       mat.metalness = 0.10;
       mat.envMapIntensity = 1.25;
     }
-    const fadeStart = isParking ? '0.60' : '0.74';
-    const fadeEnd = isParking ? '0.78' : '0.89';
-    const cutLim = isParking ? '0.785' : isBridge ? '0.995' : '0.895';
+    const fadeStart = isParking ? 'mix(0.68, 0.80, uDioramaSquare)' : 'mix(0.73, 0.87, uDioramaSquare)';
+    const fadeEnd = isParking ? 'mix(0.80, 0.90, uDioramaSquare)' : 'mix(0.835, 0.94, uDioramaSquare)';
+    const cutLim = isParking ? 'mix(0.81, 0.91, uDioramaSquare)' : isBridge ? '0.955' : 'mix(mix(0.84, 0.875, uIsOceanHorizon), 0.945, uDioramaSquare)';
+    const roadInset = isBridge ? '6.0' : isParking ? '6.0' : '2.5';
     mat.userData = { ...(mat.userData || {}), roadEdgePatched: true };
-    mat.customProgramCacheKey = () => `city-road-edge-${matName}-v7`;
+    mat.customProgramCacheKey = () => `city-road-edge-${matName}-v10`;
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false, false, true);
       shader.fragmentShader = `
@@ -1160,7 +1210,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
         uniform float uDioramaEdgeY;
-        uniform float uIsOceanHorizon;
         uniform float uCityNight;
         varying vec3 vCityWorldPos;
         ${_CITY_NOISE_GLSL}
@@ -1180,13 +1229,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           diffuseColor.rgb *= vec3(0.56, 0.50, 0.42) * (0.86 + _trGrit * 0.24);
         ` : ''}
         if (uCircularMask > 0.5) {
+          if (_outsideTerrainClip(vCityWorldPos.xz, ${roadInset})) discard;
           float _dRr = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
-          float _effCut = ${isBridge ? '(uIsOceanHorizon > 0.5 ? 0.995 : 0.89)' : cutLim};
+          float _effCut = ${isBridge ? '(uIsOceanHorizon > 0.5 ? 0.955 : 0.89)' : cutLim};
           if (_dRr > _effCut) discard;
           if (_dRr > ${fadeStart}) {
             float _fadeR = smoothstep(${fadeStart}, ${fadeEnd}, _dRr);
             float _hSeaR = vCityWorldPos.y - uDioramaEdgeY;
-            vec3 _edgeColR = mix(vec3(0.12, 0.28, 0.13), vec3(0.06, 0.11, 0.14), uIsOceanHorizon * (1.0 - smoothstep(1.5, 5.0, _hSeaR)));
+            vec3 _edgeColR = mix(vec3(0.095, 0.175, 0.090), vec3(0.06, 0.11, 0.14), uIsOceanHorizon * (1.0 - smoothstep(1.5, 5.0, _hSeaR)));
             diffuseColor.rgb = mix(diffuseColor.rgb, _edgeColR, _fadeR * ${isBridge ? '(1.0 - uIsOceanHorizon)' : '1.0'});
           }
         }
@@ -1221,7 +1271,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       'CityBuildingSilverGrid', 'CityBuildingSkyGlass', 'CityBuildingGoldCurtain', 'ObsGlass'
     ].includes(matName);
     mat.userData = { ...(mat.userData || {}), bldgPatched: true };
-    mat.customProgramCacheKey = () => (isRoof ? 'city-roof-v4' : isRetail ? 'city-retail-v4' : isGlass ? 'city-bldg-glass-v4' : 'city-bldg-v4');
+    mat.customProgramCacheKey = () => (isRoof ? 'city-roof-v6' : isRetail ? 'city-retail-v6' : isGlass ? 'city-bldg-glass-v6' : 'city-bldg-v6');
     mat.onBeforeCompile = (shader) => {
       _attachWorldPosVertex(shader, false, true);
       shader.fragmentShader = `
@@ -1229,7 +1279,6 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         uniform vec2 uDioramaCenter;
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
-        uniform float uIsOceanHorizon;
         varying vec3 vCityWorldPos;
         varying vec3 vCityWorldNorm;
         ${_CITY_NOISE_GLSL}
@@ -1239,8 +1288,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         float _bH1 = _cHash2(_bCell);
         float _bH2 = _cHash2(_bCell + 17.3);
         if (uCircularMask > 0.5) {
+          if (_outsideTerrainClip(vCityWorldPos.xz, 6.0)) discard;
           float _dRb = _dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf);
-          float _bLim = uIsOceanHorizon > 0.5 ? 0.67 : (uDioramaHalf.x > 1550.0 ? 0.87 : 0.78);
+          float _bLim = uIsOceanHorizon > 0.5 ? 0.82 : (uDioramaHalf.x > 1550.0 ? 0.87 : mix(0.80, 0.91, uDioramaSquare));
           if (_dRb > _bLim + (_cNoise2(vCityWorldPos.xz * 0.008) - 0.5) * 0.03) discard;
         }
         float _bDist = length(vCityWorldPos - cameraPosition);
@@ -1548,7 +1598,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const edges = [[x0, z0, x1, z1], [x1, z1, x2, z2], [x2, z2, x0, z0]];
         for (const [ax, az, bx, bz] of edges) {
           const elen = Math.hypot(bx - ax, bz - az);
-          const steps = Math.min(6, Math.max(1, Math.ceil(elen / 6.0)));
+          const steps = Math.min(24, Math.max(2, Math.ceil(elen / 3.2)));
           for (let s = 0; s <= steps; s++) {
             const f = s / steps;
             markCell(ax + (bx - ax) * f, az + (bz - az) * f, 1);
@@ -1887,7 +1937,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           patchWaterShader(m);
           continue;
         }
-        if (/Terrain|PlazaLawn|SeoulPlazaLawn/i.test(mn) || /Terrain/i.test(obj.name || '')) {
+        if (/Terrain|PlazaLawn|SeoulPlazaLawn|BusanSurroundLand/i.test(mn) || /Terrain|BusanSurroundLand/i.test(obj.name || '')) {
           patchTerrainShader(m, mn);
           continue;
         }
@@ -1899,8 +1949,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           patchFoliageShader(m);
           continue;
         }
-        if (mn === 'RoadAsphalt' || mn === 'RoadMarking' || mn === 'TrailPath' || mn === 'TrailDirt' || mn === 'ParkingAsphalt' || mn === 'BridgeDeck' || mn === 'RailBallast' || mn === 'RailSleeper' || mn === 'RailSteel' || mn === 'PlatformConcrete' || mn === 'PlatformYellowLine' || mn === 'CatenarySteel' || mn === 'RoadCurbDetail' || mn === 'RoadLineDetail' || mn === 'RoadCenterLineDetail' || mn === 'RoadSidewalkDetail' || mn === 'RoadDeckConcrete') {
-          m.polygonOffset = true;
+        if (mn === 'RoadAsphalt' || mn === 'RoadMarking' || mn === 'TrailPath' || mn === 'TrailDirt' || mn === 'ParkingAsphalt' || mn === 'BridgeDeck' || mn === 'RailBallast' || mn === 'RailSleeper' || mn === 'RailSteel' || mn === 'PlatformConcrete' || mn === 'PlatformYellowLine' || mn === 'CatenarySteel' || mn === 'RoadCurbDetail' || mn === 'RoadLineDetail' || mn === 'RoadCenterLineDetail' || mn === 'RoadSidewalkDetail' || mn === 'RoadDeckConcrete' || mn === 'RoadSidewalk' || mn === 'RoadCurb') {
+          m.polygonOffset = mn !== 'RoadSidewalk' && mn !== 'RoadCurb';
           m.polygonOffsetFactor = mn === 'RoadMarking' || mn === 'RoadLineDetail' || mn === 'RoadCenterLineDetail' ? -4 : -2;
           m.polygonOffsetUnits = mn === 'RoadMarking' || mn === 'RoadLineDetail' || mn === 'RoadCenterLineDetail' ? -8 : -4;
           patchRoadEdgeShader(m, mn);
@@ -2906,7 +2956,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     const applyNightBlend = (blend) => {
       const b = THREE.MathUtils.clamp(blend, 0, 1);
-      const lightT = THREE.MathUtils.smoothstep(b, 0.30, 0.86);
+      const wxGlow = Math.max(
+        (envShaderUniforms.uCityRain?.value || 0) * 0.68,
+        (envShaderUniforms.uCityFog?.value || 0) * 0.56,
+        (envShaderUniforms.uCitySnow?.value || 0) * 0.34,
+        (envShaderUniforms.uCityCloud?.value || 0) * 0.22
+      );
+      const lightT = Math.min(1, Math.max(THREE.MathUtils.smoothstep(b, 0.30, 0.86), wxGlow));
       const isNight = b >= 0.45;
       fountainNight = isNight;
       fountainMat.size = THREE.MathUtils.lerp(5.2, 8.5, lightT);
@@ -3446,7 +3502,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     {
       // Multi-ring radial horizon skirt so distant hills/ocean stretch organically without square borders
-      const rings = 44;
+      const rings = 72;
       const segs = 96;
       const maxR = 28000;
       const positions = [];
@@ -3454,7 +3510,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const indices = [];
       for (let r = 0; r <= rings; r++) {
         const t = r / rings;
-        const rad = r === 0 ? 0 : Math.pow(t, 2.35) * maxR;
+        const rad = r === 0 ? 0 : Math.pow(t, 2.70) * maxR;
         for (let s = 0; s <= segs; s++) {
           const ang = (s / segs) * Math.PI * 2;
           positions.push(Math.cos(ang) * rad, 0, Math.sin(ang) * rad);
@@ -4655,6 +4711,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     scene.fog.density = fogDensity;
 
     applyTimeBlendToLandmark(b);
+    cityWeather.applyEnvironment({ blend: b, scene, isSeoul, sunLight, fillLight, hemiLight, ambientLight });
   }
 
   function setNightBlend(targetBlend, transitionSec = 0) {
@@ -4679,10 +4736,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const isDiorama = id.startsWith('kr-') || id.startsWith('jp-') || OVERSEAS_DIORAMA_IDS.has(id);
     if (!isDiorama || id === 'seoul-tower') {
       envShaderUniforms.uCircularMask.value = 0.0;
+      envShaderUniforms.uHasTerrainClip.value = 0.0;
       return;
     }
+    const terrainBox = new THREE.Box3();
     const worldBox = new THREE.Box3();
-    let waterMaxY = null;
+    let primaryWaterY = null;
+    let fallbackWaterY = null;
     const edgeLandYs = [];
     const tmpV = new THREE.Vector3();
     landmarkGroup.updateMatrixWorld(true);
@@ -4693,21 +4753,39 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if ((/Water/i.test(nm) && !/Pool|Fountain|Roof/i.test(nm)) || hasWaterMat) {
         const wb = new THREE.Box3().setFromObject(o);
         if (wb.min.y < 35.0) {
-          waterMaxY = waterMaxY === null ? wb.max.y : Math.max(waterMaxY, wb.max.y);
+          if (/_Water(?:Mesh)?\b/i.test(nm)) {
+            primaryWaterY = primaryWaterY === null ? wb.max.y : Math.min(primaryWaterY, wb.max.y);
+          } else {
+            fallbackWaterY = fallbackWaterY === null ? wb.max.y : Math.max(fallbackWaterY, wb.max.y);
+          }
         }
+      }
+      if (/Terrain|BusanSurroundLand/i.test(nm)) {
+        terrainBox.union(new THREE.Box3().setFromObject(o));
       }
       if (!/Tree|Vehicle|Person|People|Car|Boat|Train|CableCar/i.test(nm)) {
         worldBox.union(new THREE.Box3().setFromObject(o));
       }
     });
-    if (worldBox.isEmpty()) return;
-    let cx = (worldBox.min.x + worldBox.max.x) * 0.5;
-    let cz = (worldBox.min.z + worldBox.max.z) * 0.5;
-    let hx = Math.max(80, (worldBox.max.x - worldBox.min.x) * 0.5);
-    let hz = Math.max(80, (worldBox.max.z - worldBox.min.z) * 0.5);
+    const waterMaxY = primaryWaterY !== null ? primaryWaterY : fallbackWaterY;
+    // 둘레를 따로 덧씌운 도시는 땅(GLB) 상자보다 넓으므로 전체 상자를 씀
+    const hasCustomSurround = id === 'london-bigben' || id === 'paris-eiffel' || id === 'kr-busan-nampodong' || id === 'ny-liberty';
+    const refBox = !hasCustomSurround && !terrainBox.isEmpty() ? terrainBox : worldBox;
+    if (refBox.isEmpty()) return;
+    let cx = (refBox.min.x + refBox.max.x) * 0.5;
+    let cz = (refBox.min.z + refBox.max.z) * 0.5;
+    let hx = Math.max(80, (refBox.max.x - refBox.min.x) * 0.5);
+    let hz = Math.max(80, (refBox.max.z - refBox.min.z) * 0.5);
     // 덧씌우기가 정한 마스크(월드 중심·반폭)가 있으면 그걸 씀 (클로드: 부산 원도심)
     const maskOv = landmarkGroup.children.find((c) => c.userData?.dioramaMask)?.userData.dioramaMask;
     if (maskOv) [cx, cz, hx, hz] = maskOv;
+    if (!hasCustomSurround && !maskOv && !terrainBox.isEmpty()) {
+      envShaderUniforms.uTerrainMin.value.set(terrainBox.min.x, terrainBox.min.z);
+      envShaderUniforms.uTerrainMax.value.set(terrainBox.max.x, terrainBox.max.z);
+      envShaderUniforms.uHasTerrainClip.value = 1.0;
+    } else {
+      envShaderUniforms.uHasTerrainClip.value = 0.0;
+    }
     landmarkGroup.traverse((o) => {
       if (!o.isMesh || !o.geometry || !/Terrain/i.test(o.name || '')) return;
       const pa = o.geometry.getAttribute('position');
@@ -4721,7 +4799,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     });
     edgeLandYs.sort((a, b) => a - b);
-    const lowEdgeY = edgeLandYs.length > 0 ? edgeLandYs[Math.floor(edgeLandYs.length * 0.20)] : worldBox.min.y;
+    const shoreLandYs = isOcean && waterMaxY !== null ? edgeLandYs.filter((y) => y > waterMaxY - 0.35) : edgeLandYs;
+    const edgeSrc = shoreLandYs.length > 0 ? shoreLandYs : edgeLandYs;
+    const lowEdgeY = edgeSrc.length > 0 ? edgeSrc[Math.floor(edgeSrc.length * 0.20)] : worldBox.min.y;
     const edgeBaseY = isOcean
       ? (waterMaxY !== null ? waterMaxY : worldBox.min.y)
       : (waterMaxY !== null ? Math.min(lowEdgeY, waterMaxY + 0.3) : lowEdgeY);
@@ -4745,9 +4825,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       } else {
         groundMesh.material = horizonLandMat;
         horizonLandMat.color.setRGB(
-          isDesertCity ? 0.64 : 0.13,
-          isDesertCity ? 0.51 : 0.27,
-          isDesertCity ? 0.33 : 0.14,
+          isDesertCity ? 0.62 : 0.095,
+          isDesertCity ? 0.49 : 0.175,
+          isDesertCity ? 0.31 : 0.090,
           THREE.LinearSRGBColorSpace
         );
       }
@@ -4794,6 +4874,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     upgradeGlbTrees(model, id, { envUniforms: envShaderUniforms, lite: isLite, isDiorama: true });
     tidyStreets(model, id); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
     settleBuildings(model); // 차도를 침범한 건물을 길 밖으로 물림 (city-blocks.js). 서울은 도로망을 구울 때 이미 고쳤음
+    cityWeather.requestScan();
     // 외곽 확장 그룹(파리 센강/도로, 런던 템스강/도로 등)에도 실사 물·노면·지붕 셰이더 적용
     model.traverse((o) => {
       if (o.userData?.overlay && o !== model) enhanceCityBuildingMaterials(o, id);
@@ -4877,7 +4958,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=335`,
+      `./src/assets/models/${id}.glb?v=339`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => f)((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4947,7 +5028,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=335', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=339', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -4968,7 +5049,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=335', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=339', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -4979,6 +5060,35 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             wModel.position.y += 0.08;
             wModel.traverse((obj) => {
               if (obj.isMesh) {
+                if (/Tributary/i.test(obj.name || '') && obj.geometry) {
+                  const g = obj.geometry;
+                  const pa = g.getAttribute('position');
+                  const ix = g.getIndex();
+                  if (pa) {
+                    const keep = [];
+                    const nT = ix ? Math.floor(ix.count / 3) : Math.floor(pa.count / 3);
+                    const g12 = (v) => Math.abs(v - Math.round(v / 12) * 12) < 0.05;
+                    for (let t = 0; t < nT; t++) {
+                      const a = ix ? ix.getX(t * 3) : t * 3;
+                      const b = ix ? ix.getX(t * 3 + 1) : t * 3 + 1;
+                      const c = ix ? ix.getX(t * 3 + 2) : t * 3 + 2;
+                      const ax = pa.getX(a), ay = pa.getY(a), az = pa.getZ(a);
+                      const bx = pa.getX(b), by = pa.getY(b), bz = pa.getZ(b);
+                      const cx = pa.getX(c), cy = pa.getY(c), cz = pa.getZ(c);
+                      // 1) 서울 DEM 범위(-21000..21000, z:-19500..15000) 밖 돌출 물길 제거
+                      if (ax < -20850 || bx < -20850 || cx < -20850 || ax > 20850 || bx > 20850 || cx > 20850 ||
+                          az < -19350 || bz < -19350 || cz < -19350 || az > 14850 || bz > 14850 || cz > 14850) continue;
+                      // 2) 창덕궁 돈화문로 복개천(도로·건물 하부) 및 성균관·창덕궁 북측 덮개/12m 격자 스파이크 삼각형 제거
+                      const mx = (ax + bx + cx) / 3, mz = (az + bz + cz) / 3;
+                      if (mx >= 70 && mx <= 235 && mz >= -3450 && mz <= -2920) continue;
+                      if (mx >= 180 && mx <= 760 && mz >= -3850 && mz <= -3150) continue;
+                      const all12 = g12(ax) && g12(az) && g12(bx) && g12(bz) && g12(cx) && g12(cz);
+                      if (all12 && Math.max(ay, by, cy) - Math.min(ay, by, cy) > 2.5) continue;
+                      keep.push(a, b, c);
+                    }
+                    if (keep.length < nT * 3) g.setIndex(keep);
+                  }
+                }
                 obj.castShadow = false;
                 obj.receiveShadow = true;
               }
@@ -5013,7 +5123,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=335`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=339`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5048,7 +5158,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           cars.push(c);
         }
         const wps = [];
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 32; i++) {
           const wp = model.getObjectByName(`CableCarWP_${i}`);
           if (!wp) break;
           const pos = wp.position.clone();
@@ -5324,7 +5434,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=335`,
+        `./src/assets/models/${chunk.id}.glb?v=339`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -5334,13 +5444,24 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           const cModel = cGltf.scene;
           cModel.scale.copy(seoulRefModel.scale);
           cModel.position.copy(seoulRefModel.position);
+          const _dropObjs = [];
           cModel.traverse((obj) => {
             if (obj.isMesh) {
+              // 창덕궁 북측 비탈길에 경사 지형과 엇갈려 뾰족 돌출된 사각 연못 판 제거
+              if (chunk.id === 'city-changdeokgung-hyehwa' && obj.material?.name === 'NeonPlazaWater') {
+                obj.visible = false;
+                _dropObjs.push(obj);
+                return;
+              }
               const isGround = /Terrain|Water|Roads|Trails|Parking|ParkingLines/i.test(obj.name || '');
               obj.castShadow = !isGround;
               obj.receiveShadow = true;
             }
           });
+          for (const _o of _dropObjs) {
+            _o.parent?.remove(_o);
+            _o.geometry?.dispose?.();
+          }
           if (chunk.id === 'city-gangnam-yeoksam') {
             const groundMeshes = [];
             cModel.traverse((o) => {
@@ -5754,12 +5875,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (cableCars.length > 0 && cableWaypoints) {
       const half = Math.ceil(cableCars.length / 2);
       const basePhase = (animTime / 45.0) % 1.0;
+      const edgeT = currentLandmarkId === 'kr-yeosu-expo' ? 0.003 : 0.02;
+      const spanT = 1.0 - 2.0 * edgeT;
       for (let i = 0; i < cableCars.length; i++) {
         const isReturn = i >= half;
         const laneIdx = isReturn ? i - half : i;
         const laneCount = isReturn ? cableCars.length - half : half;
         const u = (basePhase + laneIdx / Math.max(1, laneCount)) % 1.0;
-        const t = isReturn ? 0.98 - u * 0.96 : 0.02 + u * 0.96;
+        const t = isReturn ? (1.0 - edgeT) - u * spanT : edgeT + u * spanT;
         sampleCablePath(t, cableCars[i].position);
         cableCars[i].position.addScaledVector(cableSideOffset, isReturn ? -1 : 1);
       }
@@ -5930,6 +6053,33 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     getDroneSpeedScale: () => droneSpeedScale,
     isActive: () => active,
     getTimeOfDay: () => currentTimeMode,
-    getNightBlend: () => nightBlend
+    getNightBlend: () => nightBlend,
+    enterCityWeather: (landmark) => {
+      currentCityLandmark = landmark || null;
+      cityWeather.enterLandmark(landmark, { root: root || scene, skyMesh });
+    },
+    exitCityWeather: () => {
+      currentCityLandmark = null;
+      cityWeather.exit();
+    },
+    syncCityWeather: (dt) => {
+      if (!active) {
+        cityWeather.setVisible(false);
+        return;
+      }
+      cityWeather.setVisible(true);
+      cityWeather.update(dt, {
+        camera,
+        controls,
+        nightBlend,
+        root: root || scene,
+        skyMesh,
+        isDesert: /^(giza|dubai)/i.test(currentCityLandmark?.id || '')
+      });
+    },
+    setWeatherOverride: (mode) => cityWeather.setOverride(mode),
+    getWeatherOverride: () => cityWeather.getOverride(),
+    getWeatherState: (locale = 'ko') => cityWeather.getLocalizedState(locale),
+    refreshLiveWeather: () => cityWeather.refreshLiveWeather()
   };
 }

@@ -8,10 +8,10 @@
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=338';
-import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=338';
-import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=338';
-import { addChunkInfill } from './seoul-infill.js?v=338';
+import { BUSAN_CORE_ROADS, BUSAN_CORE_RECT } from './data/busan-core-roads.js?v=339';
+import { BUSAN_BUKHANG_ROADS, BUSAN_BUKHANG_RECT } from './data/busan-bukhang-roads.js?v=339';
+import { BUKHANG_LAND } from './data/busan-bukhang-land.js?v=339';
+import { addChunkInfill } from './seoul-infill.js?v=339';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 const [RX0, RX1, RZ0, RZ1] = BUSAN_CORE_RECT;
@@ -160,7 +160,36 @@ function landRuns(pts, gh) {
   return runs;
 }
 
-function buildRoads(L, rows, gh) {
+function buildBuildingCells(model, [x0, x1, z0, z1]) {
+  const cells = new Set();
+  const cs = 22;
+  model.updateMatrixWorld(true);
+  const inv = model.matrixWorld.clone().invert();
+  const v = new THREE.Vector3();
+  model.traverse((o) => {
+    if (!o.isMesh || !/_?(Bldgs|Halls)(?![a-z])/.test(o.name || '')) return;
+    const pos = o.geometry?.getAttribute('position');
+    if (!pos) return;
+    const rel = inv.clone().multiply(o.matrixWorld);
+    const step = pos.count > 12000 ? 3 : 1;
+    for (let i = 0; i < pos.count; i += step) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(rel);
+      if (v.x < x0 - 40 || v.x > x1 + 40 || v.z < z0 - 40 || v.z > z1 + 40) continue;
+      cells.add(`${Math.floor(v.x / cs)},${Math.floor(v.z / cs)}`);
+    }
+  });
+  return (x, z) => {
+    const gx = Math.floor(x / cs), gz = Math.floor(z / cs);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (cells.has(`${gx + dx},${gz + dz}`)) return true;
+      }
+    }
+    return false;
+  };
+}
+
+function buildRoads(L, rows, gh, nearBldg = null) {
   for (const r of rows) {
     const cls = CLS[r[0]];
     const merged = (r[1] & 2) !== 0; // 짝 일방을 합친 길: 넓게, 양방향 표시
@@ -169,38 +198,66 @@ function buildRoads(L, rows, gh) {
     for (let k = 2; k + 1 < r.length; k += 2) raw.push([r[k], r[k + 1]]);
     if (r[1] & 4) {
       // 물길 위 짧은 다리: 메운 땅 높이로
-      roadPiece(L, cls, merged, oneway, resample(raw, 3), (x, z) => Math.max(gh(x, z), FILL_Y));
+      roadPiece(L, cls, merged, oneway, resample(raw, 3), (x, z) => Math.max(gh(x, z), FILL_Y), nearBldg);
       continue;
     }
-    for (const pts of landRuns(resample(raw, 3), gh)) roadPiece(L, cls, merged, oneway, pts, gh);
+    if (r[0] >= 3 && nearBldg) {
+      // 산지·녹지 급경사의 고립된 골목/등산로/계단은 주변 건물 밀집 구역이 아니면 현실적으로 정리
+      let maxY = -1e9, nearHits = 0, len = 0;
+      for (let k = 0; k < raw.length; k++) {
+        const y = gh(raw[k][0], raw[k][1]);
+        if (y > maxY) maxY = y;
+        if (nearBldg(raw[k][0], raw[k][1])) nearHits++;
+        if (k > 0) len += Math.hypot(raw[k][0] - raw[k - 1][0], raw[k][1] - raw[k - 1][1]);
+      }
+      const bldgFrac = raw.length ? nearHits / raw.length : 0;
+      if (maxY > 34 && bldgFrac < 0.35) continue;
+      if (r[0] >= 4 && maxY > 24 && bldgFrac === 0) continue;
+      if (r[0] >= 4 && maxY > 18 && len < 42 && bldgFrac < 0.4) continue;
+    }
+    for (const pts of landRuns(resample(raw, 3), gh)) roadPiece(L, cls, merged, oneway, pts, gh, nearBldg);
   }
   return L;
 }
 
-function roadPiece(L, cls, merged, oneway, pts, gh) {
+function roadPiece(L, cls, merged, oneway, pts, gh, nearBldg = null) {
   {
     const hw = (merged ? cls.w * 1.45 : cls.w) / 2;
-    ribbon(L[cls.mat], pts, -hw, hw, cls.lift, gh);
-    if (cls.walk && !LITE) {
-      ribbon(L.walk, pts, hw, hw + cls.walk, 0.14, gh);
-      ribbon(L.walk, pts, -hw - cls.walk, -hw, 0.14, gh);
+    let maxY = -1e9, nearHits = 0;
+    for (let k = 0; k < pts.length; k += Math.max(1, Math.floor(pts.length / 6))) {
+      const y = gh(pts[k][0], pts[k][1]);
+      if (y > maxY) maxY = y;
+      if (!nearBldg || nearBldg(pts[k][0], pts[k][1])) nearHits++;
+    }
+    const isWoodedSlope = maxY > 30 && nearHits === 0;
+    const hillLift = maxY > 26 ? Math.max(cls.lift, 0.36) : cls.lift;
+    ribbon(L[cls.mat], pts, -hw, hw, hillLift, gh);
+    if (cls.walk && !LITE && !isWoodedSlope) {
+      ribbon(L.walk, pts, hw, hw + cls.walk, Math.max(0.24, hillLift - 0.08), gh);
+      ribbon(L.walk, pts, -hw - cls.walk, -hw, Math.max(0.24, hillLift - 0.08), gh);
     }
     if (cls.mark) {
-      const ml = cls.lift + 0.03;
-      const S0 = 9;
-      const S1 = 1e9;
-      // 가장자리 흰 실선
-      ribbon(L.white, pts, hw - 0.55, hw - 0.4, ml, gh, S0, Infinity);
-      ribbon(L.white, pts, -hw + 0.4, -hw + 0.55, ml, gh, S0, Infinity);
-      if (!oneway) {
-        ribbon(L.yellow, pts, 0.1, 0.25, ml, gh, S0, Infinity);
-        ribbon(L.yellow, pts, -0.25, -0.1, ml, gh, S0, Infinity);
-        if (hw >= 5.5) {
-          dashed(L.white, pts, hw / 2, 0.15, ml, gh, 3, 5, S0, S1);
-          dashed(L.white, pts, -hw / 2, 0.15, ml, gh, 3, 5, S0, S1);
+      let totalLen = 0;
+      for (let k = 1; k < pts.length; k++) totalLen += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]);
+      if (totalLen >= (isWoodedSlope ? 40 : 24)) {
+        const ml = hillLift + 0.035;
+        const S0 = isWoodedSlope ? 4 : 9;
+        const S1 = 1e9;
+        if (!isWoodedSlope) {
+          // 평지·도심 큰길 가장자리 흰 실선 (산지 급경사에선 파선 점선감 방지)
+          ribbon(L.white, pts, hw - 0.55, hw - 0.4, ml, gh, S0, Infinity);
+          ribbon(L.white, pts, -hw + 0.4, -hw + 0.55, ml, gh, S0, Infinity);
         }
-      } else if (cls.w >= 8) {
-        dashed(L.white, pts, 0, 0.15, ml, gh, 3, 5, S0, S1);
+        if (!oneway) {
+          ribbon(L.yellow, pts, 0.1, 0.25, ml, gh, S0, Infinity);
+          ribbon(L.yellow, pts, -0.25, -0.1, ml, gh, S0, Infinity);
+          if (hw >= 5.5 && !isWoodedSlope) {
+            dashed(L.white, pts, hw / 2, 0.15, ml, gh, 3, 5, S0, S1);
+            dashed(L.white, pts, -hw / 2, 0.15, ml, gh, 3, 5, S0, S1);
+          }
+        } else if (cls.w >= 8 && !isWoodedSlope) {
+          dashed(L.white, pts, 0, 0.15, ml, gh, 3, 5, S0, S1);
+        }
       }
     }
   }
@@ -357,17 +414,18 @@ export function buildBusanCore(model, cutTriangles) {
 
   // 2) 길
   const L = { main: [], local: [], alley: [], paving: [], path: [], steps: [], walk: [], white: [], yellow: [] };
-  buildRoads(L, BUSAN_CORE_ROADS, gh);
+  const nearBldg = buildBuildingCells(model, BUSAN_CORE_RECT);
+  buildRoads(L, BUSAN_CORE_ROADS, gh, nearBldg);
   buildRoads(L, BUSAN_BUKHANG_ROADS, ghB);
   const mats = {
     main: new THREE.MeshStandardMaterial({ name: 'BC_RoadMain', color: '#3c3f43', roughness: 0.82 }),
-    local: new THREE.MeshStandardMaterial({ name: 'BC_RoadLocal', color: '#57595b', roughness: 0.88 }),
-    alley: new THREE.MeshStandardMaterial({ name: 'BC_Alley', color: '#8e8a81', roughness: 0.92 }),
-    paving: new THREE.MeshStandardMaterial({ name: 'BC_Paving', color: '#a89b85', roughness: 0.9 }),
-    path: new THREE.MeshStandardMaterial({ name: 'BC_Path', color: '#b0a68f', roughness: 0.92 }),
-    steps: new THREE.MeshStandardMaterial({ name: 'BC_Steps', color: '#9a9184', roughness: 0.9 }),
-    walk: new THREE.MeshStandardMaterial({ name: 'BC_Sidewalk', color: '#a39d92', roughness: 0.9 }),
-    white: new THREE.MeshStandardMaterial({ name: 'BC_LineWhite', color: '#e6e6df', roughness: 0.6 }),
+    local: new THREE.MeshStandardMaterial({ name: 'BC_RoadLocal', color: '#4d5054', roughness: 0.88 }),
+    alley: new THREE.MeshStandardMaterial({ name: 'BC_Alley', color: '#6b6d70', roughness: 0.92 }),
+    paving: new THREE.MeshStandardMaterial({ name: 'BC_Paving', color: '#8f8674', roughness: 0.9 }),
+    path: new THREE.MeshStandardMaterial({ name: 'BC_Path', color: '#787366', roughness: 0.92 }),
+    steps: new THREE.MeshStandardMaterial({ name: 'BC_Steps', color: '#76787b', roughness: 0.9 }),
+    walk: new THREE.MeshStandardMaterial({ name: 'BC_Sidewalk', color: '#7c7d80', roughness: 0.9 }),
+    white: new THREE.MeshStandardMaterial({ name: 'BC_LineWhite', color: '#ddddda', roughness: 0.65 }),
     yellow: new THREE.MeshStandardMaterial({ name: 'BC_LineYellow', color: '#dcae38', roughness: 0.6 })
   };
   const names = { main: 'BusanCore_Roads', local: 'BusanCoreLocal_Roads', alley: 'BusanCoreAlley_Roads', paving: 'BusanCorePaving_Roads', path: 'BusanCorePath_Roads', steps: 'BusanCoreSteps_Roads', walk: 'BusanCoreSidewalk', white: 'BusanCoreLineW', yellow: 'BusanCoreLineY' };

@@ -4,8 +4,8 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, z 남쪽+). 윤곽은 OpenStreetMap 기여자 © ODbL.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { makeGroundSampler } from './gyeongbokgung.js?v=338';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=338';
+import { makeGroundSampler } from './gyeongbokgung.js?v=339';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=339';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 const M = (name, color, roughness = 0.8, metalness = 0, extra = {}) => new THREE.MeshStandardMaterial({ name, color, roughness, metalness, ...extra });

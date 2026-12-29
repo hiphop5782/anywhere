@@ -2,8 +2,8 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=338';
-import { routeUrl } from './page-meta.js?v=338';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=339';
+import { routeUrl } from './page-meta.js?v=339';
 import {
   detectTourLocale,
   setTourLocale,
@@ -11,8 +11,8 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=338';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=338';
+} from './data/tour-i18n.js?v=339';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=339';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -428,7 +428,11 @@ export function createLandmarkTour({
     lastStatusKey = `${locale}:${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
     statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ` · ${str.ui.pausedTag}` : ''}`;
     const banner = lm ? getCityTitleMeta(lm, locale) : { title: '' };
-    statusSubEl.textContent = lm ? `${banner.title} · ${tod.text}` : '';
+    const wx = cityController.getWeatherState?.(locale);
+    const wxTag = wx && lm
+      ? ` · ${wx.emoji} ${wx.label}${wx.tempC != null ? ` ${Math.round(wx.tempC)}°C` : ''}`
+      : '';
+    statusSubEl.textContent = lm ? `${banner.title} · ${tod.text}${wxTag}` : '';
     if (pauseBtn) pauseBtn.textContent = paused ? '▶' : '⏸';
     if (speedBtn) speedBtn.textContent = `⚡ ${tourSpeedScale}x`;
     if (timeBtn) timeBtn.textContent = tod.btnIcon;
@@ -1405,6 +1409,8 @@ export function createLandmarkTour({
     if (group !== 'all') params.set('group', group);
     const lm = playlist[lmIdx];
     if (lm) params.set('id', lm.id);
+    const curWx = cityController.getWeatherOverride?.();
+    if (curWx && curWx !== 'auto') params.set('wx', curWx);
     if (locale !== 'ko') params.set('lang', locale);
     if (new URLSearchParams(location.search).get('lite') === '1') params.set('lite', '1');
     return routeUrl('city', params.toString());
@@ -1495,6 +1501,9 @@ export function createLandmarkTour({
   });
   window.addEventListener('solar:locale-change', (ev) => {
     refreshLocaleUi(ev.detail?.locale || detectTourLocale());
+  });
+  window.addEventListener('solar:city-weather', () => {
+    if (active) updateStatusUi();
   });
   exitBtn.addEventListener('click', () => stop(false));
   const uiToggle = createTourUiToggle(root, 'landmark-ui-hidden');

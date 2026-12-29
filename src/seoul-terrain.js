@@ -4,13 +4,13 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=338';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=338';
-import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=338';
-import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=338';
-import { addRoadDetail } from './seoul-road-detail.js?v=338';
-import { addChunkInfill } from './seoul-infill.js?v=338';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=338';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=339';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=339';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=339';
+import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=339';
+import { addRoadDetail } from './seoul-road-detail.js?v=339';
+import { addChunkInfill } from './seoul-infill.js?v=339';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=339';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -104,26 +104,36 @@ const FRAG_SURFACE = /* glsl */ `
   {
     float bx = vLocal.x;
     float by = -vLocal.z;
-    vec2 uv = vec2((bx - uBounds.x) / (uBounds.z - uBounds.x), (uBounds.w - by) / (uBounds.w - uBounds.y));
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+    vec2 uvRaw = vec2((bx - uBounds.x) / (uBounds.z - uBounds.x), (uBounds.w - by) / (uBounds.w - uBounds.y));
+    vec2 edgeOv = max(max(-uvRaw, uvRaw - 1.0), vec2(0.0));
+    float edgeDist = length(edgeOv * vec2(uBounds.z - uBounds.x, uBounds.w - uBounds.y));
+    vec2 uv = clamp(uvRaw, uHeightTexel * 0.5, 1.0 - uHeightTexel * 0.5);
 
-    // 30m 높이 자료로 결을 살린 법선 (꼭짓점은 90m라 그늘은 텍스처에서)
+    // 30m 높이 자료로 결을 살린 법선 (경계 밖은 완만한 산능선으로 전환)
     float hl = H(uv - vec2(uHeightTexel.x, 0.0));
     float hr = H(uv + vec2(uHeightTexel.x, 0.0));
     float hu = H(uv - vec2(0.0, uHeightTexel.y));
     float hdn = H(uv + vec2(0.0, uHeightTexel.y));
-    sNormalW = normalize(vec3(-(hr - hl) / (2.0 * uCell), 1.0, -(hdn - hu) / (2.0 * uCell)));
+    vec3 demN = normalize(vec3(-(hr - hl) / (2.0 * uCell), 1.0, -(hdn - hu) / (2.0 * uCell)));
+    float outFade = smoothstep(0.0, 2200.0, edgeDist);
+    float hn0 = noise(vec2(bx, by) / 2600.0 + 3.1);
+    float hnX = noise(vec2(bx + 120.0, by) / 2600.0 + 3.1);
+    float hnZ = noise(vec2(bx, by + 120.0) / 2600.0 + 3.1);
+    vec3 skirtN = normalize(vec3((hn0 - hnX) * 0.65, 1.0, (hnZ - hn0) * 0.65));
+    sNormalW = normalize(mix(demN, skirtN, outFade));
     float asl = H(uv);
     float slope = 1.0 - sNormalW.y;
 
     vec3 cover = texture2D(uCover, uv).rgb;
+    cover *= (1.0 - smoothstep(0.0, 280.0, edgeDist));
     float water = smoothstep(0.35, 0.65, cover.g);
     float forestMap = smoothstep(0.75, 0.95, cover.r);
     float park = smoothstep(0.35, 0.6, cover.r) * (1.0 - forestMap);
-    // 지도에 숲이 빠진 산도 높고 가파르면 숲으로
+    // 지도에 숲이 빠진 산도 높고 가파르면 숲으로, DEM 경계 밖 원경은 숲 능선(줄무늬 클램프 없이)으로 연결
     float autoForest = smoothstep(70.0, 130.0, asl) * smoothstep(0.03, 0.12, slope);
-    float forest = max(forestMap, autoForest);
-    float rock = smoothstep(280.0, 420.0, asl) * smoothstep(0.35, 0.6, slope);
+    float skirtForest = (0.45 + 0.55 * smoothstep(0.25, 0.78, noise(vec2(bx, by) / 950.0 + 9.4))) * smoothstep(80.0, 850.0, edgeDist);
+    float forest = max(max(forestMap, autoForest), skirtForest);
+    float rock = smoothstep(280.0, 420.0, asl) * smoothstep(0.35, 0.6, slope) * (1.0 - outFade * 0.6);
     float road = smoothstep(0.25, 0.7, cover.b) * (1.0 - water);
 
     float dist = length(vWorldPos - cameraPosition);
@@ -182,9 +192,10 @@ const FRAG_SURFACE = /* glsl */ `
     col = mix(col, roadCol, road * (1.0 - forest * 0.7));
     col = pow(col, vec3(2.2)); // 위 색은 화면색 기준 → 선형으로
 
-    // 청크 가장자리 근처는 청크 땅색으로 서서히
+    // 청크 가장자리 근처는 청크 땅색으로 서서히 (DEM 경계 밖 스커트에선 0으로 감쇠)
     vec2 suv = vec2(((bx - uBounds.x) / uSeamGrid.x + 0.5) / uSeamGrid.y, ((uBounds.w - by) / uSeamGrid.x + 0.5) / uSeamGrid.z);
     vec4 seam = texture2D(uSeam, suv);
+    seam.a *= (1.0 - smoothstep(0.0, 150.0, edgeDist));
     col = mix(col, seam.rgb, seam.a * 0.85 * (1.0 - water));
 
     // 물: 다층 흐름 물결 + 여울/본류 수심 색 분화 + 자연스러운 강변 이음새
@@ -295,11 +306,11 @@ export function createSeoulBackdrop() {
   }
 
   async function load(gen) {
-    meta = await (await fetch(`${BASE}seoul-terrain.json?v=1`)).json();
+    meta = await (await fetch(`${BASE}seoul-terrain.json?v=339`)).json();
     if (gen !== loadGen) return;
     const [hBmp, cBmp] = await Promise.all([
-      loadBitmap(`${BASE}seoul-height.png?v=1`),
-      loadBitmap(`${BASE}seoul-cover.png?v=1`)
+      loadBitmap(`${BASE}seoul-height.png?v=339`),
+      loadBitmap(`${BASE}seoul-cover.png?v=339`)
     ]);
     if (gen !== loadGen) {
       hBmp.close?.();
@@ -375,13 +386,71 @@ export function createSeoulBackdrop() {
         idx[q++] = b; idx[q++] = c; idx[q++] = d;
       }
     }
+    // DEM 경계 밖 직선 단절 대신 원경 산록 스커트 확장 (수락산 북쪽·관악산 남쪽·김포 서쪽 지평선 연결)
+    const padX = 16000;
+    const padZ = 16000;
+    const ringSteps = [1200, 3600, 8200, padX];
+    const outerPositions = [];
+    const outerIndices = [];
+    const nPerim = (gx - 1) * 2 + (gy - 1) * 2;
+    const ringVerts = (ringIdx, x, z, baseH) => {
+      const n = Math.sin(x * 0.00045 + z * 0.00031) * 32 + Math.cos(x * 0.0009 - z * 0.0007) * 18;
+      const t = (ringIdx + 1) / ringSteps.length;
+      return baseH * (1.0 - 0.55 * t) + Math.max(0, n) * (0.35 + 0.65 * t);
+    };
+    const perimCoords = [];
+    for (let i = 0; i < gx - 1; i++) perimCoords.push([i, pos[i * 3], baseY[i], pos[i * 3 + 2]]);
+    for (let j = 0; j < gy - 1; j++) {
+      const k = j * gx + (gx - 1);
+      perimCoords.push([k, pos[k * 3], baseY[k], pos[k * 3 + 2]]);
+    }
+    for (let i = gx - 1; i > 0; i--) {
+      const k = (gy - 1) * gx + i;
+      perimCoords.push([k, pos[k * 3], baseY[k], pos[k * 3 + 2]]);
+    }
+    for (let j = gy - 1; j > 0; j--) {
+      const k = j * gx;
+      perimCoords.push([k, pos[k * 3], baseY[k], pos[k * 3 + 2]]);
+    }
+    const cxMid = (meta.xMin + meta.xMax) * 0.5;
+    const czMid = -(meta.yMin + meta.yMax) * 0.5;
+    const halfW = (meta.xMax - meta.xMin) * 0.5;
+    const halfH = (meta.yMax - meta.yMin) * 0.5;
+    const baseCount = gx * gy;
+    for (let r = 0; r < ringSteps.length; r++) {
+      const pad = ringSteps[r];
+      const sx = (halfW + pad) / halfW;
+      const sz = (halfH + pad) / halfH;
+      for (let m = 0; m < nPerim; m++) {
+        const [, bx, by0, bz] = perimCoords[m];
+        const rx = cxMid + (bx - cxMid) * sx;
+        const rz = czMid + (bz - czMid) * sz;
+        outerPositions.push(rx, ringVerts(r, rx, rz, by0), rz);
+      }
+      const prevOff = r === 0 ? -1 : baseCount + (r - 1) * nPerim;
+      const curOff = baseCount + r * nPerim;
+      for (let m = 0; m < nPerim; m++) {
+        const mNext = (m + 1) % nPerim;
+        const a = r === 0 ? perimCoords[m][0] : prevOff + m;
+        const b = r === 0 ? perimCoords[mNext][0] : prevOff + mNext;
+        const c = curOff + m;
+        const d = curOff + mNext;
+        outerIndices.push(a, b, c, b, d, c);
+      }
+    }
+    const totalPos = new Float32Array(pos.length + outerPositions.length);
+    totalPos.set(pos, 0);
+    totalPos.set(outerPositions, pos.length);
+    const totalIdx = new Uint32Array(idx.length + outerIndices.length);
+    totalIdx.set(idx, 0);
+    totalIdx.set(outerIndices, idx.length);
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('position', new THREE.BufferAttribute(totalPos, 3));
     // 법선은 조각 셰이더에서 높이 텍스처로 다시 계산하므로 위쪽 고정값만 둠
-    const nrm = new Float32Array(gx * gy * 3);
+    const nrm = new Float32Array((totalPos.length / 3) * 3);
     for (let k = 1; k < nrm.length; k += 3) nrm[k] = 1;
     geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.setIndex(new THREE.BufferAttribute(totalIdx, 1));
     geo.computeBoundingSphere();
 
     // 이음새 텍스처: 꼭짓점 격자마다 청크 땅색(선형 RGB)과 섞는 비율

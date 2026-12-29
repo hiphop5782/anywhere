@@ -3,7 +3,7 @@
 //   city.js의 실사 PBR/Fresnel 물·젖은 아스팔트·수관 셰이더가 외곽 시가지까지 자연스럽게 이어짐.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=338';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=339';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -165,6 +165,29 @@ function buildWaterSpatialCheck(water) {
   };
 }
 
+function buildRoadSpatialCheck(roads) {
+  const segs = [];
+  for (let i = 0; i + 4 < roads.length; i += 5) {
+    const x0 = roads[i], z0 = roads[i + 1], x1 = roads[i + 2], z1 = roads[i + 3], hw = roads[i + 4] * 0.5;
+    const pad = hw + 28;
+    segs.push([
+      x0, z0, x1, z1, hw,
+      Math.min(x0, x1) - pad, Math.max(x0, x1) + pad,
+      Math.min(z0, z1) - pad, Math.max(z0, z1) + pad
+    ]);
+  }
+  return function roadClearance(px, pz) {
+    let best = 9999;
+    for (let k = 0; k < segs.length; k++) {
+      const s = segs[k];
+      if (px < s[5] || px > s[6] || pz < s[7] || pz > s[8]) continue;
+      const d = Math.sqrt(distToSegSq(px, pz, s[0], s[1], s[2], s[3])) - s[4];
+      if (d < best) best = d;
+    }
+    return best;
+  };
+}
+
 function buildCarvedOuterGroundGeo(cxCenter, czCenter, outerR, baseG, waterClearance) {
   const step = 36;
   const minX = cxCenter - outerR;
@@ -277,6 +300,7 @@ export function buildSurroundMetropolis(root, cfg) {
   } = cfg;
   const [cxCenter, czCenter] = centerXZ;
   const waterClearance = buildWaterSpatialCheck(water);
+  const roadClearance = buildRoadSpatialCheck(roads);
 
   // 1) 조각된 하천·도시 외곽 지반 (±1042m GLB 바깥만 덮고 강줄기는 -2.2m 하상으로 파냄)
   const padGeo = buildCarvedOuterGroundGeo(cxCenter, czCenter, outerR + 280, baseG, waterClearance);
@@ -347,17 +371,71 @@ export function buildSurroundMetropolis(root, cfg) {
     }
   }
 
-  // 4) 외곽 간선도로·방사형 대로 (강을 가로지르는 교량 구간은 +5.2m 고가 교각 높이로 상승)
+  // 4) 외곽 간선도로·방사형 대로 (짧은 <=22m 동일방향 도로 끊김 자동 연결 + 강 위 교량 고가 처리)
   if (roads.length > 0) {
     const rp = [], rn = [], ru = [], ri = [];
     const mp = [], mn = [], mu = [], mi = [];
-    for (let i = 0; i + 4 < roads.length; i += 5) {
-      const x0 = roads[i], z0 = roads[i + 1], x1 = roads[i + 2], z1 = roads[i + 3], w = roads[i + 4];
+    const segCount = Math.floor(roads.length / 5);
+    const epGrid = new Map();
+    const epCell = 24.0;
+    const epKey = (x, z) => `${Math.floor(x / epCell)},${Math.floor(z / epCell)}`;
+    const segDirs = new Float32Array(segCount * 2);
+    for (let s = 0; s < segCount; s++) {
+      const i = s * 5;
+      const x0 = roads[i], z0 = roads[i + 1], x1 = roads[i + 2], z1 = roads[i + 3];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 4.0) continue;
+      const ux = (x1 - x0) / len, uz = (z1 - z0) / len;
+      segDirs[s * 2] = ux;
+      segDirs[s * 2 + 1] = uz;
+      for (const [px, pz, ox, oz] of [[x0, z0, -ux, -uz], [x1, z1, ux, uz]]) {
+        const k = epKey(px, pz);
+        let arr = epGrid.get(k);
+        if (!arr) epGrid.set(k, (arr = []));
+        arr.push([s, px, pz, ox, oz, roads[i + 4]]);
+      }
+    }
+    const pushRoadRibbon = (x0, z0, x1, z1, w) => {
       const midClr = waterClearance((x0 + x1) * 0.5, (z0 + z1) * 0.5);
-      const yR = midClr < 4 ? baseG + 5.2 : baseG + 0.04;
+      const yR = midClr < 4 ? baseG + 5.2 : baseG + 0.08;
       appendRibbonQuad(rp, rn, ru, ri, x0, z0, x1, z1, w * 0.5, yR, 0.05);
-      if (w >= 11.0) {
-        appendRibbonQuad(mp, mn, mu, mi, x0, z0, x1, z1, 0.24, yR + 0.03, 0.08);
+      if (w >= 7.5) {
+        appendRibbonQuad(mp, mn, mu, mi, x0, z0, x1, z1, 0.24, yR + 0.08, 0.08);
+      }
+    };
+    for (let i = 0; i + 4 < roads.length; i += 5) {
+      pushRoadRibbon(roads[i], roads[i + 1], roads[i + 2], roads[i + 3], roads[i + 4]);
+    }
+    // Bridge aligned collinear gaps (0.5m..22m) once per endpoint pair
+    for (let s = 0; s < segCount; s++) {
+      const i = s * 5;
+      const ux = segDirs[s * 2], uz = segDirs[s * 2 + 1];
+      if (ux === 0 && uz === 0) continue;
+      const x0 = roads[i], z0 = roads[i + 1], x1 = roads[i + 2], z1 = roads[i + 3], wA = roads[i + 4];
+      for (const [ax, az, oxA, ozA] of [[x0, z0, -ux, -uz], [x1, z1, ux, uz]]) {
+        const gx0 = Math.floor(ax / epCell), gz0 = Math.floor(az / epCell);
+        let best = null, bestD2 = 22.0 * 22.0;
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const arr = epGrid.get(`${gx0 + dx},${gz0 + dz}`);
+            if (!arr) continue;
+            for (let m = 0; m < arr.length; m++) {
+              const [sB, bx, bz, oxB, ozB, wB] = arr[m];
+              if (sB <= s || Math.abs(wA - wB) > 4.5) continue;
+              if (oxA * oxB + ozA * ozB > -0.90) continue;
+              const vx = bx - ax, vz = bz - az;
+              const d2 = vx * vx + vz * vz;
+              if (d2 < 0.25 || d2 >= bestD2) continue;
+              const fwd = vx * oxA + vz * ozA;
+              const lat = Math.abs(vx * (-ozA) + vz * oxA);
+              if (fwd > 0.2 && lat < 2.2) {
+                bestD2 = d2;
+                best = [bx, bz, Math.min(wA, wB)];
+              }
+            }
+          }
+        }
+        if (best) pushRoadRibbon(ax, az, best[0], best[1], best[2]);
       }
     }
     const rMat = new THREE.MeshStandardMaterial({
@@ -369,7 +447,10 @@ export function buildSurroundMetropolis(root, cfg) {
     const mMat = new THREE.MeshStandardMaterial({
       name: 'RoadMarking',
       color: 0xd5dade,
-      roughness: 0.65
+      roughness: 0.65,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -8
     });
     const rMesh = buildIndexedMesh(rp, rn, ru, ri, rMat, `${prefix}OuterRoads`);
     const mMesh = buildIndexedMesh(mp, mn, mu, mi, mMat, `${prefix}OuterRoadMarks`);
@@ -425,6 +506,9 @@ export function buildSurroundMetropolis(root, cfg) {
       const cz = bldgs[i + 1];
       if (Math.hypot(cx - cxCenter, cz - czCenter) > maxKeepR) continue;
       if (waterClearance(cx, cz) < 8) continue;
+      const w = bldgs[i + 2];
+      const d = bldgs[i + 3];
+      if (roadClearance(cx, cz) < Math.max(1.5, Math.min(w, d) * 0.40)) continue;
       let blocked = false;
       for (const [hx, hz, hr] of heroClear) {
         if ((cx - hx) * (cx - hx) + (cz - hz) * (cz - hz) < hr * hr) {
@@ -433,8 +517,6 @@ export function buildSurroundMetropolis(root, cfg) {
         }
       }
       if (blocked) continue;
-      const w = bldgs[i + 2];
-      const d = bldgs[i + 3];
       const yaw = (bldgs[i + 4] * Math.PI) / 180;
       const h = bldgs[i + 5];
       const isMod = bldgs[i + 6] === 1;
@@ -487,6 +569,7 @@ export function buildSurroundMetropolis(root, cfg) {
       const tz = trees[i + 1];
       if (Math.hypot(tx - cxCenter, tz - czCenter) > maxKeepR) continue;
       if (waterClearance(tx, tz) < 6) continue;
+      if (roadClearance(tx, tz) < 1.8) continue;
       let blocked = false;
       for (const [hx, hz, hr] of heroClear) {
         if ((tx - hx) * (tx - hx) + (tz - hz) * (tz - hz) < (hr * 0.95) ** 2) {

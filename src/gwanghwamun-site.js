@@ -3,7 +3,7 @@
 //    연속 부드러운 아스팔트·중앙분리 황색 실선·점선·정지선·횡단보도(중앙선 단절)·화강석 연석·월대 앞마당을 새로 깜.
 // 2) 세종문화회관 열주·광장 끝 Z-파이팅을 제거.
 import * as THREE from 'three';
-import { paveMaterial } from './world-pave.js?v=338';
+import { paveMaterial } from './world-pave.js?v=339';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -310,33 +310,41 @@ function addCurbStrip(curbArr, walkArr, pts, outDir, heightAt, curbW = 0.36, cur
     if (len < 0.05) continue;
     let nx = -dz / len, nz = dx / len;
     if (nx * outDir[0] + nz * outDir[1] < 0) { nx = -nx; nz = -nz; }
-    const ay = heightAt(ax, az), by = heightAt(bx, bz);
-    // 세로 연석 면 (도로 쪽)
-    pushQuad(
-      curbArr,
-      [ax, ay - 0.06, az],
-      [bx, by - 0.06, bz],
-      [bx, by + curbH, bz],
-      [ax, ay + curbH, az]
-    );
-    // 윗면
-    pushQuad(
-      curbArr,
-      [ax, ay + curbH, az],
-      [bx, by + curbH, bz],
-      [bx + nx * curbW, by + curbH, bz + nz * curbW],
-      [ax + nx * curbW, ay + curbH, az + nz * curbW],
-      true
-    );
-    if (walkArr && walkW > 0) {
+    // 긴 직선 구간(세종대로 동·서측 500m+)은 지형 기복을 따라가도록 ~6m 간격으로 분할해 허공 직선 막대 방지
+    const steps = Math.max(1, Math.ceil(len / 6.0));
+    for (let k = 0; k < steps; k++) {
+      const t0 = k / steps;
+      const t1 = (k + 1) / steps;
+      const sax = ax + dx * t0, saz = az + dz * t0;
+      const sbx = ax + dx * t1, sbz = az + dz * t1;
+      const ay = heightAt(sax, saz), by = heightAt(sbx, sbz);
+      // 세로 연석 면 (도로 쪽)
       pushQuad(
-        walkArr,
-        [ax + nx * curbW, ay + curbH - 0.01, az + nz * curbW],
-        [bx + nx * curbW, by + curbH - 0.01, bz + nz * curbW],
-        [bx + nx * (curbW + walkW), by + curbH - 0.02, bz + nz * (curbW + walkW)],
-        [ax + nx * (curbW + walkW), ay + curbH - 0.02, az + nz * (curbW + walkW)],
+        curbArr,
+        [sax, ay - 0.06, saz],
+        [sbx, by - 0.06, sbz],
+        [sbx, by + curbH, sbz],
+        [sax, ay + curbH, saz]
+      );
+      // 윗면
+      pushQuad(
+        curbArr,
+        [sax, ay + curbH, saz],
+        [sbx, by + curbH, sbz],
+        [sbx + nx * curbW, by + curbH, sbz + nz * curbW],
+        [sax + nx * curbW, ay + curbH, saz + nz * curbW],
         true
       );
+      if (walkArr && walkW > 0) {
+        pushQuad(
+          walkArr,
+          [sax + nx * curbW, ay + curbH - 0.01, saz + nz * curbW],
+          [sbx + nx * curbW, by + curbH - 0.01, sbz + nz * curbW],
+          [sbx + nx * (curbW + walkW), by + curbH - 0.02, sbz + nz * (curbW + walkW)],
+          [sax + nx * (curbW + walkW), ay + curbH - 0.02, saz + nz * (curbW + walkW)],
+          true
+        );
+      }
     }
   }
 }
