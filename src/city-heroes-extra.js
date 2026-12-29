@@ -1,8 +1,8 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=337';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=337';
+import { envCube } from './landmark-models.js?v=338';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=338';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -824,6 +824,9 @@ export function buildJapanCityHero(id, model, cutTriangles = null) {
   if (id === 'jp-sapporo-odori' && typeof cutTriangles === 'function') {
     // 오도리 공원 중앙 축(TV탑 하부 포함) 위 잘못 생성된 주차장·주차선·주차차량 제거
     cutTriangles(model, /_(Parking|ParkingLines|Vehicles)\b/, (x, y, z) => x > -520 && x < 480 && z > 2 && z < 82);
+  } else if (id === 'jp-tokyo-shibuya' && typeof cutTriangles === 'function') {
+    // GLB 랜드마크 메시에 내장된 잔디 침범 초대형 흰색 횡단보도(JpShikkuiPlaster, y=1.83..1.91) 제거 후 아스팔트 내부만 재배치
+    cutTriangles(model, /Landmarks/, (x, y, z) => Math.abs(x) < 52 && Math.abs(z) < 52 && y > 1.70 && y < 2.05);
   }
   const groundAt = makeRayGroundFinder(model);
   const root = new THREE.Group();
@@ -984,14 +987,71 @@ export function buildJapanCityHero(id, model, cutTriangles = null) {
     emissiveMap: clockTex || null,
     emissiveIntensity: clockTex ? 0.55 : 0,
   });
-  const stripeMat = new THREE.MeshStandardMaterial({ name: 'JpCrosswalk', color: 0xe2e6ec, roughness: 0.72, emissive: 0x94a3b8, emissiveIntensity: 0 });
+  const stripeMat = new THREE.MeshStandardMaterial({ name: 'JpCrosswalk', color: 0xe2e6ec, roughness: 0.72, emissive: 0x94a3b8, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -10 });
   const lawnMat = new THREE.MeshStandardMaterial({ name: 'OdoriParkLawn', color: 0x2f5a2d, roughness: 0.94 });
   if (id === 'jp-tokyo-shibuya') {
-    // Scramble 교차로는 (-18..+18, -18..+18) 중앙 광장에 위치 (QFront 전광판은 GLB JpShibuyaNeon 활용)
-    const gy = groundAt(0, 0, 14.0) + 0.18;
-    for (const [ang, len] of [[0.18, 38], [-1.36, 36], [0.94, 44], [-0.60, 42]]) {
-      for (let s = -4; s <= 4; s++) {
-        addBoxUV(B, 'stripe', 1.6, 0.14, len, Math.cos(ang) * (s * 3.0), gy, Math.sin(ang) * (s * 3.0), -ang, 0, 0, 0.1);
+    // Scramble 교차로: 아스팔트 모양에서 교차로 가운데와 갈래 길을 찾아 길목마다 횡단보도, 가운데에 대각선 하나.
+    // 막대는 네 귀퉁이가 모두 아스팔트 위일 때만 놓음
+    model.updateMatrixWorld(true);
+    const modelInv = model.matrixWorld.clone().invert();
+    const roadSurfs = [];
+    model.traverse((o) => {
+      if (o.isMesh && o.visible && /(_Roads?\b|RoadAsphalt)/i.test(o.name || '')) roadSurfs.push(o);
+    });
+    const rcR = new THREE.Raycaster();
+    const downV = new THREE.Vector3(0, -1, 0);
+    const seenY = new Map();
+    const roadY = (x, z) => {
+      const k = `${Math.round(x * 4)},${Math.round(z * 4)}`;
+      if (seenY.has(k)) return seenY.get(k);
+      rcR.set(new THREE.Vector3(x, 80, z).applyMatrix4(model.matrixWorld), downV);
+      const h = rcR.intersectObjects(roadSurfs, false);
+      const y = h.length ? h[0].point.clone().applyMatrix4(modelInv).y : null;
+      seenY.set(k, y);
+      return y;
+    };
+    const reach = (x, z, a, max) => {
+      let d = 0;
+      while (d < max && roadY(x + Math.cos(a) * (d + 0.5), z + Math.sin(a) * (d + 0.5)) !== null) d += 0.5;
+      return d;
+    };
+    let X = 0, Z = 0, R = -1;
+    for (let x = -12; x <= 8; x += 1) {
+      for (let z = -9; z <= 9; z += 1) {
+        if (roadY(x, z) === null) continue;
+        let r = 99;
+        for (let a = 0; a < 16 && r > R; a++) r = Math.min(r, reach(x, z, (a * Math.PI) / 8, 14));
+        if (r > R) { R = r; X = x; Z = z; }
+      }
+    }
+    const bar = (x, z, a, len) => {
+      // a: 막대 긴 쪽 방향
+      const ux = Math.cos(a), uz = Math.sin(a);
+      let y = -1e9;
+      for (const s of [-1, 1]) for (const t of [-1, 1]) {
+        const h = roadY(x + ux * s * len * 0.5 - uz * t * 0.3, z + uz * s * len * 0.5 + ux * t * 0.3);
+        if (h === null) return;
+        y = Math.max(y, h);
+      }
+      addBoxUV(B, 'stripe', len, 0.08, 0.5, x, y + 0.05, z, -a, 0, 0, 0.1);
+    };
+    if (R > 0) {
+      const N = 72, arm = [];
+      for (let i = 0; i < N; i++) arm.push(reach(X, Z, (i * 2 * Math.PI) / N, 26) >= 24);
+      const dirs = [];
+      const st = arm.indexOf(false);
+      for (let k = 1, run = 0; k <= N; k++) {
+        const i = (st + k) % N;
+        if (arm[i]) run++;
+        else if (run) { dirs.push(((st + k - 1 - (run - 1) / 2) * 2 * Math.PI) / N); run = 0; }
+      }
+      for (const a of dirs) {
+        const d = R + 5;
+        for (let s = -12; s <= 12; s += 1) bar(X + Math.cos(a) * d - Math.sin(a) * s, Z + Math.sin(a) * d + Math.cos(a) * s, a, 3.4);
+      }
+      if (dirs.length > 1) {
+        const w = (dirs[0] + dirs[1]) / 2;
+        for (let s = -R - 2; s <= R + 2; s += 1) bar(X + Math.cos(w) * s, Z + Math.sin(w) * s, w + Math.PI / 2, 3);
       }
     }
   } else if (id === 'jp-sapporo-odori') {

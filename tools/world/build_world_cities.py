@@ -63,6 +63,12 @@ from japan_arch_lib import (  # noqa: E402
     create_japan_arch_materials,
     pick_jp_building_mat_index,
 )
+from japan_road_net import (  # noqa: E402
+    build_japan_road_network,
+    clamp_sliver_building_height,
+    create_japan_sidewalk_materials,
+    is_unwanted_park_kiosk,
+)
 
 # Material indices returned by create_japan_arch_materials() (+ extras we append):
 # 0 JpDarkTimberRoof, 1 JpHinokiWood, 2 JpShikkuiPlaster, 3 JpVermilionWood,
@@ -480,8 +486,14 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
                     if sp:
                         inner_polys.append(sp)
         if t.get("waterway") in ("river", "canal") and len(el.get("geometry", [])) >= 2:
+            if t.get("tunnel") in ("yes", "culvert") or str(t.get("layer", "0")).startswith("-") or t.get("covered") == "yes":
+                continue
             rpts = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
-            hw = 28.0 if t.get("waterway") == "river" else 10.0
+            if key == "jp_nara_todaiji":
+                nm_w = t.get("name", "")
+                hw = 7.5 if "佐保" in nm_w else 5.0
+            else:
+                hw = 28.0 if t.get("waterway") == "river" else 10.0
             for idx in range(len(rpts) - 1):
                 mx, my = 0.5 * (rpts[idx][0] + rpts[idx + 1][0]), 0.5 * (rpts[idx][1] + rpts[idx + 1][1])
                 if (not allow_perched) and (not is_coastal) and sample_raw_elev(mx, my) > base_elev + 12.0:
@@ -545,6 +557,9 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
 
     def in_water(x, y):
         return sample_wf(x, y) >= 0.42
+
+    def in_shore_water(x, y):
+        return sample_wf(x, y) >= 0.28
 
     gx = gy = 160
     bm_ter = bmesh.new()
@@ -654,6 +669,7 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
             prev_l, prev_r = vl, vr
 
     bm_roads, bm_trails, bm_bridges, bm_rails = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    bm_sidewalks = bmesh.new()
     bm_park, bm_lines, bm_bldg, bm_rooftop = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     bm_veh, bm_trunks, bm_leaves, bm_hero = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     uv_bldg = bm_bldg.loops.layers.uv.new("UVMap")
@@ -661,26 +677,55 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
     rng_seed = abs(hash(key)) % 10000
     park_count = 0
 
+    is_japan_city = key.startswith("jp_")
+    jp_corridors = None
+    jp_stats = None
+    if is_japan_city:
+        jp_corridors, jp_stats = build_japan_road_network(
+            osm.get("elements", []),
+            latlon_to_xy,
+            x_min,
+            x_max,
+            y_min,
+            y_max,
+            park_polys,
+            safe_z,
+            sample_elev,
+            water_z,
+            add_ribbon,
+            bm_roads,
+            bm_sidewalks,
+            bm_trails,
+            bm_bridges,
+            bm_rails,
+            add_railway_track,
+            local_water_z_fn=local_water_z,
+            abutment_z_fn=abutment_z_fn,
+            approach_pts=approach_pts,
+            is_water_fn=in_shore_water,
+        )
+
     for el in osm.get("elements", []):
         if el.get("type") != "way" or not el.get("geometry"):
             continue
         t = el.get("tags", {}) or {}
         pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
-        if "highway" in t:
-            # Skip Golden Gate Strait water-level duplicate bridges where our custom 67m suspension bridge spans
-            if key == "us-golden-gate" and (t.get("bridge") or any(abs(p[0]) < 360.0 and abs(p[1]) < 1180.0 and in_water(p[0], p[1]) for p in pts2d)):
-                continue
-            drape_osm_highways(t, pts2d, x_min, x_max, y_min, y_max, safe_z, sample_elev, water_z, add_ribbon, bm_roads, bm_trails, bm_bridges, bridge_min_clearance=7.5, abutment_z_fn=abutment_z_fn, approach_pts=approach_pts)
-        if t.get("railway") in ("rail", "light_rail", "monorail", "tram") and t.get("tunnel") != "yes":
-            for seg in clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max):
-                if len(seg) >= 2:
-                    is_rbr = t.get("bridge") == "yes"
-                    r_pts = [(x, y, (max(local_water_z(x, y) + 7.5, sample_elev(x, y)) if is_rbr else safe_z(x, y)) + 0.22) for x, y in resample_polyline_2d(seg, 14.0)]
-                    add_railway_track(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not t.get("service"))
+        if not is_japan_city:
+            if "highway" in t:
+                # Skip Golden Gate Strait water-level duplicate bridges where our custom 67m suspension bridge spans
+                if key == "us-golden-gate" and (t.get("bridge") or any(abs(p[0]) < 360.0 and abs(p[1]) < 1180.0 and in_water(p[0], p[1]) for p in pts2d)):
+                    continue
+                drape_osm_highways(t, pts2d, x_min, x_max, y_min, y_max, safe_z, sample_elev, water_z, add_ribbon, bm_roads, bm_trails, bm_bridges, bridge_min_clearance=7.5, abutment_z_fn=abutment_z_fn, approach_pts=approach_pts)
+            if t.get("railway") in ("rail", "light_rail", "monorail", "tram") and t.get("tunnel") != "yes":
+                for seg in clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max):
+                    if len(seg) >= 2:
+                        is_rbr = t.get("bridge") == "yes"
+                        r_pts = [(x, y, (max(local_water_z(x, y) + 7.5, sample_elev(x, y)) if is_rbr else safe_z(x, y)) + 0.22) for x, y in resample_polyline_2d(seg, 14.0)]
+                        add_railway_track(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not t.get("service"))
         if t.get("amenity") == "parking" and len(pts2d) >= 4:
             poly = pts2d[:-1] if pts2d[0] == pts2d[-1] else pts2d
             cx, cy = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
-            if x_min <= cx <= x_max and y_min <= cy <= y_max and not in_water(cx, cy):
+            if x_min <= cx <= x_max and y_min <= cy <= y_max and not in_water(cx, cy) and (jp_corridors is None or jp_corridors.point_clear(cx, cy, extra=0.0)):
                 pz = safe_z(cx, cy) + 0.35
                 try:
                     bm_park.faces.new([bm_park.verts.new((p[0], p[1], pz)) for p in poly])
@@ -712,6 +757,30 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
         bw, bh = max(b_xs) - min(b_xs), max(b_ys) - min(b_ys)
         if bw < 2.8 or bh < 2.8:
             continue
+        if jp_corridors is not None:
+            aligned = jp_corridors.align_or_prune_building(pts_base, jp_stats)
+            if aligned is None:
+                continue
+            pts_base, cx, cy = aligned
+            if not (x_min <= cx < x_max and y_min <= cy < y_max):
+                continue
+            if in_water(cx, cy) or in_shore_water(cx, cy) or any(sample_wf(px, py) >= 0.30 for px, py in pts_base):
+                continue
+            if any(math.hypot(cx - kx, cy - ky) < kr for kx, ky, kr in clear_zones):
+                continue
+            b_xs, b_ys = [p[0] for p in pts_base], [p[1] for p in pts_base]
+            bw, bh = max(b_xs) - min(b_xs), max(b_ys) - min(b_ys)
+            try:
+                _lv = float(tags.get("building:levels", 0))
+            except ValueError:
+                _lv = 0
+            try:
+                _rh = float(str(tags.get("height", "0")).replace("m", "").strip())
+            except ValueError:
+                _rh = 0.0
+            _hk = max(4.2, min(420.0, _rh if _rh > 3.5 else (_lv * 3.5 if _lv > 0 else 12.5)))
+            if is_unwanted_park_kiosk(tags, cx, cy, pts_base, _hk, park_polys):
+                continue
         gx_c, gy_c = int(cx // 6), int(cy // 6)
         if any((ox - cx) ** 2 + (oy - cy) ** 2 < 24.0 for ix in range(gx_c - 1, gx_c + 2) for iy in range(gy_c - 1, gy_c + 2) for ox, oy in bldg_centroids.get((ix, iy), ())):
             continue
@@ -725,6 +794,8 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
         except ValueError:
             raw_h = 0.0
         h = max(4.2, min(420.0, raw_h if raw_h > 3.5 else (levels * 3.5 if levels > 0 else 12.5)))
+        if jp_corridors is not None:
+            h = clamp_sliver_building_height(pts_base, h)
         cand_bldgs.append((h * 2.0 + math.sqrt(bw * bh) * 0.25, pts_base, cx, cy, h, levels, tags))
 
     if len(cand_bldgs) > 11500:
@@ -756,9 +827,10 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
             while ty <= min(y_max - 20, max(pys)) and tree_n < 360:
                 if _pt_in_poly(tx, ty, pp) and not in_water(tx, ty):
                     if not any(math.hypot(tx - kx, ty - ky) < 16.0 for kx, ky, _ in clear_zones):
-                        rng_seed += 1
-                        add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, tx, ty, safe_z(tx, ty), sc=1.05, seed=rng_seed)
-                        tree_n += 1
+                        if jp_corridors is None or jp_corridors.point_clear(tx, ty, extra=0.8):
+                            rng_seed += 1
+                            add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, tx, ty, safe_z(tx, ty), sc=1.05, seed=rng_seed)
+                            tree_n += 1
                 ty += step
             tx += step
 
@@ -775,6 +847,15 @@ def build_one_world_city(key, cache_stem, glb_name, half_ext, is_coastal, base_e
         return obj
 
     finish(bm_roads, f"{cache_stem}_Roads", [mat_asphalt])
+    if is_japan_city:
+        print(
+            f"  [{key}] road_net: kept={jp_stats['roads_kept']} dropped={jp_stats['roads_dropped']} "
+            f"sidewalked={jp_stats['sidewalked']} trails={jp_stats['trails_kept']} | "
+            f"bldgs: ok={jp_stats['untouched']} clip={jp_stats['clipped']} rm={jp_stats['removed']}"
+        )
+        finish(bm_sidewalks, f"{cache_stem}_Sidewalks", create_japan_sidewalk_materials())
+    else:
+        bm_sidewalks.free()
     finish(bm_trails, f"{cache_stem}_Trails", [mat_trail])
     finish(bm_bridges, f"{cache_stem}_Bridges", [mat_bridge])
     finish(bm_rails, f"{cache_stem}_Rails", rail_mats)

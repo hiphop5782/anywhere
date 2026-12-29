@@ -1,6 +1,7 @@
 // 유튜브 업로드 키트: 녹화 로그(만난 친구와 시각)로 바다 영상마다 제목·설명·챕터·태그를 만들어
 // docs/youtube-channel/uploads.md 에 씀.
-//   node tools/record/make-upload-kit.mjs
+//   node tools/record/make-upload-kit.mjs          낱개 영상만
+//   node tools/record/make-upload-kit.mjs --long   + 이어 붙인 긴 틀어 두기 영상
 // 입력: recordings/logs/meet-order-final.json  { 바다id: { video, meets: [{ t(영상 초), id }] } }
 import fs from 'node:fs';
 import path from 'node:path';
@@ -63,10 +64,29 @@ function chapters(site, meets, total) {
   return list.map((c) => `${mmss(c.t)} ${c.names.join(' · ')}`);
 }
 
+const PLAYLIST_NAME = '🐠 바다 여행 | 바다 친구를 모두 만날 때까지';
+const PLAYLIST_DESC =
+  [
+    '바다와 강을 한 곳씩 3D로 헤엄치며, 그곳에 사는 친구를 모두 만날 때까지 찾아가요 🫧',
+    '',
+    '🇰🇷 우리나라: 독도 바다 · 제주 바다 · 한강',
+    '🌏 세계: 그레이트배리어리프 · 오키나와 게라마 · 남극 · 다시마 숲 · 몰디브 · 하와이 · 홍해 · 갈라파고스',
+    '🌿 세계의 강: 나일강 · 아마존강',
+    '',
+    '영상마다 만나는 친구 목록과 신기한 사실이 설명란에 있어요. 친구를 만나는 순간으로 바로 갈 수도 있어요.',
+    '어린이집·유치원·교실 TV에 차례로 틀어 두기 좋아요.',
+    '',
+    '👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea'
+  ].join('\n');
 const out = ['# 바다 영상 업로드 키트', '', '`node tools/record/make-upload-kit.mjs` 로 만든 파일. 영상은 `recordings/`, 썸네일은 `thumbnails/`.', '',
   '공통 설정: 시청자층 **아동용** · 카테고리 **교육** · 언어 **한국어** · 재생목록 **🐠 바다 여행**. 처음 1–2개는 일부 공개로 확인한 뒤 공개.', '',
+  '## 재생목록', '', '- 이름·설명은 아래 그대로. 공개 범위 **공개**, 정렬 **수동**(아래 올리는 순서대로), 새 영상은 **맨 아래에 추가**.',
+  '- 유튜브 스튜디오 → 콘텐츠 → 재생목록 → 새 재생목록. 영상 올릴 때 "재생목록" 칸에서 골라 넣으면 됨.', '',
+  '**이름**', '', '```', PLAYLIST_NAME, '```', '', '**설명**', '', '```',
+  PLAYLIST_DESC, '```', '',
   '## 올리는 순서 (이틀에 하나 예약 공개)', '', '| 순서 | 바다 | 길이 | 영상 파일 | 썸네일 |', '|---|---|---|---|---|'];
 const sections = [];
+const kit = []; // 업로드 폴더에 쓸 영상별 정보
 UPLOAD_ORDER.forEach((sid, i) => {
   const site = DIVE_SITES.find((s) => s.id === sid);
   const o = order[sid];
@@ -79,7 +99,7 @@ UPLOAD_ORDER.forEach((sid, i) => {
   const friends = o.meets.map((m) => `- ${SEA_CREATURES[m.id].emoji} ${SEA_CREATURES[m.id].name} — ${firstSentence(SEA_CREATURES[m.id].desc)}`);
   const fact = SEA_FACTS[p.star]?.fact || firstSentence(SEA_CREATURES[p.star].desc);
   const desc = [
-    `🫧 ${/바다$/.test(site.name) ? `${site.name} 속` : `${site.name} ${where}`} 3D 탐험! 친구 ${o.meets.length}마리를 모두 만날 때까지 함께 찾아봐요.`,
+    `🫧 ${/바다$/.test(site.name) ? `${site.name} 속` : `${site.name.replace(/\s*\(.*?\)/, '')} ${where}`} 3D 탐험! 친구 ${o.meets.length}마리를 모두 만날 때까지 함께 찾아봐요.`,
     '',
     site.intro,
     '',
@@ -94,14 +114,45 @@ UPLOAD_ORDER.forEach((sid, i) => {
     '',
     '👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea',
     '',
-    ['#어린이', '#바다동물', '#3D탐험', '#어디든탐험대', `#${p.tags[0].replace(/\s/g, '')}`].join(' ')
+    ['#어린이', RIVER.has(sid) ? '#민물고기' : '#바다동물', '#3D탐험', '#어디든탐험대', `#${p.tags[0].replace(/\s/g, '')}`].join(' ')
   ].join('\n');
   if (desc.length > 5000) throw new Error(`${sid} 설명이 5000자를 넘음`);
   const tags = [...p.tags, ...COMMON_TAGS].join(', ');
+  kit.push({ sid, n: String(i + 1).padStart(2, '0'), site, title, desc, tags, total, video: o.video });
   sections.push(['', `## ${i + 1}. ${site.emoji} ${site.shortName}`, '', `- 영상: \`recordings/${o.video}\` (${mmss(total)})`, `- 썸네일: \`docs/youtube-channel/thumbnails/ocean-${sid}.jpg\``, '',
     '**제목**', '', '```', title, '```', '', '**설명**', '', '```', desc, '```', '', '**태그**', '', '```', tags, '```'].join('\n'));
 });
+// ---------- 📁 recordings/upload: 올리는 순서대로 영상(하드 링크)·썸네일·정보 글을 나란히 ----------
+const UP = path.join(REC, 'upload');
+fs.mkdirSync(UP, { recursive: true });
+const THUMBS = path.join(ROOT, 'docs/youtube-channel/thumbnails');
+for (const k of kit) {
+  const base = path.join(UP, `${k.n}-${k.sid}`);
+  const vid = `${base}-영상.mp4`;
+  try { fs.unlinkSync(vid); } catch {}
+  fs.linkSync(path.join(REC, k.video), vid); // 같은 디스크라 용량이 안 늘어남
+  const thumb = path.join(THUMBS, `ocean-${k.sid}.jpg`);
+  if (fs.existsSync(thumb)) fs.copyFileSync(thumb, `${base}-썸네일.jpg`);
+  fs.writeFileSync(`${base}-정보.txt`, [
+    `${k.n}. ${k.site.emoji} ${k.site.shortName} (${mmss(k.total)})`,
+    `영상: ${path.basename(vid)}   썸네일: ${path.basename(base)}-썸네일.jpg`,
+    '',
+    '■ 제목', k.title, '',
+    '■ 설명', k.desc, '',
+    '■ 태그', k.tags, '',
+    '■ 설정',
+    '- 재생목록: ' + PLAYLIST_NAME,
+    '- 시청자층: 예, 아동용입니다',
+    '- 카테고리: 교육 / 동영상 언어: 한국어',
+    `- 공개: 예약 (${k.n === '01' ? '첫 영상은 일부 공개로 먼저 확인한 뒤 공개' : `앞 영상 이틀 뒤, 같은 시각`})`,
+    ''
+  ].join('\r\n'));
+}
+fs.writeFileSync(path.join(UP, '00-재생목록.txt'), ['■ 재생목록 이름', PLAYLIST_NAME, '', '■ 설명', PLAYLIST_DESC, '', '■ 설정', '- 공개 범위: 공개', '- 정렬: 수동 (01부터 13 순서)', '- 새 영상 추가 위치: 맨 아래', ''].join('\r\n'));
+console.log(`recordings/upload 에 ${kit.length}개 영상 폴더 정리`);
 // ---------- 📺 틀어 두기: 13개를 올리는 순서대로 이어 붙인 긴 영상 (다시 인코딩 없이 그대로 이음) ----------
+//   --long 을 줄 때만 만듦 (지금은 낱개만 올리는 중)
+if (process.argv.includes('--long')) {
 const ALL = path.join(REC, 'ocean-all-13-youtube.mp4');
 const parts = UPLOAD_ORDER.map((sid) => path.join(REC, order[sid].video));
 const ffmpeg = ffprobe.replace(/ffprobe(\.exe)?$/, (m, e) => `ffmpeg${e || ''}`);
@@ -149,5 +200,6 @@ out.push('', '## 📺 틀어 두기 (긴 영상)', '', `- 영상: \`recordings/$
   '- 언제 올리나: 낱개 영상 몇 개가 먼저 올라간 뒤(예: 3–4번째 사이)가 좋음. 시청 시간이 가장 많이 쌓이는 영상.', '',
   '**제목**', '', '```', allTitle, '```', '', '**설명**', '', '```', allDesc, '```', '', '**태그**', '', '```',
   ['틀어두기', '바다 여행', '1시간', '잠자기 전', '어린이집 영상', '유치원 영상', ...COMMON_TAGS].join(', '), '```');
+}
 fs.writeFileSync(path.join(ROOT, 'docs/youtube-channel/uploads.md'), [...out, ...sections, ''].join('\n'));
 console.log('docs/youtube-channel/uploads.md 만듦');

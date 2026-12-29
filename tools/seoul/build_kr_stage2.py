@@ -11,12 +11,20 @@ from mathutils.bvhtree import BVHTree
 
 SCRATCH = r"C:\Users\PC\.gemini\antigravity\brain\a5a376d1-2ff8-409f-91a1-22400ccad6d5\scratch"
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
-for p in (SCRATCH, TOOLS_DIR):
+TOOLS_JAPAN = os.path.join(os.path.dirname(TOOLS_DIR), "japan")
+for p in (SCRATCH, TOOLS_JAPAN, TOOLS_DIR):
     if p not in sys.path:
         sys.path.insert(0, p)
 if TOOLS_DIR in sys.path:
     sys.path.remove(TOOLS_DIR)
 sys.path.insert(0, TOOLS_DIR)
+
+from japan_road_net import (
+    build_japan_road_network,
+    clamp_sliver_building_height,
+    create_japan_sidewalk_materials,
+    is_unwanted_park_kiosk,
+)
 
 from seoul_arch_lib import (
     create_building_palette,
@@ -340,10 +348,36 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
 
     coast_lines, outer_polys, inner_polys, river_segs, park_polys = [], [], [], [], []
     reclaimed_polys, land_pts = [], []
+    yeosu_breakwater_ways = []
+    yeosu_footbridge_ways = []
+    YEOSU_BW_IDS = {529495003, 61958321, 1333361575}
+    YEOSU_FB_IDS = {532526355, 568320099, 529495006}
     for el in osm.get("elements", []):
         t = el.get("tags", {})
         if t.get("natural") == "coastline" and len(el.get("geometry", [])) >= 2:
-            coast_lines.append([latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]])
+            cpts = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
+            coast_lines.append(cpts)
+            if key == "kr_yeosu_expo" and el.get("id") in (22781873, 1368047743):
+                for idx_c in range(len(cpts) - 1):
+                    x0_c, y0_c = cpts[idx_c]
+                    x1_c, y1_c = cpts[idx_c + 1]
+                    seg_d = math.hypot(x1_c - x0_c, y1_c - y0_c)
+                    ns = max(1, int(math.ceil(seg_d / 6.0)))
+                    for s_i in range(ns + 1):
+                        u = s_i / ns
+                        px_c, py_c = x0_c + (x1_c - x0_c) * u, y0_c + (y1_c - y0_c) * u
+                        if x_min <= px_c <= x_max and y_min <= py_c <= y_max:
+                            land_pts.append((px_c, py_c))
+        if key == "kr_yeosu_expo" and el.get("type") == "way" and el.get("geometry"):
+            eid = el.get("id")
+            if eid in YEOSU_BW_IDS:
+                wpts = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
+                yeosu_breakwater_ways.append((eid, wpts))
+                for p_s in resample_polyline_2d(wpts, 4.5):
+                    if x_min <= p_s[0] <= x_max and y_min <= p_s[1] <= y_max:
+                        land_pts.append(p_s)
+            elif eid in YEOSU_FB_IDS:
+                yeosu_footbridge_ways.append((eid, [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]))
         is_recl = (
             t.get("man_made") in ("pier", "quay", "breakwater")
             or t.get("landuse") in ("port", "industrial", "commercial", "residential", "construction", "grass", "flowerbed", "recreation_ground")
@@ -460,6 +494,42 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             row.append(bm_ter.verts.new((x, y, z)))
         vgrid.append(row)
     bm_ter.verts.ensure_lookup_table()
+    def _yeosu_color_override(x, y, z, wf, n):
+        if z < water_z + 0.02 and wf >= 0.42:
+            return (0.04, 0.16, 0.28, 1.0)
+        if wf >= 0.18:
+            bank_t = max(0.0, min(1.0, (wf - 0.18) / 0.26))
+            seawall_stone = (0.33 + n, 0.33 + n, 0.31 + n)
+            shallow_bed = (0.07 + n, 0.20 + n, 0.26 + n)
+            return (
+                max(0.02, seawall_stone[0] * (1.0 - bank_t) + shallow_bed[0] * bank_t),
+                max(0.04, seawall_stone[1] * (1.0 - bank_t) + shallow_bed[1] * bank_t),
+                max(0.06, seawall_stone[2] * (1.0 - bank_t) + shallow_bed[2] * bank_t),
+                1.0,
+            )
+        is_p = any(_pt_in_poly(x, y, p) for p in park_polys)
+        if is_p and z < 3.2 and x > 180.0 and y > 180.0:
+            is_p = False
+        urban_concrete = (0.23 + n, 0.24 + n, 0.24 + n)
+        quay_stone = (0.36 + n, 0.35 + n, 0.33 + n)
+        park_green = (0.14 + n, 0.40 + n, 0.17 + n)
+        forest_green = (0.14 + n, 0.36 + n, 0.16 + n)
+        if is_p:
+            base_r, base_g, base_b = park_green
+        else:
+            ht = max(0.0, min(1.0, (z - 12.0) / 11.0))
+            ht = ht * ht * (3.0 - 2.0 * ht)
+            base_r = urban_concrete[0] * (1.0 - ht) + forest_green[0] * ht
+            base_g = urban_concrete[1] * (1.0 - ht) + forest_green[1] * ht
+            base_b = urban_concrete[2] * (1.0 - ht) + forest_green[2] * ht
+        if z < 4.8 and not is_p:
+            quay_t = max(0.0, min(1.0, (4.8 - z) / 3.2))
+            quay_t = quay_t * quay_t * (3.0 - 2.0 * quay_t)
+            base_r = base_r * (1.0 - quay_t) + quay_stone[0] * quay_t
+            base_g = base_g * (1.0 - quay_t) + quay_stone[1] * quay_t
+            base_b = base_b * (1.0 - quay_t) + quay_stone[2] * quay_t
+        return (max(0.02, base_r), max(0.03, base_g), max(0.03, base_b), 1.0)
+
     paint_smooth_terrain_bmesh(
         bm_ter,
         col_layer,
@@ -469,6 +539,7 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
         water_z,
         is_coastal,
         blur_passes=2,
+        color_override_fn=_yeosu_color_override if key == "kr_yeosu_expo" else None,
     )
     ter_mesh = bpy.data.meshes.new(key + "_TerrainMesh")
     bm_ter.to_mesh(ter_mesh)
@@ -490,7 +561,26 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
                 zs.append(loc.z)
         return max(zs) if zs else None
 
+    def _on_yeosu_breakwater(x, y):
+        if key != "kr_yeosu_expo":
+            return False
+        for _eid, wpts in yeosu_breakwater_ways:
+            for idx_w in range(len(wpts) - 1):
+                ax, ay = wpts[idx_w]
+                bx, by = wpts[idx_w + 1]
+                vx, vy = bx - ax, by - ay
+                ln2 = vx * vx + vy * vy
+                if ln2 < 1e-6:
+                    continue
+                t_p = max(0.0, min(1.0, ((x - ax) * vx + (y - ay) * vy) / ln2))
+                dx_p, dy_p = x - (ax + t_p * vx), y - (ay + t_p * vy)
+                if dx_p * dx_p + dy_p * dy_p <= 11.5 * 11.5:
+                    return True
+        return False
+
     def safe_z(x, y):
+        if _on_yeosu_breakwater(x, y):
+            return max(water_z + 1.85, sample_elev(x, y))
         if in_water(x, y):
             return water_z + 0.4
         return max(water_z + 0.6, sample_elev(x, y))
@@ -560,6 +650,7 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             prev_l, prev_r = vl, vr
 
     bm_roads, bm_trails, bm_bridges, bm_rails = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
+    bm_sidewalks = bmesh.new()
     bm_park, bm_lines, bm_bldg, bm_rooftop = bmesh.new(), bmesh.new(), bmesh.new(), bmesh.new()
     bm_veh, bm_trunks, bm_leaves = bmesh.new(), bmesh.new(), bmesh.new()
     bm_hero, bm_gate = bmesh.new(), bmesh.new()
@@ -577,6 +668,34 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
         rng_seed += 1
         add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, x, y, safe_z(x, y), sc=sc, seed=rng_seed)
 
+    is_jp_ov = (key == "ov_tokyo_tower")
+    jp_corridors = None
+    jp_stats = None
+    if is_jp_ov:
+        jp_corridors, jp_stats = build_japan_road_network(
+            osm.get("elements", []),
+            latlon_to_xy,
+            x_min,
+            x_max,
+            y_min,
+            y_max,
+            park_polys,
+            safe_z,
+            sample_elev,
+            water_z,
+            add_ribbon,
+            bm_roads,
+            bm_sidewalks,
+            bm_trails,
+            bm_bridges,
+            bm_rails,
+            add_railway_track,
+            local_water_z_fn=None,
+            abutment_z_fn=abutment_z_fn,
+            approach_pts=approach_pts,
+            is_water_fn=in_water,
+        )
+
     for el in osm.get("elements", []):
         if el.get("type") != "way" or el.get("id") in WOLYEONGGYO_OSM_SKIP:
             continue
@@ -585,27 +704,29 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             continue
         pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
 
-        if "highway" in t:
-            drape_osm_highways(
-                t, pts2d, x_min, x_max, y_min, y_max,
-                safe_z, sample_elev, water_z, add_ribbon,
-                bm_roads, bm_trails, bm_bridges, bridge_min_clearance=7.5,
-                abutment_z_fn=abutment_z_fn, approach_pts=approach_pts,
-            )
+        if not is_jp_ov:
+            if "highway" in t:
+                br_clear = 4.2 if el.get("id") in YEOSU_FB_IDS else 7.5
+                drape_osm_highways(
+                    t, pts2d, x_min, x_max, y_min, y_max,
+                    safe_z, sample_elev, water_z, add_ribbon,
+                    bm_roads, bm_trails, bm_bridges, bridge_min_clearance=br_clear,
+                    abutment_z_fn=abutment_z_fn, approach_pts=approach_pts,
+                )
 
-        if t.get("railway") in ("rail", "light_rail", "monorail", "tram"):
-            if t.get("tunnel") == "yes":
-                continue
-            for seg in clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max):
-                if len(seg) >= 2:
-                    is_rbr = t.get("bridge") == "yes"
-                    r_pts = [(x, y, (max(water_z + 7.5, sample_elev(x, y)) if is_rbr else safe_z(x, y)) + 0.18) for x, y in resample_polyline_2d(seg, 14.0)]
-                    add_railway_track(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not t.get("service"))
+            if t.get("railway") in ("rail", "light_rail", "monorail", "tram"):
+                if t.get("tunnel") == "yes":
+                    continue
+                for seg in clip_polyline_to_rect(pts2d, x_min, x_max, y_min, y_max):
+                    if len(seg) >= 2:
+                        is_rbr = t.get("bridge") == "yes"
+                        r_pts = [(x, y, (max(water_z + 7.5, sample_elev(x, y)) if is_rbr else safe_z(x, y)) + 0.18) for x, y in resample_polyline_2d(seg, 14.0)]
+                        add_railway_track(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not t.get("service"))
 
         if t.get("amenity") == "parking" and len(pts2d) >= 4:
             poly = pts2d[:-1] if pts2d[0] == pts2d[-1] else pts2d
             cx, cy = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
-            if in_chunk(cx, cy) and not in_water(cx, cy):
+            if in_chunk(cx, cy) and not in_water(cx, cy) and (jp_corridors is None or jp_corridors.point_clear(cx, cy, extra=0.0)):
                 pz = safe_z(cx, cy) + 0.35
                 try:
                     bm_park.faces.new([bm_park.verts.new((p[0], p[1], pz)) for p in poly])
@@ -616,9 +737,11 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
 
     b_count = 0
     bldg_centroids = {}
+    cand_jp_bldgs = []
     for el in osm.get("elements", []):
         tags = el.get("tags", {})
-        if "building" not in tags or not el.get("geometry"):
+        has_bldg = ("building" in tags) or (is_jp_ov and "building:part" in tags)
+        if not has_bldg or not el.get("geometry"):
             continue
         pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
         if len(pts2d) >= 3:
@@ -633,15 +756,12 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             # Clear footprint boxes where hero monuments replace generic extrusions
             if key == "kr_busan_nampodong" and ((-885 <= cx <= -795 and -395 <= cy <= -315) or (260 <= cx <= 460 and 500 <= cy <= 690)):
                 continue
+            if key == "kr_yeosu_expo" and el.get("id") in (867217466, 558726775):
+                continue
             b_xs, b_ys = [p[0] for p in pts_base], [p[1] for p in pts_base]
             if (max(b_xs) - min(b_xs)) < 2.8 or (max(b_ys) - min(b_ys)) < 2.8:
                 continue
-            gx_c, gy_c = int(cx // 6), int(cy // 6)
-            if any((ox - cx) ** 2 + (oy - cy) ** 2 < 24.0 for ix in range(gx_c - 1, gx_c + 2) for iy in range(gy_c - 1, gy_c + 2) for ox, oy in bldg_centroids.get((ix, iy), ())):
-                continue
-            bldg_centroids.setdefault((gx_c, gy_c), []).append((cx, cy))
             nm = tags.get("name", "")
-            cz = safe_z(cx, cy)
             try:
                 levels = float(tags.get("building:levels", 0))
             except ValueError:
@@ -651,6 +771,42 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
             except ValueError:
                 raw_h = 0.0
             h = max(4.2, min(320.0, raw_h if raw_h > 3.5 else (levels * 3.4 if levels > 0 else 14.0)))
+            if jp_corridors is not None:
+                aligned = jp_corridors.align_or_prune_building(pts_base, jp_stats)
+                if aligned is None:
+                    continue
+                pts_base, cx, cy = aligned
+                if not (x_min <= cx < x_max and y_min <= cy < y_max):
+                    continue
+                if in_water(cx, cy) or any(in_water(px, py) for px, py in pts_base):
+                    continue
+                if is_unwanted_park_kiosk(tags, cx, cy, pts_base, h, park_polys):
+                    continue
+                h = clamp_sliver_building_height(pts_base, h)
+                span = (max(p[0] for p in pts_base) - min(p[0] for p in pts_base)) * (max(p[1] for p in pts_base) - min(p[1] for p in pts_base))
+                imp = h * 2.0 + math.sqrt(max(1.0, span)) * 0.25 + (2.0 if "building" in tags else 0.0)
+                cand_jp_bldgs.append((imp, pts_base, cx, cy, h, levels, nm, tags))
+                continue
+            gx_c, gy_c = int(cx // 6), int(cy // 6)
+            if any((ox - cx) ** 2 + (oy - cy) ** 2 < 24.0 for ix in range(gx_c - 1, gx_c + 2) for iy in range(gy_c - 1, gy_c + 2) for ox, oy in bldg_centroids.get((ix, iy), ())):
+                continue
+            bldg_centroids.setdefault((gx_c, gy_c), []).append((cx, cy))
+            cz = safe_z(cx, cy)
+            mat_i = pick_building_mat_index(tags, levels, h, b_count, nm)
+            try:
+                add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h, mat_i, roof_mat_i=6)
+                b_count += 1
+            except ValueError:
+                pass
+
+    if cand_jp_bldgs:
+        cand_jp_bldgs.sort(key=lambda r: -r[0])
+        for _, pts_base, cx, cy, h, levels, nm, tags in cand_jp_bldgs:
+            gx_c, gy_c = int(cx // 6), int(cy // 6)
+            if any((ox - cx) ** 2 + (oy - cy) ** 2 < 24.0 for ix in range(gx_c - 1, gx_c + 2) for iy in range(gy_c - 1, gy_c + 2) for ox, oy in bldg_centroids.get((ix, iy), ())):
+                continue
+            bldg_centroids.setdefault((gx_c, gy_c), []).append((cx, cy))
+            cz = safe_z(cx, cy)
             mat_i = pick_building_mat_index(tags, levels, h, b_count, nm)
             try:
                 add_extruded_building(bm_bldg, bldg_uv, bm_rooftop, pts_base, cx, cy, cz, h, mat_i, roof_mat_i=6)
@@ -783,24 +939,206 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
                     pa = d0.lerp(d1, frac + sg * df)
                     bm_add_strut(bm_hero, (pa.x, pa.y, deck_z - 2.0), (pc.x, pc.y, deck_z + 36 + k * 3.8), radius=0.28, mat_idx=2)
 
-        # 4. Yeosu Maritime Cable Car (625.3, -257.3) -> (-394.8, -1298.2) + Crystal Gondolas!
-        ca = Vector((625.3, -257.3, max(28.0, safe_z(625.3, -257.3) + 12.0)))
-        cb = Vector((-394.8, -1298.2, max(44.0, safe_z(-394.8, -1298.2) + 14.0)))
-        _bm_box(bm_hero, ca.x, ca.y, safe_z(ca.x, ca.y), 26.0, 22.0, 14.0, 2)
-        _bm_box(bm_hero, cb.x, cb.y, safe_z(cb.x, cb.y), 28.0, 24.0, 16.0, 2)
-        c_pts = []
-        for s_i in range(21):
-            u = s_i / 20.0
-            p = ca.lerp(cb, u)
-            p.z -= 16.0 * math.sin(math.pi * u)  # gentle catenary sag high above strait
-            c_pts.append(p)
-        for s_i in range(len(c_pts) - 1):
-            bm_add_strut(bm_hero, c_pts[s_i], c_pts[s_i + 1], radius=0.35, mat_idx=6)
-        for g_i in (2, 5, 8, 11, 14, 17):
-            gp = c_pts[g_i]
-            g_mat = 9 if (g_i % 2 == 0) else 7
-            bm_add_strut(bm_hero, gp, (gp.x, gp.y, gp.z - 4.2), radius=0.18, mat_idx=6)
-            _bm_box(bm_hero, gp.x, gp.y, gp.z - 7.8, 3.8, 3.2, 3.6, g_mat)
+        # 4. Yeosu Maritime Cable Car (Jasan Station -> 5 real OSM pylons over mountain & strait -> Dolsan Station) + animated gondolas!
+        cc_jasan_portal = Vector((625.3, -257.3))
+        cc_dolsan_portal = Vector((-394.8, -1298.2))
+        cc_dir2 = (cc_dolsan_portal - cc_jasan_portal).normalized()
+        cc_perp2 = Vector((-cc_dir2.y, cc_dir2.x))
+        cc_ang = math.atan2(cc_dir2.y, cc_dir2.x)
+
+        cc_jasan_ctr = cc_jasan_portal - cc_dir2 * 11.0
+        cc_dolsan_ctr = cc_dolsan_portal + cc_dir2 * 11.0
+        jz_cc = safe_z(cc_jasan_ctr.x, cc_jasan_ctr.y)
+        dz_cc = safe_z(cc_dolsan_ctr.x, cc_dolsan_ctr.y)
+
+        # Build aligned multi-tier boarding terminals at Jasan (867217466) and Dolsan (558726775)
+        for st_ctr, st_portal, st_z, dir_sign, next_pt in (
+            (cc_jasan_ctr, cc_jasan_portal, jz_cc, 1.0, (572.0, -311.8, max(safe_z(572.0, -311.8) + 28.0, 96.0))),
+            (cc_dolsan_ctr, cc_dolsan_portal, dz_cc, -1.0, (-180.2, -1080.7, 94.0)),
+        ):
+            # Deep granite foundation terrace + rear park approach plaza (no floating sloped corners)
+            bm_add_oriented_box(bm_hero, st_ctr.x, st_ctr.y, st_z - 10.5, st_z + 2.4, cc_ang, 18.0, 12.2, 1)
+            bm_add_oriented_box(bm_hero, st_ctr.x, st_ctr.y, st_z + 2.2, st_z + 3.0, cc_ang, 17.2, 11.4, 0)
+            rear_plaza = st_ctr - cc_dir2 * (dir_sign * 13.5)
+            bm_add_oriented_box(bm_hero, rear_plaza.x, rear_plaza.y, st_z - 10.5, st_z + 2.7, cc_ang, 6.2, 10.4, 0)
+
+            # Glazed side boarding walls leaving open central cable channel (+/-5.0m clear)
+            for sg in (-1.0, 1.0):
+                wall_c = st_ctr + cc_perp2 * (sg * 7.2)
+                bm_add_oriented_box(bm_hero, wall_c.x, wall_c.y, st_z + 3.0, st_z + 13.4, cc_ang, 13.5, 2.1, 3)
+                # Side boarding platforms (+/-4.0m) flanking recessed track bay
+                plat_c = st_ctr + cc_perp2 * (sg * 4.0)
+                bm_add_oriented_box(bm_hero, plat_c.x, plat_c.y, st_z + 3.0, st_z + 4.35, cc_ang, 13.0, 1.35, 0)
+
+            # Recessed central cable floor + warm glowing ticket concourse
+            bm_add_oriented_box(bm_hero, st_ctr.x, st_ctr.y, st_z + 2.8, st_z + 3.4, cc_ang, 13.0, 2.7, 1)
+            rear_c = st_ctr - cc_dir2 * (dir_sign * 9.5)
+            bm_add_oriented_box(bm_hero, rear_c.x, rear_c.y, st_z + 3.0, st_z + 13.4, cc_ang, 4.8, 9.2, 3)
+            bm_add_oriented_box(bm_hero, rear_c.x, rear_c.y, st_z + 3.8, st_z + 6.4, cc_ang, 3.6, 7.4, 5)
+
+            # Raised station canopy ending safely behind steep portal exit (zero roof clipping)
+            roof_c = st_ctr - cc_dir2 * (dir_sign * 3.0)
+            bm_add_oriented_box(bm_hero, roof_c.x, roof_c.y, st_z + 13.4, st_z + 15.6, cc_ang, 11.8, 10.6, 2)
+            bm_add_oriented_box(bm_hero, roof_c.x, roof_c.y, st_z + 15.2, st_z + 15.8, cc_ang, 12.2, 10.9, 6)
+
+            # Internal drive bullwheels anchored 4.0m inside portal at exact +/-1.4m cable gauge
+            anch = st_portal - cc_dir2 * (dir_sign * 4.0)
+            cab_z = st_z + 11.0
+            bm_add_strut(
+                bm_hero,
+                (anch.x - cc_perp2.x * 5.2, anch.y - cc_perp2.y * 5.2, cab_z),
+                (anch.x + cc_perp2.x * 5.2, anch.y + cc_perp2.y * 5.2, cab_z),
+                radius=0.55,
+                mat_idx=6,
+            )
+            for sg in (-1.0, 1.0):
+                bw_c = anch + cc_perp2 * (sg * 1.4)
+                bm_add_cyl(bm_hero, bw_c.x, bw_c.y, cab_z - 0.35, 1.35, 1.35, 0.72, segs=14, mat_idx=2)
+                bm_add_cyl(bm_hero, bw_c.x, bw_c.y, cab_z - 0.15, 0.75, 0.75, 0.90, segs=10, mat_idx=9)
+
+            # Open front steel portal gantry & roller guide sheaves right at st_portal
+            nx_p, ny_p, nz_p = next_pt
+            sp_d = math.hypot(nx_p - anch.x, ny_p - anch.y)
+            u_port = min(0.45, 4.0 / max(1.0, sp_d))
+            sag_p = min(8.0, sp_d * 0.013) * math.sin(math.pi * u_port)
+            port_z = cab_z + (nz_p - cab_z) * u_port - sag_p
+            top_p = max(st_z + 15.2, port_z + 2.8)
+            for sg in (-1.0, 1.0):
+                col_p = st_portal + cc_perp2 * (sg * 5.2)
+                bm_add_strut(bm_hero, (col_p.x, col_p.y, st_z + 2.6), (col_p.x, col_p.y, top_p), radius=0.42, mat_idx=6)
+                bm_add_strut(
+                    bm_hero,
+                    (anch.x + cc_perp2.x * (sg * 5.2), anch.y + cc_perp2.y * (sg * 5.2), st_z + 14.2),
+                    (col_p.x, col_p.y, top_p),
+                    radius=0.36,
+                    mat_idx=2,
+                )
+                sh_c = st_portal + cc_perp2 * (sg * 1.4)
+                bm_add_cyl(bm_hero, sh_c.x, sh_c.y, port_z - 0.95, 0.65, 0.65, 0.85, segs=10, mat_idx=2)
+            bm_add_strut(
+                bm_hero,
+                (st_portal.x - cc_perp2.x * 5.4, st_portal.y - cc_perp2.y * 5.4, top_p),
+                (st_portal.x + cc_perp2.x * 5.4, st_portal.y + cc_perp2.y * 5.4, top_p),
+                radius=0.48,
+                mat_idx=2,
+            )
+            bm_add_strut(
+                bm_hero,
+                (st_portal.x - cc_perp2.x * 5.2, st_portal.y - cc_perp2.y * 5.2, port_z - 0.95),
+                (st_portal.x + cc_perp2.x * 5.2, st_portal.y + cc_perp2.y * 5.2, port_z - 0.95),
+                radius=0.35,
+                mat_idx=6,
+            )
+
+        cc_anchor_j = cc_jasan_portal - cc_dir2 * 4.0
+        cc_anchor_d = cc_dolsan_portal + cc_dir2 * 4.0
+        cc_nodes = [
+            (cc_anchor_j.x, cc_anchor_j.y, jz_cc + 11.0, False, 0.0),
+            (572.0, -311.8, max(safe_z(572.0, -311.8) + 28.0, 96.0), True, max(water_z, safe_z(572.0, -311.8))),
+            (490.9, -394.7, max(safe_z(490.9, -394.7) + 28.0, 114.0), True, max(water_z, safe_z(490.9, -394.7))),
+            (464.4, -421.8, max(safe_z(464.4, -421.8) + 27.0, 112.0), True, max(water_z, safe_z(464.4, -421.8))),
+            (291.2, -598.8, max(safe_z(291.2, -598.8) + 46.0, 98.0), True, max(water_z, safe_z(291.2, -598.8))),
+            (-180.2, -1080.7, 94.0, True, water_z),
+            (cc_anchor_d.x, cc_anchor_d.y, dz_cc + 11.0, False, 0.0),
+        ]
+
+        # Build 5 steel truss cable-car pylons (including marine caisson for Pylon 5 at sea!)
+        for px_c, py_c, top_z, is_pylon, base_z in cc_nodes:
+            if not is_pylon:
+                continue
+            if base_z <= water_z + 0.5:
+                bm_add_cyl(bm_hero, px_c, py_c, water_z - 3.0, 6.2, 5.4, 7.2, segs=8, mat_idx=0)
+                bz_leg = water_z + 3.8
+            else:
+                bz_leg = base_z - 1.8
+            b_hw = 3.8 if (top_z - bz_leg) > 35.0 else 2.8
+            t_hw = 1.4
+            cc_dir3 = Vector((cc_dir2.x, cc_dir2.y, 0.0))
+            cc_perp3 = Vector((cc_perp2.x, cc_perp2.y, 0.0))
+            legs_b = [
+                Vector((px_c, py_c, bz_leg)) + cc_dir3 * (sx * b_hw) + cc_perp3 * (sy * b_hw)
+                for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            ]
+            legs_t = [
+                Vector((px_c, py_c, top_z)) + cc_dir3 * (sx * t_hw) + cc_perp3 * (sy * t_hw)
+                for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            ]
+            for k_l in range(4):
+                bm_add_strut(bm_hero, legs_b[k_l], legs_t[k_l], radius=0.48, mat_idx=6)
+                kn = (k_l + 1) % 4
+                for fr in (0.33, 0.67, 0.96):
+                    pa = legs_b[k_l].lerp(legs_t[k_l], fr)
+                    pb = legs_b[kn].lerp(legs_t[kn], fr)
+                    bm_add_strut(bm_hero, pa, pb, radius=0.28, mat_idx=2 if fr > 0.9 else 6)
+            # Crossarm saddle beam carrying +/-1.4m dual cables
+            arm_z = top_z + 0.15
+            bm_add_strut(
+                bm_hero,
+                (px_c - cc_perp2.x * 3.4, py_c - cc_perp2.y * 3.4, arm_z),
+                (px_c + cc_perp2.x * 3.4, py_c + cc_perp2.y * 3.4, arm_z),
+                radius=0.52,
+                mat_idx=2,
+            )
+
+        # Dual carrier cables (+/-1.4m) + matching catenary center waypoints
+        cc_center_pts = []
+        for idx_s in range(len(cc_nodes) - 1):
+            ax, ay, az, _, _ = cc_nodes[idx_s]
+            bx, by, bz, _, _ = cc_nodes[idx_s + 1]
+            va, vb = Vector((ax, ay, az)), Vector((bx, by, bz))
+            span_len = math.hypot(bx - ax, by - ay)
+            n_sub = max(2, int(round(span_len / 75.0)))
+            sag_amp = min(8.0, span_len * 0.013)
+            for s_k in range(n_sub if idx_s < len(cc_nodes) - 2 else n_sub + 1):
+                u = s_k / n_sub
+                pt = va.lerp(vb, u)
+                pt.z -= sag_amp * math.sin(math.pi * u)
+                cc_center_pts.append(pt)
+
+        for sg in (-1.0, 1.0):
+            off = cc_perp2 * (sg * 1.4)
+            for s_i in range(len(cc_center_pts) - 1):
+                pa = cc_center_pts[s_i]
+                pb = cc_center_pts[s_i + 1]
+                bm_add_strut(
+                    bm_hero,
+                    (pa.x + off.x, pa.y + off.y, pa.z),
+                    (pb.x + off.x, pb.y + off.y, pb.z),
+                    radius=0.22,
+                    mat_idx=6,
+                )
+
+        # Export animated CableCarWP_0..N and CableCar_0..9 (matching src/city.js animated system!)
+        for wp_i, wp_pt in enumerate(cc_center_pts):
+            wp_obj = bpy.data.objects.new(f"CableCarWP_{wp_i}", None)
+            wp_obj.location = (wp_pt.x, wp_pt.y, wp_pt.z)
+            bpy.context.collection.objects.link(wp_obj)
+
+        cab_c, cab_s = math.cos(cc_ang), math.sin(cc_ang)
+        def _rot_cab(lx, ly, lz):
+            return (lx * cab_c - ly * cab_s, lx * cab_s + ly * cab_c, lz)
+
+        n_cabins = 10
+        for cab_i in range(n_cabins):
+            bm_cab = bmesh.new()
+            # Bogie clamping wheel right at origin (0,0,0) on cable
+            bm_add_oriented_box(bm_cab, 0.0, 0.0, -0.25, 0.45, cc_ang, 1.35, 0.38, 6)
+            h_top = _rot_cab(0.0, 0.0, 0.0)
+            h_mid = _rot_cab(0.0, 0.0, -3.2)
+            bm_add_strut(bm_cab, h_top, h_mid, radius=0.14, mat_idx=6)
+            # Gondola cabin roof, glass walls, colored crystal shell (-3.2m .. -6.5m)
+            shell_mat = 9 if (cab_i % 3 == 0) else (7 if (cab_i % 3 == 1) else 5)
+            bm_add_oriented_box(bm_cab, 0.0, 0.0, -3.55, -3.15, cc_ang, 1.95, 1.45, 2)
+            bm_add_oriented_box(bm_cab, 0.0, 0.0, -5.15, -3.55, cc_ang, 1.80, 1.35, 3)
+            bm_add_oriented_box(bm_cab, 0.0, 0.0, -6.55, -5.15, cc_ang, 1.90, 1.42, shell_mat)
+            cab_mesh = bpy.data.meshes.new(f"CableCar_{cab_i}_Mesh")
+            bm_cab.to_mesh(cab_mesh)
+            bm_cab.free()
+            for hm in hero_mats:
+                cab_mesh.materials.append(hm)
+            cab_obj = bpy.data.objects.new(f"CableCar_{cab_i}", cab_mesh)
+            cab_obj.location = (0.0, 0.0, 0.0)
+            bpy.context.collection.objects.link(cab_obj)
 
         # 5. Hamel Red Lighthouse (95.0, -675.6) + breakwater pier apron + Odongdo Lighthouse + Turtle Ship
         hz = safe_z(95.0, -675.6)
@@ -817,6 +1155,42 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
 
         for tx, ty in [(1630, 210), (1690, 290), (-900, -340), (-980, -380)]:
             add_tree(float(tx), float(ty), sc=1.25)
+
+        # 6. Solid granite armor-stone breakwater decks under South Breakwater (529495003), Odongdo Causeway (61958321), Cruise Pier (1333361575)
+        for _bw_id, bw_pts in yeosu_breakwater_ways:
+            is_odong = (_bw_id == 61958321)
+            base_hw = 10.5 if is_odong else 8.8
+            deck_hw = 6.8 if is_odong else 5.8
+            for seg in clip_polyline_to_rect(bw_pts, x_min, x_max, y_min, y_max):
+                if len(seg) < 2:
+                    continue
+                r_seg = resample_polyline_2d(seg, 12.0)
+                for idx_r in range(len(r_seg) - 1):
+                    p0, p1 = r_seg[idx_r], r_seg[idx_r + 1]
+                    seg_len = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+                    if seg_len < 0.5:
+                        continue
+                    mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
+                    ang = math.atan2(p1[1] - p0[1], p1[0] - p0[0])
+                    hl = 0.5 * seg_len + 1.2
+                    bm_add_oriented_box(bm_hero, mx, my, water_z - 2.2, water_z + 0.95, ang, hl, base_hw, 1)
+                    bm_add_oriented_box(bm_hero, mx, my, water_z + 0.90, water_z + 1.82, ang, hl, deck_hw, 0)
+
+        # 7. Sleek support piers under Expo pedestrian harbor bridges (Sunigyo / Yeonigyo / 568320099)
+        for _fb_id, fb_pts in yeosu_footbridge_ways:
+            for seg in clip_polyline_to_rect(fb_pts, x_min, x_max, y_min, y_max):
+                if len(seg) < 2:
+                    continue
+                r_fb = resample_polyline_2d(seg, 18.0)
+                n_fb = len(r_fb)
+                if n_fb < 3:
+                    continue
+                for idx_f in range(1, n_fb - 1):
+                    px_f, py_f = r_fb[idx_f]
+                    u_f = idx_f / (n_fb - 1)
+                    pier_top = water_z + 2.1 + 1.85 * math.sin(math.pi * u_f)
+                    pier_h = max(3.5, pier_top - (water_z - 3.0))
+                    bm_add_cyl(bm_hero, px_f, py_f, water_z - 3.0, 1.30, 1.05, pier_h, segs=10, mat_idx=0)
 
     elif key == "kr_chuncheon_lake":
         # 1. Soyanggang Skywalk: continuous shore-to-tip translucent glass pier -> circular observatory deck!
@@ -1050,6 +1424,15 @@ def build_stage2_city(key, glb_name, x_min, x_max, y_min, y_max, is_coastal, bas
         return obj
 
     finish(bm_roads, f"{key}_Roads", [mat_asphalt])
+    if is_jp_ov:
+        print(
+            f"  [{key}] road_net: kept={jp_stats['roads_kept']} dropped={jp_stats['roads_dropped']} "
+            f"sidewalked={jp_stats['sidewalked']} trails={jp_stats['trails_kept']} | "
+            f"bldgs: ok={jp_stats['untouched']} clip={jp_stats['clipped']} rm={jp_stats['removed']}"
+        )
+        finish(bm_sidewalks, f"{key}_Sidewalks", create_japan_sidewalk_materials())
+    else:
+        bm_sidewalks.free()
     finish(bm_trails, f"{key}_Trails", [mat_trail])
     finish(bm_bridges, f"{key}_Bridges", [mat_bridge])
     finish(bm_rails, f"{key}_Rails", rail_mats)
