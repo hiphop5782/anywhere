@@ -838,12 +838,12 @@ export const TOURIST_LANDMARKS = [
     countryId: 'jp',
     city: '오사카',
     country: '일본',
-    name: '오사카성 천수각 · 이중 해자 · OBP',
+    name: '오사카성 천수각 · 오테몬 · 돌담 해자',
     emoji: '🏯',
     lat: 34.6873,
     lon: 135.5259,
     ground: 'city',
-    desc: '🏯 오사카성 — 우에마치 대지 위 다단 해자와 부채꼴 이시가키 석축 위에 우뚝 선 5층 8단 54.8m 천수각과 오테몬·OBP 마천루가 어우러집니다!'
+    desc: '🏯 오사카성 — 높은 돌담과 두 겹 해자 한가운데 54.8m 천수각이 서 있어요. 오테몬과 사쿠라몬을 지나 극락교까지 성 전체를 실제 지도대로 둘러봐요!'
   },
   {
     id: 'jp-hiroshima-peace',
