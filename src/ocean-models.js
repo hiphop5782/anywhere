@@ -67,7 +67,12 @@ const DETAIL_FRAG = `
       float s = 0.0;
       for (int i = 0; i < OCEAN_NEAR; i++) {
         float up = uShadeA[i].y - p.y;
-        if (uShadeA[i].w <= 0.0 || up < 0.3) continue;
+        if (uShadeB[i].z < 0.0 && uShadeA[i].w > 0.0 && abs(up) < 0.7) { // 바닥에 선 게·가재의 발밑
+          vec2 b = p.xz - uShadeA[i].xz;
+          vec2 g = uShadeB[i].xy;
+          s = max(s, uShadeA[i].w * (1.0 - smoothstep(0.3, 1.1, length(vec2(dot(b, g), dot(b, vec2(-g.y, g.x))) / uShadeB[i].zw))));
+        }
+        if (uShadeB[i].z < 0.0 || uShadeA[i].w <= 0.0 || up < 0.3) continue;
         vec2 q = p.xz + vec2(0.35, 0.22) * up - uShadeA[i].xz;
         vec2 f = uShadeB[i].xy;
         vec2 e = abs(vec2(dot(q, f), dot(q, vec2(-f.y, f.x)))) / uShadeB[i].zw;
@@ -601,11 +606,11 @@ const RIGGED = [
   'abalone', 'seasquirt', 'marineiguana', 'penguin'
 ];
 // 남극·강 동물 (tools/ocean-creatures/build_world2.py). 그 장소에 들어갈 때만 받음
-const WORLD2_RIGGED = ['gentoo', 'weddellseal', 'orca', 'riverotter', 'softshell', 'hippo', 'crocodile', 'boto', 'manatee', 'electriceel', 'motoro'];
+const WORLD2_RIGGED = ['gentoo', 'weddellseal', 'orca', 'riverotter', 'softshell', 'hippo', 'crocodile', 'boto', 'manatee', 'electriceel', 'motoro', 'mittencrab'];
 const WORLD2 = new Set([
   'icefish', 'carp', 'mandarinfish', 'catfish', 'palechub', 'tilapia', 'nileperch', 'elephantfish', 'piranha', 'arapaima', 'cardinaltetra', ...WORLD2_RIGGED
 ]);
-const MODEL_OF = { nilesoftshell: 'softshell' }; // 같은 모델을 쓰는 친구
+const MODEL_OF = { nilesoftshell: 'softshell', galapagossealion: 'sealion' }; // 같은 모델을 쓰는 친구
 // 특별한 순간에만 나오는 사람 (tools/ocean-creatures/build_people.py): 그 바다에 들어갈 때 받음
 const EVENT_RIGGED = ['haenyeo'];
 const RIGGED_SET = new Set([...RIGGED, ...WORLD2_RIGGED, ...EVENT_RIGGED]);
@@ -619,7 +624,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 12;
+const GLB_VERSION = 13;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -2619,8 +2624,8 @@ function buildNudibranch() {
   return { group, animate(t) { group.children.forEach((m, i) => (m.position.z += Math.sin(t * 0.2 + i) * 0.0004)); } };
 }
 
-function buildCrab() {
-  const rig = glbRig('crab');
+function buildCrab(id = 'crab') {
+  const rig = glbRig(id);
   if (rig?.parts.legL0) {
     // 다리 여덟·집게 둘이 따로 움직임. 게는 옆으로 걸으니 오른쪽 옆구리가 가는 쪽(-Z)을 보게 돌려 둠
     const p = rig.parts;
@@ -2668,7 +2673,7 @@ function buildCrab() {
           const C = claws[s];
           const feed = still * THREE.MathUtils.smoothstep(Math.sin(t * 0.8 + C.ph), 0.25, 0.85);
           C.g.rotation.x = shy * 0.85 + feed * 0.22 + Math.sin(t * 0.9 + C.ph) * 0.05 + walk * 0.1;
-          C.g.rotation.y = C.sg * (0.45 * feed - 0.55 * shy);
+          C.g.rotation.y = C.sg * (0.28 * feed - 0.55 * shy);
           C.g.rotation.z = -C.sg * shy * 0.25;
           const snip = Math.max(0, Math.sin(t * 5 + C.ph)) * feed * 0.45;
           const wave = shy * (0.35 + 0.25 * Math.sin(t * 7 + C.ph));
@@ -2988,35 +2993,8 @@ function buildElectricEel() {
     }
   };
 }
-// 참게: 꽃게보다 어두운 풀빛 갈색에, 집게발에 털장갑을 낀 듯한 털
-function buildMittenCrab() {
-  const model = buildCrab();
-  for (const m of meshMaterials(model.group)) {
-    if (m.map) m.color.setRGB(0.42, 2.3, 6);
-    else if (m.color.r > 0.12 && !/tip/.test(m.name)) m.color.set('#5a5330'); // 다리·집게 (눈·발끝은 그대로)
-  }
-  const tuftAt = (s, cx, cy, cz) => {
-    const tuft = [];
-    for (let i = 0; i < 26; i++) {
-      const a = i * 2.4;
-      const y = 1 - ((i + 0.5) / 26) * 2;
-      const r = Math.sqrt(1 - y * y);
-      tuft.push(paint(new THREE.ConeGeometry(0.006, 0.03, 3), '#2a2114', { pos: [cx + Math.cos(a) * r * 0.048, cy + y * 0.038, cz + Math.sin(a) * r * 0.048], rot: [Math.sin(a) * r * 1.4, 0, -Math.cos(a) * r * 1.4 + (y < 0 ? Math.PI : 0)] }));
-    }
-    return mesh(tuft, { roughness: 1 });
-  };
-  if (model.claws) {
-    // 집게 손바닥 둘레(집게 관절 기준 자리)에 털 뭉치
-    for (const s of ['L', 'R']) {
-      const { g, sg } = model.claws[s];
-      g.add(tuftAt(sg, sg * 0.145 - g.position.x, 0.12 - g.position.y, -0.25 - g.position.z));
-    }
-  } else {
-    const holder = model.group.children[0] || model.group;
-    for (const s of [-1, 1]) holder.add(tuftAt(s, s * 0.12, 0.11, -0.25));
-  }
-  return model;
-}
+// 참게: 네모진 풀빛 갈색 등딱지에 털장갑 낀 집게 (모델은 따로, 움직임은 게와 같음)
+const buildMittenCrab = () => buildCrab('mittencrab');
 // 크릴: 분홍빛으로 비치는 작은 새우 떼
 function buildKrill() {
   // 새우처럼 휜 몸: 머리가슴 갑각 → 마디진 배 → 꼬리부채, 크고 검은 눈, 가슴다리 바구니
@@ -3246,7 +3224,7 @@ export const CREATURE_BUILDERS = {
   cuttlefish: buildCuttlefish,
   squid: buildSquid,
   nudibranch: buildNudibranch,
-  crab: buildCrab,
+  crab: () => buildCrab(),
   lobster: buildLobster,
   seacucumber: buildSeaCucumber,
   abalone: buildAbalone,

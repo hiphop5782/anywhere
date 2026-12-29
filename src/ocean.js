@@ -57,6 +57,7 @@ const BURROW = new Set(['gardeneel', 'moray']); // 일부러 모래·바위 구�
 const _box = new THREE.Box3();
 const _size = new THREE.Vector3();
 
+const ON_SAND = new Set(['crab', 'mittencrab', 'lobster']); // 다리로 선 친구: 바위 없는 평평한 자리에 세우고 발밑 그림자를 붙임
 const CLEARANCE = { whaleshark: 2.6, humpback: 4, manta: 1.6, dolphin: 1.6, eagleray: 1.2, hammerhead: 1.4, sunfish: 1.8, barracuda: 1.2, trevally: 1.2 };
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -643,6 +644,68 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     geo.setAttribute('aGround', new THREE.BufferAttribute(ground, 2));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     root.add(new THREE.Mesh(geo, oceanMat({ roughness: 0.95 }, { caustic: 0.85, detail: 'ground', rock })));
+    sand = { y: p.array, seg };
+  }
+
+  // 눈에 보이는 바닥(삼각형 면)의 정확한 높이. floorY 는 수식이라 칸 사이에서 몇 cm 씩 어긋나 발이 뜨거나 묻힘
+  let sand = null;
+  function sandY(x, z) {
+    if (!sand) return floorY(x, z);
+    const half = TERRAIN_SIZE / 2;
+    const cell = (d) => {
+      const a = Math.abs(d);
+      const t = (-0.32 + Math.sqrt(0.1024 + (4 * 0.68 * a) / half)) / ((2 * 0.68) / half); // 가운데로 몰린 칸 간격을 거꾸로 풂
+      return ((Math.sign(d) * t + half) / TERRAIN_SIZE) * sand.seg;
+    };
+    const u = cell(x - AREA.x);
+    const v = cell(z - AREA.z);
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= sand.seg || j >= sand.seg) return floorY(x, z);
+    const at = (ii, jj) => sand.y[(jj * (sand.seg + 1) + ii) * 3 + 1];
+    const fu = u - i;
+    const fv = v - j;
+    if (fu + fv < 1) return at(i, j) * (1 - fu - fv) + at(i + 1, j) * fu + at(i, j + 1) * fv;
+    return at(i + 1, j + 1) * (fu + fv - 1) + at(i, j + 1) * (1 - fu) + at(i + 1, j) * (1 - fv);
+  }
+  // 바닥에 앉힘: 앞뒤·좌우 네 자리의 높이로 몸의 높이와 기울기를 정함 → [높이, 앞뒤 기울기, 좌우 기울기]
+  const seat = [0, 0, 0];
+  function seatOn(x, z, yaw, R) {
+    const top = (px, pz) => Math.max(sandY(px, pz), decorTop(px, pz));
+    const fx = -Math.sin(yaw) * R;
+    const fz = -Math.cos(yaw) * R;
+    const f = top(x + fx, z + fz);
+    const b = top(x - fx, z - fz);
+    const rt = top(x - fz, z + fx);
+    const lt = top(x + fz, z - fx);
+    seat[0] = Math.max((f + b + rt + lt) / 4, top(x, z) - 0.03);
+    seat[1] = THREE.MathUtils.clamp(Math.atan2(f - b, 2 * R), -0.6, 0.6);
+    seat[2] = THREE.MathUtils.clamp(Math.atan2(rt - lt, 2 * R), -0.6, 0.6);
+    return seat;
+  }
+  // 바위·산호가 없고 덜 비탈진 가까운 자리
+  function openSpot(x, z) {
+    let best = null;
+    for (let k = 0; k < 90; k++) {
+      const d = 0.55 * Math.sqrt(k);
+      const cx = x + Math.cos(k * 2.4) * d;
+      const cz = z + Math.sin(k * 2.4) * d;
+      let cost = d * 0.12;
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = 0; i < 17; i++) {
+        const R = i === 0 ? 0 : i < 9 ? 0.8 : 1.5;
+        const px = cx + Math.cos((i * Math.PI) / 4) * R;
+        const pz = cz + Math.sin((i * Math.PI) / 4) * R;
+        const y = floorY(px, pz);
+        lo = Math.min(lo, y);
+        hi = Math.max(hi, y);
+        if (decorTop(px, pz) > y + 0.04) cost += 0.5;
+      }
+      cost += (hi - lo) * 0.9;
+      if (!best || cost < best[2]) best = [cx, cz, cost];
+    }
+    return best;
   }
 
   // 바닥에 장식 흩뿌리기. where(x, z, info) → 0~1 확률
@@ -1407,7 +1470,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       mats.forEach((m) => {
         if (!m.isMeshStandardMaterial) return;
         dressSkin(m);
-        patchOceanMaterial(m, shared, { detail: 'skin', motion, face: o.geometry.userData.faceLen || 0, ...o.userData.fx });
+        patchOceanMaterial(m, shared, { detail: /_fur$/.test(m.name) && id === 'mittencrab' ? '' : 'skin', motion, face: o.geometry.userData.faceLen || 0, ...o.userData.fx });
       });
     });
     return model;
@@ -1416,6 +1479,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   function buildCreatures() {
     creatures = site.creatures.map((spec, i) => {
       const place = { ...spec, speed: (spec.speed || 0) * CALM };
+      if (ON_SAND.has(place.id)) [place.x, place.z] = openSpot(place.x, place.z);
       const model = makeModel(place.id, { beat: { value: i * 3.1 }, effort: { value: 1 }, bend: { value: 0 } });
       model.group.rotation.order = 'YXZ';
       model.animate(0);
@@ -1458,6 +1522,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         model.group.position.set(place.x, ground + place.h, place.z);
         model.group.rotation.y = c.seed;
         c.heading = c.seed;
+        if (c.mode === 'crawl') model.group.position.y = seatOn(place.x, place.z, c.seed, Math.min(0.4, c.foot * 0.6))[0] + c.below;
       }
       return c;
     });
@@ -2054,7 +2119,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const c = watch.c;
       const p = subjectAt(c, watchAt);
       const seek = watch.pinned || watch.tour; // 멀리 있어도 찾아감
-      const keep = closeUp(c, seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9));
+      const grounded = c.mode === 'crawl' && !c.mission; // 바닥에 붙은 친구: 조금 물러나 등 위를 겨눔
+      const keep = closeUp(c, grounded ? THREE.MathUtils.clamp(bodySpan(c) * 1.75, 1.6, 4) : seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9));
       // 겨누는 점은 친구 자리를 살짝 고르게 따라감: 몸을 까딱이는 것까지 화면이 따라 떨지 않게
       if (!watch.aim) {
         watch.aim = p.clone();
@@ -2068,9 +2134,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         watch.aim[a] = THREE.MathUtils.damp(watch.aim[a], p[a] + watch.vel[a] * 0.3, 3.2, dt);
       }
       watch.last.copy(p);
-      const aim = aimAt(watch.aim);
+      const aim = aimAt(grounded ? watchAt.copy(watch.aim).setY(watch.aim.y + 0.12) : watch.aim);
       cardShift = THREE.MathUtils.damp(cardShift, el.fact.classList.contains('show') && canvas.width > canvas.height ? 0.11 * Math.min(1, camera.fov / 64) : 0, 0.8, dt);
-      if (!pointer) steer(aim.yaw - cardShift, Math.max(aim.pitch, -0.48), TURN_WATCH, dt); // 다가가며 내려가는 동안 바닥만 비추지 않게
+      if (!pointer) steer(aim.yaw - cardShift, Math.max(aim.pitch, grounded ? -0.62 : -0.48), TURN_WATCH, dt); // 다가가며 내려가는 동안 바닥만 비추지 않게
       tmp.copy(p).sub(pos);
       const d = tmp.length();
       const flat = Math.max(Math.hypot(tmp.x, tmp.z), 0.01);
@@ -2081,7 +2147,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       let hidden = 0;
       for (let k = 1; k < 6; k++) {
         const f = k / 6;
-        if (floorY(pos.x + tmp.x * f, pos.z + tmp.z * f) > pos.y + tmp.y * f - 0.2) hidden = 1;
+        if (floorY(pos.x + tmp.x * f, pos.z + tmp.z * f) > pos.y + tmp.y * f - 0.2 * (grounded ? 1 - f - 0.6 : 1)) hidden = 1;
       }
       peek = THREE.MathUtils.damp(peek, hidden ? 2.4 : 0, hidden ? 0.8 : 0.3, dt);
       const goalY = THREE.MathUtils.clamp(p.y + Math.sin(el0) * Math.min(d, keep * 1.6) + peek, solidY(pos.x, pos.z) + 0.85, -0.9);
@@ -2867,6 +2933,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     push[0].set(pos.x, pos.y - 0.3, pos.z, 1.1); // 다이버 자신
     let k = 1;
     let s = 0;
+    // 다리로 선 친구의 발밑 그림자 (길이·너비를 음수로 넘기면 셰이더가 바닥에 딱 붙은 그림자로 그림)
+    for (const c of creatures) {
+      if (s > 0 || c.dist > 12 || c.mission || c.off || !(ON_SAND.has(c.id) || c.id === 'octopus')) continue;
+      const g = c.model.group;
+      shared.uShadeB.value[s].set(-Math.sin(g.rotation.y), -Math.cos(g.rotation.y), -c.long * 0.95, -c.wide * 0.95);
+      shared.uShadeA.value[s++].set(g.position.x, g.position.y, g.position.z, 1.1);
+    }
     for (const c of nearBy) {
       const g = c.model.group;
       if (k < OCEAN_NEAR && c.foot > 0.22 && !c.model.school) push[k++].set(g.position.x, g.position.y, g.position.z, Math.min(3.2, c.foot * 1.15 + 0.35));
@@ -2994,10 +3067,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         const ground = BURROW.has(pl.id) ? floorY(x, z) : solidY(x, z); // 바위·산호 위로는 넘어감
         const floorTop = BURROW.has(pl.id) ? ground : groundUnder(x, z, c.foot);
         const walk = c.mode === 'walk';
-        const low = walk ? ground + (floorTop - ground) * 0.3 + c.below - 0.05 : Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
+        const sits = c.mode === 'crawl' && !m && !c.off;
+        if (sits) seatOn(x, z, g.rotation.y, Math.min(0.4, c.foot * 0.6));
+        const low = sits ? seat[0] + c.below - 0.01 : walk ? ground + (floorTop - ground) * 0.3 + c.below - 0.05 : Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
         let top = pl.id === 'otter' ? -0.12 : pl.id === 'crocodile' ? -0.24 : -0.8;
         let want;
-        if (c.mode === 'crawl') want = floorTop + pl.h;
+        if (c.mode === 'crawl') want = sits ? low : floorTop + pl.h;
         else if (walk) want = low;
         else if (pl.follow) want = pos.y + Math.sin(time * 0.6 + c.seed) * 1.5;
         else if (pl.y !== undefined) want = pl.y + (pl.id === 'otter' ? 0 : bob * 0.5);
@@ -3073,8 +3148,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           yawRate = c.yawV;
         }
         const flat = c.mode === 'crawl' || walk;
-        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, flat ? 0 : m?.pitch !== undefined ? m.pitch : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, frameDt);
-        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, frameDt);
+        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, sits ? seat[1] : flat ? 0 : m?.pitch !== undefined ? m.pitch : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, frameDt);
+        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, sits ? seat[2] : flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, frameDt);
         g.position.set(x, c.y, z);
         swimMotion(c, prevY === null ? 0 : Math.hypot(vh, vy), yawRate, frameDt);
       } else c.clock += frameDt;
