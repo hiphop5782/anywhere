@@ -1,28 +1,28 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=339';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=340';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=339'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=339';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=339';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=339';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=339';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=339';
-import { retoneCityGround } from './seoul-ground-tone.js?v=339';
-import { addRoadDetail } from './seoul-road-detail.js?v=339';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=339';
-import { fadeTo } from './city-spot-fade.js?v=339';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=339';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=339';
-import { addChunkInfill } from './seoul-infill.js?v=339';
-import { tidyStreets } from './road-tidy.js?v=339';
-import { settleBuildings } from './city-blocks.js?v=339';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=339';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=339';
-import { createCityWeatherSystem } from './city-weather.js?v=339';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=340'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=340';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=340';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=340';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=340';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=340';
+import { retoneCityGround } from './seoul-ground-tone.js?v=340';
+import { addRoadDetail } from './seoul-road-detail.js?v=340';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=340';
+import { fadeTo } from './city-spot-fade.js?v=340';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=340';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=340';
+import { addChunkInfill } from './seoul-infill.js?v=340';
+import { tidyStreets } from './road-tidy.js?v=340';
+import { settleBuildings } from './city-blocks.js?v=340';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=340';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=340';
+import { createCityWeatherSystem } from './city-weather.js?v=340';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -388,12 +388,12 @@ const CITY_FAST_SPOTS = {
       glow: { pick: [[-274, 221], [-225, 246]], paths: [{ p: [[-475, 146], [-360, 216]], w: 24, cap: 22 }] } }
   ],
   'jp-tokyo-shibuya': [
-    { id: 'shibuya-scramble', label: '🚦 시부야 스크램블 교차로·109', ox: 78, oy: 78, oz: 140, tx: -35, ty: 14, tz: -10,
-      glow: { pick: [[-35, -10], [20, -35]], paths: [{ p: [[-65, -25], [-10, 5], [35, -25]], w: 14, cap: 26 }] } },
-    { id: 'shibuya-street', label: '🌃 시부야 스트리트·네온 야경', streetLevel: true, ox: -38, oy: 15, oz: 44, tx: 42, ty: 25, tz: -22,
-      glow: { pick: [[42, -22], [18, 22]], paths: [{ p: [[-20, 35], [25, 0], [58, -28]], w: 12, cap: 22 }] } },
-    { id: 'shibuya-sky', label: '🏙️ 시부야 스카이(229.7m)·히카리에', ox: -210, oy: 245, oz: 325, tx: 165, ty: 115, tz: 90,
-      glow: { pick: [[165, 90], [267, 50]] } }
+    { id: 'shibuya-scramble', label: '🚦 시부야 스크램블 교차로', ox: 30, oy: 44, oz: 56, tx: -11, ty: 14, tz: -8,
+      glow: { paths: [{ p: [[-23, -14], [9, 14]], w: 5, cap: 14 }, { p: [[11, -13], [-19, 14]], w: 4, cap: 14 }] } },
+    { id: 'shibuya-hachiko', label: '🐕 충견 하치코 동상', streetLevel: true, ox: 8.5, oy: 13.2, oz: 57, tx: -2, ty: 11.6, tz: 51.6 },
+    { id: 'shibuya-109', label: '🛍️ SHIBUYA 109', streetLevel: true, ox: -80, oy: 25, oz: -7, tx: -141, ty: 32, tz: -7 },
+    { id: 'shibuya-sky', label: '🏙️ 시부야 스카이(229.7m)', ox: -40, oy: 300, oz: 260, tx: 139, ty: 200, tz: 120 },
+    { id: 'shibuya-miyashita', label: '🌿 미야시타 파크', ox: 190, oy: 105, oz: -70, tx: 110, ty: 22, tz: -230 }
   ],
   'jp-yokohama-minato': [
     { id: 'yokohama-landmark', label: '🏙️ 요코하마 랜드마크타워(296.3m)', ox: -120, oy: 215, oz: 280, tx: -551, ty: 120, tz: -9,
@@ -4823,11 +4823,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (isOcean) {
         groundMesh.material = horizonOceanMat;
       } else {
+        const isUrbanPlain = id === 'jp-tokyo-shibuya'; // 사방이 시가지라 초원 대신 도시 바닥색
         groundMesh.material = horizonLandMat;
         horizonLandMat.color.setRGB(
-          isDesertCity ? 0.62 : 0.095,
-          isDesertCity ? 0.49 : 0.175,
-          isDesertCity ? 0.31 : 0.090,
+          isDesertCity ? 0.62 : isUrbanPlain ? 0.235 : 0.095,
+          isDesertCity ? 0.49 : isUrbanPlain ? 0.2 : 0.175,
+          isDesertCity ? 0.31 : isUrbanPlain ? 0.195 : 0.090,
           THREE.LinearSRGBColorSpace
         );
       }
@@ -4842,6 +4843,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const EXTRA_SPOT_EXCLUSIONS = {
     'jp-osaka-castle': [[0, 0, 560]],
     'jp-hiroshima-peace': [[-95, 110, 260], [-11, -115, 90], [498, -911, 220]],
+    'jp-tokyo-shibuya': [[60, 20, 470]],
     'jp-tokyo-asakusa': [[-620, -240, 175], [-643, 97, 85], [651, 216, 130]],
     'jp-sapporo-odori': [[-242, -274, 150], [211, -117, 70], [440, 41, 130]],
     'jp-himeji-castle': [[0, 0, 150], [-120, 30, 75]],
@@ -4958,8 +4960,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=339`,
-      (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => f)((gltf) => {
+      `./src/assets/models/${id}.glb?v=340`,
+      (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
           return;
@@ -5028,7 +5030,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=339', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=340', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5049,7 +5051,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=339', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=340', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5123,7 +5125,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=339`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=340`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5434,7 +5436,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=339`,
+        `./src/assets/models/${chunk.id}.glb?v=340`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
