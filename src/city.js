@@ -1,26 +1,27 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=336';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=337';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=336'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=336';
-import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=336';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=336';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=336';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=336';
-import { retoneCityGround } from './seoul-ground-tone.js?v=336';
-import { addRoadDetail } from './seoul-road-detail.js?v=336';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=336';
-import { fadeTo } from './city-spot-fade.js?v=336';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=336';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=336';
-import { addChunkInfill } from './seoul-infill.js?v=336';
-import { tidyStreets } from './road-tidy.js?v=336';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=336';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=336';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=337'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=337';
+import { applyLandmarkOverlay, pruneLandmarkOverlays } from './landmark-overlays.js?v=337';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=337';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=337';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=337';
+import { retoneCityGround } from './seoul-ground-tone.js?v=337';
+import { addRoadDetail } from './seoul-road-detail.js?v=337';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=337';
+import { fadeTo } from './city-spot-fade.js?v=337';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=337';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=337';
+import { addChunkInfill } from './seoul-infill.js?v=337';
+import { tidyStreets } from './road-tidy.js?v=337';
+import { settleBuildings } from './city-blocks.js?v=337';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=337';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=337';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -4792,6 +4793,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     applyLandmarkOverlay(id, model);
     upgradeGlbTrees(model, id, { envUniforms: envShaderUniforms, lite: isLite, isDiorama: true });
     tidyStreets(model, id); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
+    settleBuildings(model); // 차도를 침범한 건물을 길 밖으로 물림 (city-blocks.js). 서울은 도로망을 구울 때 이미 고쳤음
     // 외곽 확장 그룹(파리 센강/도로, 런던 템스강/도로 등)에도 실사 물·노면·지붕 셰이더 적용
     model.traverse((o) => {
       if (o.userData?.overlay && o !== model) enhanceCityBuildingMaterials(o, id);
