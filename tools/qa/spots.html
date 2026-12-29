@@ -1,0 +1,31 @@
+<!DOCTYPE html><meta charset="utf-8"><title>spots</title><base href="/">
+<style>body{margin:0;background:#222;color:#fff;font:11px sans-serif;display:flex;flex-wrap:wrap}figure{margin:2px}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+// 위에서 내려다본 구획 그림: ?ids=none&s=도시,x,z,반경;도시,x,z,반경&v=버전&raw=1(정리 전)
+import * as THREE from 'three';
+import { process, collect } from '/tools/qa/road-audit.js';
+const q = new URLSearchParams(location.search), W = 250;
+const ren = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); ren.setSize(W, W);
+const by = new Map();
+for (const s of q.get('s').split(';')) { const [id, x, z, r] = s.split(','); if (!by.has(id)) by.set(id, []); by.get(id).push([+x, +z, +r || 90]); }
+const flat = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, side: 2, transparent: o < 1, opacity: o });
+window.DONE = 0;
+for (const [id, list] of by) {
+  const { model } = await process(id, q.get('v') || '1');
+  const { roads, bldgs } = collect(model), B = new Set(bldgs), R = new Set(roads);
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x9fb48f);
+  const keep = []; model.traverse((o) => { if (o.isMesh && o.visible) keep.push(o); });
+  for (const o of keep) { const m = o.clone(false); o.updateWorldMatrix(true, false); m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld); m.renderOrder = B.has(o) ? 2 : R.has(o) ? 1 : 0;
+    m.material = B.has(o) ? flat(0xff7733, 0.45) : R.has(o) ? flat(0x222222) : /Water/i.test(o.name) ? flat(0x4488cc) : /Terrain/i.test(o.name) ? flat(0xb8b8a8) : /Roofs/i.test(o.name) ? flat(0xffcc44, 0.3) : flat(0x66aa66, 0.5);
+    if (m.material.transparent) m.material.depthWrite = false; m.customDepthMaterial = undefined; sc.add(m); }
+  for (const [x, z, r] of list) {
+    const cam = new THREE.OrthographicCamera(-r, r, r, -r, 1, 4000); cam.position.set(x, 2000, z); cam.up.set(0, 0, -1); cam.lookAt(x, 0, z);
+    ren.render(sc, cam);
+    const c = document.createElement('canvas'); c.width = c.height = W; c.getContext('2d').drawImage(ren.domElement, 0, 0, W, W);
+    const f = document.createElement('figure'); f.append(c, `${id} ${x},${z} r${r}`); document.body.append(f);
+    window.DONE++;
+  }
+}
+document.title = 'ready';
+</script>

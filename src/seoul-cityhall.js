@@ -7,7 +7,7 @@
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attachLocalReflection } from './local-reflection.js?v=336';
+import { attachLocalReflection } from './local-reflection.js?v=337';
 
 const LITE = /(?:\?|&)lite=1/.test(location.search);
 
