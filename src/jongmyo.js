@@ -4,10 +4,10 @@
 // 배치 자료는 data/jongmyo.js (tools/seoul/jongmyo/build.py), © OpenStreetMap contributors (ODbL)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, boxAt, worldUV } from './gwanghwamun-gate.js?v=341';
-import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=341';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=341';
-import { HALLS, COURT_WALLS, COURTS, RING_WALL, PRECINCT, TREES } from './data/jongmyo.js?v=341';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, boxAt, worldUV } from './gwanghwamun-gate.js?v=343';
+import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=343';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=343';
+import { HALLS, COURT_WALLS, COURTS, RING_WALL, PRECINCT, TREES } from './data/jongmyo.js?v=343';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };

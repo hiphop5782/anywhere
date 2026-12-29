@@ -1,28 +1,28 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=341';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=343';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=341'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=341';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=341';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=341';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=341';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=341';
-import { retoneCityGround } from './seoul-ground-tone.js?v=341';
-import { addRoadDetail } from './seoul-road-detail.js?v=341';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=341';
-import { fadeTo } from './city-spot-fade.js?v=341';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=341';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=341';
-import { addChunkInfill } from './seoul-infill.js?v=341';
-import { tidyStreets } from './road-tidy.js?v=341';
-import { settleBuildings } from './city-blocks.js?v=341';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=341';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=341';
-import { createCityWeatherSystem } from './city-weather.js?v=341';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=343'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=343';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=343';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=343';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=343';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=343';
+import { retoneCityGround } from './seoul-ground-tone.js?v=343';
+import { addRoadDetail } from './seoul-road-detail.js?v=343';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=343';
+import { fadeTo } from './city-spot-fade.js?v=343';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=343';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=343';
+import { addChunkInfill } from './seoul-infill.js?v=343';
+import { tidyStreets } from './road-tidy.js?v=343';
+import { settleBuildings } from './city-blocks.js?v=343';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=343';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=343';
+import { createCityWeatherSystem } from './city-weather.js?v=343';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -404,19 +404,20 @@ const CITY_FAST_SPOTS = {
       glow: { pick: [[466, 214], [528, 262]] } }
   ],
   'jp-kyoto-kiyomizu': [
-    { id: 'kyoto-kiyomizu-stage', label: '🏯 기요미즈데라(1633) 현조 목조무대', ox: 430, oy: 96, oz: 358, tx: 585, ty: 88, tz: 225,
-      glow: { pick: [[585, 225], [485, 191]], paths: [{ p: [[441, 151], [485, 191], [585, 225]], w: 9, cap: 22 }] } },
-    { id: 'kyoto-yasaka', label: '⛩️ 야사카 오층탑(1440)·니넨자카', ox: -95, oy: 78, oz: -85, tx: 67, ty: 48, tz: -197,
-      glow: { pick: [[67, -197]] } },
-    { id: 'kyoto-kamogawa', label: '🌊 가모강·히가시야마 산록', ox: -980, oy: 120, oz: -420, tx: 90, ty: 52, tz: -40 }
+    { id: 'kyoto-kiyomizu-stage', label: '🏯 기요미즈데라 본당 무대(1633)', ox: 512, oy: 98, oz: 330, tx: 590, ty: 88, tz: 228 },
+    { id: 'kyoto-niomon', label: '⛩️ 인왕문·삼중탑', ox: 392, oy: 90, oz: 122, tx: 456, ty: 84, tz: 170 },
+    { id: 'kyoto-sannenzaka', label: '🪜 산넨자카 돌계단', ox: 223.4, oy: 48.7, oz: 33.6, tx: 207.5, ty: 48.6, tz: 60 },
+    { id: 'kyoto-yasaka', label: '🗼 야사카탑(호칸지 오층탑)', ox: -22, oy: 50, oz: -150, tx: 66, ty: 52, tz: -194 },
+    { id: 'kyoto-yasaka-shrine', label: '🏮 야사카 신사', ox: -148, oy: 40, oz: -742, tx: -50, ty: 20, tz: -758 },
+    { id: 'kyoto-sanmon', label: '🚪 지온인 산몬(24m)', ox: 224, oy: 52, oz: -862, tx: 300, ty: 40, tz: -888 }
   ],
   'jp-osaka-castle': [
-    { id: 'osaka-tenshukaku', label: '🏯 오사카성 천수각(54.8m)', ox: -235, oy: 120, oz: 235, tx: -7, ty: 56, tz: -1,
-      glow: { pick: [[-7, -1]] } },
-    { id: 'osaka-moat-otemon', label: '🪨 이중 해자·이시가키·오테몬', ox: -450, oy: 86, oz: 410, tx: -135, ty: 34, tz: 110,
-      glow: { pick: [[-135, 110]], paths: [{ p: [[-240, 120], [-145, 115], [-125, 45]], w: 16, cap: 24 }] } },
-    { id: 'osaka-obp', label: '🌆 오사카 비즈니스파크(OBP)·오카와강', ox: 145, oy: 148, oz: -220, tx: 465, ty: 72, tz: -610,
-      glow: { pick: [[465, -610], [530, -540]] } }
+    { id: 'osaka-tenshukaku', label: '🏯 오사카성 천수각(54.8m)', ox: -86, oy: 72, oz: 104, tx: 0, ty: 56, tz: -4 },
+    { id: 'osaka-otemon', label: '🚪 오테몬(大手門)', ox: -318, oy: 50, oz: 284, tx: -244, ty: 28, tz: 236 },
+    { id: 'osaka-sakuramon', label: '🪨 사쿠라몬·타코이시 거석', ox: -48, oy: 50, oz: 272, tx: -10, ty: 34, tz: 220 },
+    { id: 'osaka-gokuraku', label: '🌉 고쿠라쿠바시(극락교)', ox: 126, oy: 34, oz: -258, tx: 48, ty: 28, tz: -140 },
+    { id: 'osaka-hokoku', label: '⛩️ 호코쿠 신사', ox: 116, oy: 48, oz: 280, tx: 80, ty: 27, tz: 328 },
+    { id: 'osaka-hall', label: '🎤 오사카성 홀', ox: 258, oy: 62, oz: -372, tx: 378, ty: 10, tz: -262 }
   ],
   'jp-hiroshima-peace': [
     { id: 'hiroshima-genbaku', label: '🕊️ 원폭돔(1915)·모토야스강', ox: -135, oy: 54, oz: -35, tx: -11, ty: 16, tz: -115,
@@ -4823,12 +4824,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       if (isOcean) {
         groundMesh.material = horizonOceanMat;
       } else {
-        const isUrbanPlain = id === 'jp-tokyo-shibuya'; // 사방이 시가지라 초원 대신 도시 바닥색
+        const isUrbanPlain = id === 'jp-tokyo-shibuya' || id === 'jp-osaka-castle'; // 사방이 시가지라 초원 대신 도시 바닥색
+        const isKyoto = id === 'jp-kyoto-kiyomizu'; // 분지: 시가지와 늦가을 산 사이의 색
         groundMesh.material = horizonLandMat;
         horizonLandMat.color.setRGB(
-          isDesertCity ? 0.62 : isUrbanPlain ? 0.235 : 0.095,
-          isDesertCity ? 0.49 : isUrbanPlain ? 0.2 : 0.175,
-          isDesertCity ? 0.31 : isUrbanPlain ? 0.195 : 0.090,
+          isDesertCity ? 0.62 : isUrbanPlain ? 0.235 : isKyoto ? 0.15 : 0.095,
+          isDesertCity ? 0.49 : isUrbanPlain ? 0.2 : isKyoto ? 0.158 : 0.175,
+          isDesertCity ? 0.31 : isUrbanPlain ? 0.195 : isKyoto ? 0.115 : 0.090,
           THREE.LinearSRGBColorSpace
         );
       }
@@ -4841,7 +4843,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   const NON_ROAD_DETAIL_IDS = new Set(['giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa', 'kr-andong-hahoe']);
   const EXTRA_SPOT_EXCLUSIONS = {
-    'jp-osaka-castle': [[0, 0, 560]],
+    'jp-osaka-castle': [[110, -80, 1100]],
+    'jp-kyoto-kiyomizu': [[160, -275, 960]],
     'jp-hiroshima-peace': [[-95, 110, 260], [-11, -115, 90], [498, -911, 220]],
     'jp-tokyo-shibuya': [[60, 20, 470]],
     'jp-tokyo-asakusa': [[-620, -240, 175], [-643, 97, 85], [651, 216, 130]],
@@ -4960,7 +4963,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=341`,
+      `./src/assets/models/${id}.glb?v=343`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -5030,7 +5033,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=341', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=343', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5051,7 +5054,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=341', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=343', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5125,7 +5128,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=341`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=343`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5211,9 +5214,9 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       controls.target.set(125, 48, -110);
       camera.position.set(-185, 86, 215);
     } else if (currentLandmarkId === 'jp-kyoto-kiyomizu') {
-      // 기요미즈데라 현조 목조무대(585, 88, 225)와 야사카 오층탑(67, 48, -197)이 웅장하게 들어오는 히가시야마 산록 근접 파노라마
-      controls.target.set(475, 76, 165);
-      camera.position.set(220, 138, 385);
+      // 앞에 기요미즈데라 무대, 뒤로 야사카탑과 시내가 이어지는 구도
+      controls.target.set(560, 84, 215);
+      camera.position.set(452, 122, 372);
     } else if (currentLandmarkId === 'sg-marina-bay') {
       // 가든스 바이 더 베이 슈퍼트리·3동 아치형 MBS·아트사이언스·싱가포르 CBD 스카이라인이 모두 하단 UI 카드 위로 드러나는 구도
       controls.target.set(60, 52, 70);
@@ -5436,7 +5439,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=341`,
+        `./src/assets/models/${chunk.id}.glb?v=343`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
