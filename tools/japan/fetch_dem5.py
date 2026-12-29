@@ -1,11 +1,15 @@
-"""오사카성 둘레 5m 표고(国土地理院 DEM5A) 받기 → <자료 폴더>/osm/dem5_osaka.json. bake_osaka.py 가 읽음."""
+"""도시 둘레 5m 표고(国土地理院 DEM5A) 받기 → <자료 폴더>/osm/dem5_<도시>.json. bake_<도시>.py 가 읽음.
+
+사용: python tools/japan/fetch_dem5.py <자료 폴더> osaka|kyoto
+"""
 import math,sys,urllib.request,concurrent.futures as cf,os,json
 from PIL import Image
-S=sys.argv[1];os.makedirs(S+'/dem',exist_ok=True);os.makedirs(S+'/osm',exist_ok=True);LA,LO=34.6873,135.5259;K=111320;C=math.cos(math.radians(LA));Z=15;n=1<<Z
+S=sys.argv[1];os.makedirs(S+'/dem',exist_ok=True);os.makedirs(S+'/osm',exist_ok=True);
+CITY={'osaka':(34.6873,135.5259,-660,880,-880,720),'kyoto':(34.9968,135.7785,-560,900,-1040,520)}
+NAME=sys.argv[2];LA,LO,X0,X1,Z0,Z1=CITY[NAME];K=111320;C=math.cos(math.radians(LA));Z=15;n=1<<Z
 def tp(x,z):
     la=LA-z/K;lo=LO+x/(K*C)
     return (lo+180)/360*n,(1-math.asinh(math.tan(math.radians(la)))/math.pi)/2*n
-X0,X1,Z0,Z1=-660,880,-880,720
 a=tp(X0,Z0);b=tp(X1,Z1)
 T=[(i,j) for i in range(int(a[0]),int(b[0])+1) for j in range(int(a[1]),int(b[1])+1)]
 def get(t):
@@ -20,5 +24,5 @@ def h(x,z):
     q=(p[0]<<16)+(p[1]<<8)+p[2];return round((q if q<1<<23 else q-(1<<24))*.01,2)
 ST=5;W=(X1-X0)//ST+1;H=(Z1-Z0)//ST+1
 g=[h(X0+i*ST,Z0+j*ST) for j in range(H) for i in range(W)]
-json.dump(dict(x0=X0,z0=Z0,st=ST,w=W,h=H,g=g),open(S+'/osm/dem5_osaka.json','w'))
+json.dump(dict(x0=X0,z0=Z0,st=ST,w=W,h=H,g=g),open(S+f'/osm/dem5_{NAME}.json','w'))
 v=[q for q in g if q is not None];print(W,H,'none',len(g)-len(v),min(v),max(v))
