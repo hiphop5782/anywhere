@@ -2,28 +2,30 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>3D 바다 여행 — 어디든 탐험대</title>
 <meta name="description" content="산호초·다시마 숲·남극 바다까지, 바다 친구들을 만나는 3D 다이빙 여행">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="canonical" href="https://anywhere.sysout.co.kr/sea">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="어디든 탐험대">
 <meta property="og:title" content="3D 바다 여행 — 어디든 탐험대">
 <meta property="og:description" content="산호초·다시마 숲·남극 바다까지, 바다 친구들을 만나는 3D 다이빙 여행">
-<meta property="og:image" content="https://solar.sysout.co.kr/og/ocean.jpg">
+<meta property="og:image" content="https://anywhere.sysout.co.kr/og/ocean.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:url" content="https://solar.sysout.co.kr/sea">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="3D 바다 여행 — 어디든 탐험대">
 <meta name="twitter:description" content="산호초·다시마 숲·남극 바다까지, 바다 친구들을 만나는 3D 다이빙 여행">
-<meta name="twitter:image" content="https://solar.sysout.co.kr/og/ocean.jpg">
-<!-- TV 리모컨으로 짧게 치는 바로가기: solar.sysout.co.kr/sea → 바다 여행 모드로 바로 들어감 (첫 바다는 무작위) -->
-<meta http-equiv="refresh" content="0; url=/?m=o&amp;id=random&amp;tv=1">
+<meta name="twitter:image" content="https://anywhere.sysout.co.kr/og/ocean.jpg">
+<!-- anywhere.sysout.co.kr/sea : 보던 화면 정보(m·z·tour…)가 붙어 있으면 그대로, 없으면 여행 모드로 앱을 엶 -->
 <script>
-  var extra = location.search ? '&' + location.search.slice(1) : '';
-  location.replace('/?m=o&id=random&tv=1' + extra);
+  var q = location.search.slice(1);
+  var saved = /(^|&)(m|mode|z|tour|sl|sel|v|cam)=/.test(q);
+  location.replace('/app.html?' + (saved ? q : 'm=o&id=random&tv=1' + (q ? '&' + q : '')) + location.hash);
 </script>
 </head>
 <body style="background:#04223a;color:#fff;font:24px sans-serif;text-align:center;padding-top:40vh">
-바다로 들어가는 중… <a href="/?m=o&amp;id=random&amp;tv=1" style="color:#8fd8ff">안 넘어가면 여기</a>
+바다로 들어가는 중… <a href="/app.html?m=o&amp;id=random&amp;tv=1" style="color:#8fd8ff">안 넘어가면 여기</a>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // 🏷️ 보고 있는 화면(우주·도시·바닷속)에 맞춰 브라우저 탭 제목과 공유 미리보기 정보를 바꿈 (클로드)
-// 카카오톡·페이스북 같은 링크 미리보기는 페이지 스크립트를 안 돌리므로, '링크 복사'는 화면별 미리보기 전용 주소(s/*.html)를 줌.
-// 그 주소는 미리보기 태그만 담고 곧바로 본 페이지(같은 주소 뒷부분)로 넘겨 줌.
+// 카카오톡·페이스북 같은 링크 미리보기는 페이지 스크립트를 안 돌리므로, 미리보기 태그는 space·sea·cities 의 index.html 에도 있음.
+// (s/*.html 은 예전에 공유된 링크용으로만 남겨 둠)
 export const PAGE_META = {
   space: {
     title: '3D 우주 여행 — 어디든 탐험대',
@@ -41,13 +41,9 @@ export function setPageMode(mode, place = '') {
   setMeta('property', 'og:image', `${location.origin}/og/${mode}.jpg`);
 }
 
-// 복사용 공유 주소: 화면별 미리보기 페이지로 (주소 뒷부분 ?… 은 그대로)
-export function toPreviewShareUrl(url, mode) {
-  try {
-    const u = new URL(url, location.href);
-    const base = new URL('./', location.href); // 사이트 뿌리 (index.html 이 있는 곳)
-    return `${base.href}s/${PAGE_META[mode] ? mode : 'space'}.html${u.search}${u.hash}`;
-  } catch {
-    return url;
-  }
+// 화면별 주소: 우주 /space, 바닷속 /sea, 도시 /cities. 새로고침하면 그 폴더의 안내 페이지가 뒷부분(?…)을 그대로 앱(app.html)에 넘겨 줌.
+// 그 안내 페이지에 미리보기 태그(제목·썸네일)도 들어 있어서 복사한 주소를 그대로 공유하면 됨.
+const ROUTES = { space: '/space', city: '/cities', ocean: '/sea' };
+export function routeUrl(mode, qs = '') {
+  return `${location.origin}${ROUTES[mode] || ROUTES.space}${qs ? `?${qs}` : ''}`;
 }

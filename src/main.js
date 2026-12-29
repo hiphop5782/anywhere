@@ -3,26 +3,26 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=335';
+import { createPerfGovernor } from './perf-governor.js?v=336';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=335';
-import { CONSTELLATIONS } from './data/constellations.js?v=335';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=335';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=335';
-import { createSpaceEventsController } from './events.js?v=335';
-import { createCityDioramaController } from './city.js?v=335';
-import { createOceanController } from './ocean.js?v=335';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=335';
-import { DIVE_SITES } from './data/ocean.js?v=335';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=335';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=335';
-import { setPageMode, toPreviewShareUrl } from './page-meta.js?v=335';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=335';
-import { createSpaceTour } from './space-tour.js?v=335';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=335';
+import { CELESTIAL_BODIES } from './data/planets.js?v=336';
+import { CONSTELLATIONS } from './data/constellations.js?v=336';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=336';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=336';
+import { createSpaceEventsController } from './events.js?v=336';
+import { createCityDioramaController } from './city.js?v=336';
+import { createOceanController } from './ocean.js?v=336';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=336';
+import { DIVE_SITES } from './data/ocean.js?v=336';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=336';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=336';
+import { setPageMode, routeUrl } from './page-meta.js?v=336';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=336';
+import { createSpaceTour } from './space-tour.js?v=336';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=336';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -5081,6 +5081,7 @@ function tvMainMenu() {
       remote.free = true;
     }
   });
+  items.push({ label: '🏠 처음 화면으로', sub: '우주·바다·도시 고르는 화면', run: () => location.assign('/') });
   items.push({ label: '✕ 닫기', run: () => {} });
   return { title: '📺 TV 메뉴', items };
 }
@@ -5204,7 +5205,7 @@ function decompressStateStr(b64) {
 
 function buildShareUrl() {
   // 우주·명소 순회 중이면 주소도 순회 모드 그대로 (새로고침·공유해도 다시 순회)
-  if (spaceTour.isActive()) return `${window.location.origin}${window.location.pathname}?tour=space${new URLSearchParams(location.search).get('lite') === '1' ? '&lite=1' : ''}`;
+  if (spaceTour.isActive()) return routeUrl('space', `tour=space${new URLSearchParams(location.search).get('lite') === '1' ? '&lite=1' : ''}`);
   if (landmarkTour.isActive()) return landmarkTour.buildShareUrl();
   const params = new URLSearchParams();
   const curLang = detectTourLocale();
@@ -5309,10 +5310,9 @@ function buildShareUrl() {
   }
 
   const rawQs = params.toString();
-  if (!rawQs) return `${window.location.origin}${window.location.pathname}`;
   const compressed = compressStateStr(rawQs);
   const finalQs = compressed.length + 2 < rawQs.length ? `z=${compressed}` : rawQs;
-  return `${window.location.origin}${window.location.pathname}?${finalQs}`;
+  return routeUrl(currentPageMode(), finalQs);
 }
 
 const btnShareView = document.getElementById('btn-share-view');
@@ -5359,10 +5359,8 @@ document.addEventListener('click', (e) => {
 });
 
 btnShareView?.addEventListener('click', async () => {
-  const viewUrl = buildShareUrl();
-  window.history.replaceState(null, '', viewUrl);
-  // 복사하는 주소는 화면별 미리보기(썸네일·제목)가 붙는 주소로
-  const url = toPreviewShareUrl(viewUrl, currentPageMode());
+  const url = buildShareUrl();
+  window.history.replaceState(null, '', url);
   try {
     await navigator.clipboard.writeText(url);
     const prev = btnShareView.textContent;
@@ -5646,10 +5644,12 @@ applyShareParamsFromUrl();
 const _initTour = new URLSearchParams(location.search).get('tour');
 if (_initTour === 'space') {
   spaceTour.start();
-} else if (_initTour === 'landmark') {
+} else if (_initTour === 'cities' || _initTour === 'landmark' /* 예전 주소 */) {
   const _tp = new URLSearchParams(location.search);
   landmarkTour.start(_tp.get('group') || 'all', _tp.get('id') || null);
 }
+
+scheduleUrlSync(); // 열자마자 주소창을 /app.html 대신 /space·/sea·/cities 로
 
 const clock = new THREE.Clock();
 const currentTargetPos = new THREE.Vector3();

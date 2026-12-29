@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 도시 여행 — 어디든 탐험대</title>
+<meta name="description" content="한국·세계 3D 도시를 드론으로 날아다니며 구경하는 도시 여행">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="canonical" href="https://anywhere.sysout.co.kr/cities">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="어디든 탐험대">
+<meta property="og:title" content="3D 도시 여행 — 어디든 탐험대">
+<meta property="og:description" content="한국·세계 3D 도시를 드론으로 날아다니며 구경하는 도시 여행">
+<meta property="og:image" content="https://anywhere.sysout.co.kr/og/city.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="3D 도시 여행 — 어디든 탐험대">
+<meta name="twitter:description" content="한국·세계 3D 도시를 드론으로 날아다니며 구경하는 도시 여행">
+<meta name="twitter:image" content="https://anywhere.sysout.co.kr/og/city.jpg">
+<!-- anywhere.sysout.co.kr/cities : 보던 화면 정보(m·z·tour…)가 붙어 있으면 그대로, 없으면 여행 모드로 앱을 엶 -->
+<script>
+  var q = location.search.slice(1);
+  var saved = /(^|&)(m|mode|z|tour|sl|sel|v|cam)=/.test(q);
+  location.replace('/app.html?' + (saved ? q : 'tour=cities' + (q ? '&' + q : '')) + location.hash);
+</script>
+</head>
+<body style="background:#0b1530;color:#fff;font:24px sans-serif;text-align:center;padding-top:40vh">
+도시로 떠나는 중… <a href="/app.html?tour=cities" style="color:#93c5fd">안 넘어가면 여기</a>
+</body>
+</html>

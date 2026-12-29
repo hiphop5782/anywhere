@@ -168,7 +168,7 @@ listeners.push((m) => {
 });
 const loaded = new Promise((r) => listeners.push((m) => m.method === 'Page.loadEventFired' && r()));
 // 처음엔 바다 여행 모드 없이 들어가서, 녹화가 시작된 다음에 켬 (제목 카드부터 담으려고)
-await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?m=o&id=${siteId}` });
+await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/app.html?m=o&id=${siteId}` });
 await loaded;
 console.log('페이지 열림, 바다 모델 기다리는 중…');
 

@@ -3,311 +3,248 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="app-build-sha" content="__BUILD_SHA__" />
-  <title>3D 우주 여행 — 어디든 탐험대</title>
-  <meta name="description" content="태양과 행성, 일식·혜성·탐사선까지 3D로 탐험하는 우리 태양계 여행. 서울·세계 3D 도시 여행과 바닷속 다이빙도 있어요." />
+  <!-- 메인페이지: 우주(/space)·바다(/sea)·도시(/cities) 고르기. 3D 앱 본체는 app.html -->
+  <script>
+    // 예전에 공유된 주소(/?m=…, /?z=…, /?tour=…)는 보던 화면 그대로 앱으로
+    if (/[?&](m|mode|z|tour|sl|sel|v|cam|sc|scale|sp|speed)=/.test(location.search)) {
+      location.replace('/app.html' + location.search + location.hash);
+    }
+  </script>
+  <title>어디든 탐험대 — 우주·바다·도시 3D 여행</title>
+  <meta name="description" content="태양계 끝까지, 산호초 속으로, 세계 도시 위로. 설치 없이 브라우저에서 바로 떠나는 3D 여행이에요." />
+  <link rel="canonical" href="https://anywhere.sysout.co.kr/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="어디든 탐험대" />
-  <meta property="og:title" content="3D 우주 여행 — 어디든 탐험대" />
-  <meta property="og:description" content="태양과 행성, 일식·혜성·탐사선까지 3D로 탐험하는 우리 태양계 여행" />
-  <meta property="og:image" content="https://solar.sysout.co.kr/og/space.jpg" />
+  <meta property="og:title" content="어디든 탐험대 — 우주·바다·도시 3D 여행" />
+  <meta property="og:description" content="태양계 끝까지, 산호초 속으로, 세계 도시 위로. 브라우저에서 바로 떠나는 3D 여행" />
+  <meta property="og:url" content="https://anywhere.sysout.co.kr/" />
+  <meta property="og:image" content="https://anywhere.sysout.co.kr/og/home.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://solar.sysout.co.kr/og/space.jpg" />
+  <meta name="twitter:image" content="https://anywhere.sysout.co.kr/og/home.jpg" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=335" />
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
-      }
+  <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@500&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      /* 섬 그림 한 칸 크기와 수면 높이: 나머지는 모두 이 둘에 맞춰 놓임 */
+      --u: min(7.7vw, 9.3vh);
+      --water: 57vh;
+      background: #0a7fa3;
+      color: #fff;
+      font-family: 'Noto Sans KR', sans-serif;
+      font-weight: 500;
     }
-  </script>
+    #scene { position: fixed; inset: 0; overflow: hidden; }
+    #scene > * { position: absolute; }
+    img { display: block; width: 100%; height: auto; user-select: none; -webkit-user-drag: none; }
+
+    .sky { inset: 0 0 auto; height: calc(var(--water) + 4px); background: linear-gradient(#050817, #111a4a 34%, #4b3f8f 62%, #c9748f 84%, #ffc08a); }
+    #stars { inset: 0 0 auto; width: 100%; height: var(--water); }
+    .deep {
+      inset: var(--water) 0 0;
+      background:
+        radial-gradient(60% 90% at 62% 0, #b9fff155, transparent),
+        linear-gradient(#35c9d8, #129cbd 45%, #0a6c98);
+    }
+    .rays { inset: var(--water) -10% 0; background: repeating-linear-gradient(104deg, #fff0 0 7vw, #ffffff1c 9vw 11vw, #fff0 14vw 19vw); -webkit-mask: linear-gradient(#000, #0000 75%); mask: linear-gradient(#000, #0000 75%); animation: rays 9s ease-in-out infinite alternate; }
+    .wave { left: 0; top: calc(var(--water) - 13px); width: 200%; height: 26px; pointer-events: none; animation: wave 14s linear infinite; }
+    .wave.back { opacity: 0.55; animation-duration: 22s; animation-direction: reverse; top: calc(var(--water) - 19px); }
+
+    .wave.front { height: 90px; }
+
+    h1 { top: 3.6vh; left: 3.4vw; font: 400 clamp(26px, 3.1vw, 58px) 'Jua', sans-serif; text-shadow: 0 2px 14px #0008; pointer-events: none; }
+    h1 small { display: block; margin-top: 4px; font: 500 clamp(15px, 1.25vw, 24px) 'Noto Sans KR', sans-serif; color: #cdd7ff; }
+
+    /* 누르는 곳은 네모 칸이 아니라 그림 모양(.hit)만 */
+    .go { inset: 0; color: #fff; text-decoration: none; pointer-events: none; outline: none; transition: filter 0.35s; -webkit-tap-highlight-color: transparent; }
+    .go > * { position: absolute; }
+    .hit { position: absolute; pointer-events: auto; cursor: pointer; }
+    .pop { transition: scale 0.45s cubic-bezier(0.2, 1.5, 0.4, 1), filter 0.35s; }
+    .go b { pointer-events: auto; cursor: pointer; font: 400 clamp(34px, 4.3vw, 84px)/1 'Jua', sans-serif; text-shadow: 0 2px 4px #0006, 0 4px 26px #000a; white-space: nowrap; transition: scale 0.35s, color 0.35s; }
+    .go b small { display: block; margin-top: 0.5em; font: 500 clamp(14px, 1.15vw, 22px)/1.4 'Noto Sans KR', sans-serif; }
+    .on b { scale: 1.12; color: #ffe08a; }
+    .on .pop { scale: 1.05; filter: brightness(1.12) drop-shadow(0 0 14px #ffe9a8); }
+    #scene:has(.on) .go:not(.on) { filter: brightness(0.62) saturate(0.8); }
+
+    .space .planet { top: 3vh; right: 5vw; width: calc(var(--u) * 4.9); }
+    .planet img { animation: float 9s ease-in-out infinite; }
+    .space .hit { inset: 0; clip-path: polygon(3% 8%, 40% 4%, 78% 18%, 99% 78%, 84% 98%, 45% 96%, 22% 72%); }
+    .space b { top: 4.5vh; right: calc(5vw + var(--u) * 5.1); text-align: right; }
+
+    .cities .town { left: calc(50% - var(--u) * 6.5); top: calc(var(--water) - var(--u) * 5.4 + 2px); width: calc(var(--u) * 13); transform-origin: 50% 100%; }
+    .cities .hit { inset: 0; clip-path: polygon(8% 100%, 8% 78%, 22% 74%, 25% 50%, 31% 50%, 34% 26%, 38% 50%, 44% 50%, 48% 4%, 52% 4%, 56% 50%, 62% 50%, 64% 22%, 68% 50%, 71% 25%, 78% 25%, 79% 62%, 82% 56%, 87% 56%, 88% 84%, 94% 100%); }
+    .cities b { left: calc(50% - var(--u) * 6.3); top: calc(var(--water) - var(--u) * 3.6); }
+
+    .sea .reef { left: calc(50% - var(--u) * 6.5); top: var(--water); width: calc(var(--u) * 13); transform-origin: 50% 0; }
+    .reef img { -webkit-mask: linear-gradient(#000 45%, #0000 82%); mask: linear-gradient(#000 45%, #0000 82%); }
+    .reef .hit { inset: 0; clip-path: polygon(1% 6%, 99% 6%, 78% 48%, 66% 82%, 34% 82%, 20% 48%); }
+    .sea .turtle { left: calc(50% - var(--u) * 6.9); bottom: 5vh; width: calc(var(--u) * 3.9); }
+    .turtle img { animation: swim 7s ease-in-out infinite; }
+    .turtle .hit { inset: 0; border-radius: 50%; }
+    .sea .manta { right: calc(50% - var(--u) * 7.6); bottom: 17vh; width: calc(var(--u) * 2.5); animation: swim 10s -3s ease-in-out infinite; }
+    .sea .fish { width: calc(var(--u) * 0.62); animation: swim 5s ease-in-out infinite; }
+    .fish.a { left: calc(50% + var(--u) * 1.5); bottom: 9vh; }
+    .fish.b { left: calc(50% + var(--u) * 2.5); bottom: 6vh; animation-delay: -2s; }
+    .fish.c { left: calc(50% + var(--u) * 0.6); bottom: 5vh; animation-delay: -3.4s; }
+    .sea b { left: calc(50% + var(--u) * 3.7); bottom: 5vh; }
+
+    /* 고른 곳으로 빨려 들어가기 */
+    #scene.dive { transition: transform 0.95s cubic-bezier(0.6, 0, 0.9, 0.4); transform: scale(7); }
+    #veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.45s 0.5s; }
+    .dive + #veil { opacity: 1; }
+
+    @keyframes float { 50% { translate: 0 -10px; rotate: 2deg; } }
+    @keyframes swim { 50% { translate: 14px -12px; rotate: -4deg; } }
+    @keyframes wave { to { transform: translateX(-50%); } }
+    @keyframes rays { to { transform: translateX(5vw); opacity: 0.55; } }
+
+    /* 태블릿처럼 덜 넓은 화면 */
+    @media (max-aspect-ratio: 3/2) and (min-aspect-ratio: 1/1) {
+      body { --u: min(6.7vw, 8.4vh); }
+      .space .planet { right: 2vw; }
+      .space b { right: calc(2vw + var(--u) * 5); }
+      .space b small { width: 8em; white-space: normal; word-break: keep-all; margin-left: auto; }
+    }
+    @media (max-aspect-ratio: 1/1) {
+      body { --u: min(8.5vw, 8vh); --water: 59vh; }
+      h1 { left: 0; right: 0; text-align: center; top: 2.6vh; }
+      .space .planet { right: -3vw; top: 13vh; width: min(66vw, 30vh); }
+      .space b { right: auto; left: 7vw; top: 17vh; text-align: left; }
+      .go b small { max-width: 11em; white-space: normal; word-break: keep-all; }
+      .cities b { left: 5vw; top: calc(var(--water) - max(var(--u) * 3.9, 175px)); }
+      .cities b small { max-width: 8em; }
+      .sea .turtle { left: 1vw; bottom: 3vh; width: min(50vw, 24vh); }
+      .sea b { left: auto; right: 7vw; bottom: 5vh; text-align: right; }
+      .sea .manta { right: 2vw; bottom: 23vh; }
+      .fish.a { left: 62vw; bottom: 19vh; }
+      .fish.b { left: 47vw; bottom: 20vh; }
+      .fish.c { display: none; }
+    }
+    /* 누운 폰: 설명은 빼고 이름만 */
+    @media (max-height: 480px) and (min-aspect-ratio: 1/1) { .go b small { display: none; } }
+    @media (prefers-reduced-motion: reduce) { *, #scene.dive { animation: none !important; transition: none !important; transform: none; } }
+    .lite * { animation: none !important; }
+  </style>
 </head>
 <body>
-  <div id="canvas-container"></div>
-
-  <!-- Top HUD -->
-  <header class="hud-top">
-    <div class="brand">
-      <span class="brand-icon">🚀</span>
-      <div>
-        <h1>어디든 탐험대</h1>
-        <p class="subtitle">우주·바닷속·도시를 3D로 탐험해요!</p>
-      </div>
-    </div>
-
-    <div class="hud-top-actions">
-      <!-- 바닷속에서만 보이는 작은 아이콘 -->
-      <button id="btn-ocean-sound" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="물속 소리 끄기" aria-label="물속 소리 끄기" aria-pressed="true">🔊</button>
-      <button id="btn-ocean-weather" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="시간대·날씨 바꾸기" aria-label="시간대·날씨 바꾸기">☀️</button>
-      <button id="btn-ocean-reset" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="도감 초기화 — 만난 친구 기록을 지우고 처음부터" aria-label="도감 초기화">🔄</button>
-      <button id="btn-ocean-dex" class="mobile-menu-btn ocean-icon ocean-only" type="button" title="전체 도감과 오늘의 미션" aria-label="전체 도감과 오늘의 미션">📖</button>
-      <button id="btn-hud-prev" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="이전 화면으로">
-        ← 이전으로
-      </button>
-      <button id="btn-hud-back" class="mobile-menu-btn hud-back-btn hidden" type="button" aria-label="태양계로 돌아가기" title="태양계로 돌아가기">
-        ← 태양계로
-      </button>
-      <button id="btn-share-view" class="mobile-menu-btn" type="button" title="현재 보고 있는 화면 링크 복사하기">
-        🔗 공유
-      </button>
-      <button id="btn-mobile-menu" class="mobile-menu-btn" type="button" aria-label="메뉴 열기" title="메뉴 열기" aria-expanded="false">
-        ☰ 메뉴
-      </button>
-      <button id="btn-ocean-exit" class="mobile-menu-btn ocean-icon ocean-only ocean-close" type="button" title="물 밖으로 나가기" aria-label="물 밖으로 나가기">✕</button>
-      <!-- 메뉴를 숨겨도 남는 두 아이콘: 전체화면, 메뉴 숨기기/보이기 -->
-      <button id="btn-ocean-fullscreen" class="mobile-menu-btn ocean-icon ocean-only ocean-keep" type="button" title="전체화면으로 보기" aria-label="전체화면으로 보기" aria-pressed="false">⛶</button>
-      <button id="btn-ocean-ui" class="mobile-menu-btn ocean-icon ocean-only ocean-keep" type="button" title="메뉴 숨기기" aria-label="메뉴 숨기기" aria-pressed="false">🙈</button>
-    </div>
-
-    <div id="controls-bar" class="controls-bar">
-      <div class="mobile-drawer-header">
-        <span>🎛️ 우주 탐험 메뉴</span>
-        <button id="btn-close-mobile-menu" class="drawer-close-btn" type="button" aria-label="메뉴 닫기">✕</button>
-      </div>
-      <div class="control-group" role="group" aria-label="비율 모드">
-        <button id="btn-scale-kid" class="pill-btn active" title="행성들이 잘 보이도록 모은 비율이에요">
-          🌟 탐험 비율
-        </button>
-        <button id="btn-scale-real" class="pill-btn" title="실제 우주의 크기와 거리 비율이에요">
-          🔭 실제 비율
-        </button>
-      </div>
-
-      <div class="control-group" role="group" aria-label="시간 조절">
-        <button id="btn-play-pause" class="pill-btn icon-text" title="움직임 멈추기 / 다시 시작">
-          ⏸️ 멈춤
-        </button>
-        <button id="btn-speed-realtime" class="pill-btn speed-btn" data-speed="realtime" title="실제 지구 시간(1초=1초)과 현재 시각에 맞춰 움직여요">🕰️ 실시간</button>
-        <button class="pill-btn speed-btn" data-speed="0.05" title="기본 속도의 절반(0.5배속)으로 천천히 움직여요">🐢 천천히</button>
-        <button class="pill-btn speed-btn active" data-speed="0.1">기본(1배속)</button>
-        <button class="pill-btn speed-btn" data-speed="0.2">2배속</button>
-        <button class="pill-btn speed-btn" data-speed="0.5">5배속</button>
-        <button class="pill-btn speed-btn" data-speed="1">10배속</button>
-        <button class="pill-btn speed-btn" data-speed="5">50배속</button>
-      </div>
-
-      <div class="control-group" role="group" aria-label="화면 표시">
-        <button id="btn-toggle-orbits" class="pill-btn active" title="행성이 도는 길 보이기">⭕ 길</button>
-        <button id="btn-toggle-labels" class="pill-btn active" title="행성 이름표 보이기">🏷️ 이름</button>
-        <button id="btn-toggle-constellations" class="pill-btn active" title="밤하늘 별자리 보이기">⭐ 별자리</button>
-        <button id="btn-earth-sky" class="pill-btn" title="지구에서 밤하늘 별자리 바라보기">🔭 지구 하늘</button>
-        <button id="btn-overview" class="pill-btn" title="태양계 전체 보기">🌌 전체보기</button>
-        <button id="btn-fullscreen" class="pill-btn" title="브라우저 전체화면으로 보기">⛶ 전체화면</button>
-      </div>
-
-      <div class="control-group" role="group" aria-label="✨ 우주 체험">
-        <button id="btn-space-tour" class="pill-btn" title="행성과 우주 이벤트를 저절로 보여주는 여행 모드 (TV용)">📺 우주 여행 모드</button>
-        <button id="btn-landmark-tour" class="pill-btn" title="한국·세계 3D 도시를 저절로 둘러보는 여행 모드 (TV용)">📺 도시 여행 모드</button>
-        <button class="pill-btn event-item-btn" data-event="solar-eclipse">🌑 개기일식 체험</button>
-        <button class="pill-btn event-item-btn" data-event="lunar-eclipse">🌕 개기월식 (블러드문)</button>
-        <button class="pill-btn event-item-btn" data-event="day-night">🌅 해가 뜨고 지는 이유</button>
-        <button class="pill-btn event-item-btn" data-event="comet">☄️ 혜성과 별똥별</button>
-        <button class="pill-btn event-item-btn" data-event="alignment">🪐 행성 일렬 정렬</button>
-        <button class="pill-btn event-item-btn" data-event="moon-probe">🚀 다누리호 달 탐사</button>
-        <button class="pill-btn event-item-btn" data-event="mars-probe">🛰️ 화성 탐사선 발사</button>
-        <button class="pill-btn event-item-btn" data-event="voyager-1">🛸 보이저 1호 태양계 탈출</button>
-        <button class="pill-btn event-item-btn" data-event="solar-storm">☀️ 태양 폭풍과 오로라</button>
-        <button class="pill-btn event-item-btn" data-event="dart">💥 DART 소행성 충돌 실험</button>
-      </div>
-
-      <div id="event-countries-group" class="control-group hidden" role="group" aria-label="🌍 나라 선택">
-        <div id="event-countries" class="country-buttons"></div>
-      </div>
-      <div class="drawer-version">버전 v118 · <code id="app-build-sha">__BUILD_SHA__</code></div>
-    </div>
-  </header>
-  <div id="mobile-menu-backdrop" class="mobile-menu-backdrop hidden"></div>
-
-  <!-- Kid-friendly Planet Info Card -->
-  <aside id="info-card" class="info-card hidden" aria-live="polite">
-    <button id="btn-collapse-card" class="collapse-card-btn" type="button" aria-label="설명 접기" title="설명 숨기기">▾</button>
-    <button id="btn-close-card" class="close-btn" aria-label="닫기">✕</button>
-    <div class="card-header">
-      <span id="card-emoji" class="card-emoji">🌍</span>
-      <div>
-        <h2 id="card-title">지구</h2>
-        <span id="card-nickname" class="card-nickname">생명이 살아 숨 쉬는 푸른 별</span>
-      </div>
-    </div>
-    <p id="card-desc" class="card-desc"></p>
-    <div class="card-stats">
-      <div class="stat-item">
-        <span class="stat-label">📏 크기 비교</span>
-        <span id="stat-size" class="stat-value"></span>
-      </div>
-      <div class="stat-item">
-        <span id="stat-orbit-label" class="stat-label">☀️ 한 바퀴 도는 시간</span>
-        <span id="stat-orbit" class="stat-value"></span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-label">🌡️ 어떤 느낌일까?</span>
-        <span id="stat-temp" class="stat-value"></span>
-      </div>
-      <div class="stat-item">
-        <span class="stat-label">🌙 달 친구</span>
-        <span id="stat-moons" class="stat-value"></span>
-      </div>
-    </div>
-    <div class="card-fun-fact">
-      <strong>💡 재미있는 비밀!</strong>
-      <p id="card-fact"></p>
-    </div>
-    <button id="btn-earth-globe" class="card-globe-btn hidden" type="button">
-      🌍 지구본 자세히 보기
-    </button>
-    <div id="card-moon-phases" class="card-moons hidden">
-      <strong>🌓 달 모양 각도로 보기</strong>
-      <div id="card-moon-phase-list" class="card-moons-list"></div>
-    </div>
-    <div id="card-moons-section" class="card-moons hidden">
-      <strong id="card-moons-title">🌙 이 행성의 달 친구들</strong>
-      <div id="card-moons-list" class="card-moons-list"></div>
-    </div>
-  </aside>
-  <button id="btn-show-info-card" class="bottom-peek-btn above-dock hidden" type="button">▲ 설명 보기</button>
-
-  <!-- Helper hint for real scale mode -->
-  <div id="scale-hint" class="scale-hint hidden">
-    🔭 <strong>실제 비율 모드!</strong> 우주는 정말 넓어서 행성이 아주 작게 보여요. 아래 버튼을 눌러 행성으로 날아가 보세요!
+  <div id="scene">
+    <div class="sky"></div>
+    <canvas id="stars"></canvas>
+    <h1>어디든 탐험대<small>가고 싶은 곳을 콕 눌러 보세요</small></h1>
+    <a class="go space" href="/space" data-veil="#050816">
+      <div class="planet pop" data-depth="22"><img src="home/saturn.webp" width="1050" height="700" alt="" /><i class="hit"></i></div>
+      <b>우주<small>행성과 일식, 혜성을 만나요</small></b>
+    </a>
+    <svg class="wave back" viewBox="0 0 2400 26" preserveAspectRatio="none"><path fill="#6fdbe6" /></svg>
+    <div class="deep"></div>
+    <div class="rays"></div>
+    <a class="go cities" href="/cities" data-veil="#f3d9c4">
+      <div class="town pop"><img src="home/town.webp" width="1950" height="810" alt="" /><i class="hit"></i></div>
+      <b>도시<small>드론을 타고 세계를 돌아봐요</small></b>
+    </a>
+    <a class="go sea" href="/sea" data-veil="#0a7fa3">
+      <div class="reef"><img src="home/reef.webp" width="1950" height="810" alt="" /><i class="hit"></i></div>
+      <img class="manta" src="home/manta.webp" width="700" height="460" alt="" />
+      <img class="fish a" src="home/clownfish.webp" width="200" height="130" alt="" />
+      <img class="fish b" src="home/bluetang.webp" width="200" height="140" alt="" />
+      <img class="fish c" src="home/clownfish.webp" width="200" height="130" alt="" />
+      <div class="turtle pop" data-depth="-26"><img src="home/turtle.webp" width="900" height="675" alt="" /><i class="hit"></i></div>
+      <b>바다<small>거북이와 산호초를 헤엄쳐요</small></b>
+    </a>
+    <svg class="wave front" viewBox="0 0 2400 90" preserveAspectRatio="none">
+      <linearGradient id="foam" x2="0" y2="1"><stop stop-color="#7be3ea" /><stop offset="0.22" stop-color="#35c9d8" stop-opacity="0.8" /><stop offset="1" stop-color="#35c9d8" stop-opacity="0" /></linearGradient>
+      <path fill="url(#foam)" />
+    </svg>
   </div>
+  <div id="veil"></div>
+  <script>
+    const scene = document.getElementById('scene');
+    const veil = document.getElementById('veil');
+    const places = ['space', 'cities', 'sea'].map((c) => document.querySelector('.' + c)); // 위에서 아래로
+    const here = new URLSearchParams(location.search);
+    const still = here.has('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (here.has('lite')) document.body.classList.add('lite');
 
-  <!-- Earth Sky Constellation Panel -->
-  <aside id="sky-panel" class="sky-panel hidden" aria-live="polite">
-    <div class="sky-panel-header">
-      <h3>🌍 지구에서 바라본 밤하늘</h3>
-      <div class="sky-panel-actions">
-        <button id="btn-collapse-sky" class="pill-btn" type="button">▾ 접기</button>
-        <button id="btn-exit-sky" class="pill-btn active">🌌 태양계로 돌아가기</button>
-      </div>
-    </div>
-    <p id="sky-desc" class="sky-desc">드래그해서 밤하늘을 빙글빙글 둘러보거나, 아래 별자리 버튼을 눌러 찾아보세요!</p>
-    <div id="sky-countries" class="country-buttons"></div>
-    <div id="constellation-buttons" class="constellation-buttons"></div>
-  </aside>
-  <button id="btn-show-sky-panel" class="bottom-peek-btn hidden" type="button">▲ 별자리·나라 보기</button>
+    // TV·가벼운 모드·언어 설정은 다음 화면까지 이어 줌
+    const keep = new URLSearchParams();
+    for (const k of ['lite', 'remote', 'lang']) if (here.has(k)) keep.set(k, here.get(k));
+    if ([...keep].length) for (const a of places) a.search = keep;
 
-  <!-- Earth Globe Detail Panel -->
-  <aside id="globe-panel" class="sky-panel hidden collapsed" aria-live="polite">
-    <div class="sky-panel-header">
-      <h3>🌍 지구본 자세히 보기</h3>
-      <div class="sky-panel-actions">
-        <button id="btn-collapse-globe" class="pill-btn" type="button">▾ 접기</button>
-        <button id="btn-globe-prev" class="pill-btn hidden" type="button">← 이전으로</button>
-        <button id="btn-city-back-globe" class="pill-btn active hidden" type="button">🌍 지구로 돌아가기</button>
-        <button id="btn-exit-globe" class="pill-btn active" type="button">🌌 태양계로 돌아가기</button>
-      </div>
-    </div>
-    <p id="globe-desc" class="sky-desc">손가락이나 마우스로 지구를 빙글빙글 돌려보고, 나라 핀을 눌러보세요!</p>
-    <div id="globe-cities" class="globe-cities hidden"></div>
-    <div id="globe-typhoons" class="globe-cities hidden"></div>
-    <div id="globe-typhoon-stages" class="globe-typhoon-stages hidden"></div>
-    <div id="globe-currents" class="globe-cities hidden"></div>
-    <div id="globe-weather" class="globe-cities hidden"></div>
-    <div id="globe-landmarks-bar" class="globe-cities hidden"></div>
-    <div id="globe-feature-buttons" class="constellation-buttons">
-      <button id="btn-globe-spin" class="constellation-btn" type="button">🔄 자동 회전</button>
-      <button id="btn-globe-clouds" class="constellation-btn active" type="button">☁️ 구름 보기</button>
-      <button id="btn-globe-water" class="constellation-btn active" type="button">💧 물 보기</button>
-      <button id="btn-globe-axis" class="constellation-btn active" type="button">🧭 자전축·적도</button>
-      <button id="btn-globe-typhoon" class="constellation-btn" type="button">🌀 태풍 원리</button>
-      <button id="btn-globe-currents" class="constellation-btn" type="button">🌊 해류 보기</button>
-      <button id="btn-globe-weather" class="constellation-btn" type="button">🌦️ 실시간 날씨</button>
-      <button id="btn-globe-landmarks" class="constellation-btn" type="button">🏙️ 3D 도시 보기</button>
-      <button id="btn-globe-landmark-tour" class="constellation-btn" type="button">📺 도시 여행</button>
-      <button id="btn-globe-dive" class="constellation-btn" type="button">🤿 바닷속 탐험</button>
-    </div>
-  </aside>
-  <button id="btn-show-globe-panel" class="bottom-peek-btn hidden" type="button">▲ 지구본 설명·도구</button>
+    // 물결: 앞뒤가 이어지는 사인 곡선
+    let d = 'M0 90';
+    for (let x = 0; x <= 2400; x += 20) d += `L${x} ${(13 + Math.sin((x / 1200) * Math.PI * 14) * 4 + Math.sin((x / 1200) * Math.PI * 6) * 4).toFixed(1)}`;
+    for (const p of document.querySelectorAll('.wave path')) p.setAttribute('d', d + 'L2400 90Z');
 
-  <!-- Active Space Event Banner -->
-  <div id="event-banner" class="event-banner hidden" aria-live="polite">
-    <div class="event-banner-top">
-      <strong id="event-title">🌑 개기일식 체험</strong>
-      <div class="event-banner-actions">
-        <button id="btn-collapse-event" class="event-exit-btn" type="button" title="설명 숨기기">▾ 접기</button>
-        <button id="btn-event-view-earth" class="event-view-btn" type="button">🌍 지구 시점</button>
-        <button id="btn-event-view-space" class="event-view-btn active" type="button">🚀 우주 시점</button>
-        <button id="btn-exit-event" class="event-exit-btn">✕ 끝내기</button>
-      </div>
-    </div>
-    <p id="event-desc" class="event-desc"></p>
-    <button id="btn-current-country" type="button" class="current-country-btn hidden" title="사이드바에서 다른 나라 선택하기">
-      <img id="current-country-flag" class="country-flag-img" src="https://flagcdn.com/w40/kr.png" alt="한국 (서울)" />
-      <span id="current-country-name">한국 (서울)</span>
-      <span class="current-country-change">🌐 나라 바꾸기</span>
-    </button>
-    <div id="event-progress-wrap" class="event-progress-wrap hidden">
-      <div id="event-progress-bar" class="event-progress-bar"></div>
-    </div>
-  </div>
-  <button id="btn-show-event-banner" class="bottom-peek-btn above-dock hidden" type="button">▲ 체험 설명 보기</button>
+    // 별: 위로 갈수록 많고 밝게
+    const stars = document.getElementById('stars');
+    function drawStars() {
+      const r = Math.min(devicePixelRatio, 2);
+      const w = (stars.width = stars.clientWidth * r);
+      const h = (stars.height = stars.clientHeight * r);
+      const g = stars.getContext('2d');
+      for (let i = 0; i < (w * h) / (4200 * r * r); i++) {
+        const y = Math.random() ** 1.7;
+        g.globalAlpha = (1 - y) * (0.35 + Math.random() * 0.65);
+        g.fillStyle = ['#fff', '#cfe0ff', '#ffe9c9'][i % 3];
+        g.beginPath();
+        g.arc(Math.random() * w, y * h * 0.8, (Math.random() ** 4 * 1.5 + 0.5) * r, 0, 7);
+        g.fill();
+      }
+    }
+    drawStars();
+    addEventListener('resize', drawStars);
 
-  <!-- Screen-edge Camera Arrows for Day/Night Earth View -->
-  <div id="event-cam-pad" class="event-cam-pad hidden" aria-label="시선 방향 조절">
-    <button type="button" class="cam-arrow-btn cam-up" data-dir="up" title="위쪽 하늘 보기">▲</button>
-    <button type="button" class="cam-arrow-btn cam-left" data-dir="left" title="왼쪽 하늘 보기">◀</button>
-    <button type="button" class="cam-arrow-btn cam-right" data-dir="right" title="오른쪽 하늘 보기">▶</button>
-    <button type="button" class="cam-arrow-btn cam-down" data-dir="down" title="아래쪽(지평선) 보기">▼</button>
-  </div>
+    // 마우스를 올리거나 방향키로 고르면 그 대상이 밝아짐
+    const light = (a) => places.forEach((p) => p.classList.toggle('on', p === a));
+    for (const a of places) {
+      a.draggable = false;
+      for (const h of a.querySelectorAll('.hit, b')) {
+        h.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && light(a));
+        h.addEventListener('pointerleave', () => light(places.find((p) => p.matches(':focus-visible'))));
+      }
+      a.addEventListener('focus', () => a.matches(':focus-visible') && light(a));
+      a.addEventListener('blur', () => light());
+      a.addEventListener('click', (e) => {
+        if (still || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+        e.preventDefault();
+        if (scene.classList.contains('dive')) return;
+        light(a);
+        const box = a.querySelector('.pop').getBoundingClientRect();
+        const x = e.clientX || box.x + box.width / 2; // 키보드로 누르면 0
+        const y = e.clientY || box.y + box.height / 2;
+        scene.style.transformOrigin = `${x}px ${y}px`;
+        veil.style.background = a.dataset.veil;
+        scene.classList.add('dive');
+        setTimeout(() => (location.href = a.href), 950);
+      });
+    }
+    // 뒤로 가기로 돌아왔을 때 원래 장면으로
+    addEventListener('pageshow', () => (scene.classList.remove('dive'), light()));
 
-  <!-- Ocean Dive HUD (다이버 1인칭) -->
-  <section id="ocean-hud" class="ocean-hud hidden" aria-label="바닷속 탐험">
-    <div class="ocean-mask" aria-hidden="true"></div>
-    <div id="ocean-caption" class="ocean-caption" aria-hidden="true"></div>
-    <div id="ocean-fade" class="ocean-fade" aria-hidden="true"></div>
-    <div id="ocean-show-title" class="ocean-show-title" aria-live="polite"></div>
-    <div id="ocean-tour" class="ocean-tour" aria-hidden="true"></div>
-    <aside id="ocean-fact" class="ocean-fact" aria-live="polite" aria-label="바다 친구 정보"></aside>
-    <div class="ocean-readout">
-      <span id="ocean-site" class="ocean-site"></span>
-      <div class="ocean-depth-row">
-        <strong id="ocean-depth">0 m</strong>
-        <span id="ocean-zone"></span>
-      </div>
-      <span id="ocean-stats" class="ocean-stats"></span>
-      <span class="ocean-keys">⌨️ W·S 앞뒤 · A·D 좌우 회전 · E 올라가기 · Q 내려가기 · Shift 빠르게 · 드래그 둘러보기</span>
-    </div>
-    <div class="ocean-bottom">
-      <div class="ocean-pad" role="group" aria-label="헤엄치기">
-        <button type="button" data-move="forward" aria-label="앞으로" title="앞으로 (W/↑)">▲</button>
-        <button type="button" data-move="left" aria-label="왼쪽으로 돌기" title="왼쪽으로 돌기 (A/←)">◀</button>
-        <button type="button" data-move="backward" aria-label="뒤로" title="뒤로 (S/↓)">▼</button>
-        <button type="button" data-move="right" aria-label="오른쪽으로 돌기" title="오른쪽으로 돌기 (D/→)">▶</button>
-      </div>
-      <div class="ocean-pad vertical" role="group" aria-label="위아래 이동">
-        <button type="button" data-move="up" title="올라가기 (E)">⬆ 위로</button>
-        <button type="button" data-move="down" title="내려가기 (Q)">⬇ 아래로</button>
-      </div>
-      <div class="ocean-card">
-        <div aria-live="polite">
-          <strong id="ocean-info-title"></strong>
-          <p id="ocean-info-text"></p>
-        </div>
-        <div id="ocean-book" class="ocean-book" role="group" aria-label="바다 친구 도감"></div>
-        <div id="ocean-sites" class="ocean-sites" role="group" aria-label="다른 바다·강으로 가기" hidden></div>
-        <div class="ocean-actions">
-          <button id="btn-ocean-auto" class="globe-city-btn" type="button">🏊 자동으로 헤엄치기</button>
-          <button id="btn-ocean-find" class="globe-city-btn" type="button">🧭 친구 찾기</button>
-          <button id="btn-ocean-feed" class="globe-city-btn" type="button" title="다이버 앞에 먹이를 뿌리면 근처 물고기가 몰려와요">🍞 먹이 주기</button>
-          <button id="btn-ocean-sites" class="globe-city-btn" type="button" aria-expanded="false">🗺️ 다른 바다·강 보기</button>
-          <button id="btn-ocean-tv" class="globe-city-btn" type="button" title="카페·교실 화면에 틀어 두기: 저절로 헤엄치며 친구를 모두 만나면 다음 바다로 넘어가요">📺 바다 여행 모드</button>
-        </div>
-      </div>
-    </div>
-  </section>
+    // 방향키(TV 리모컨)로 고르고 확인(Enter)으로 떠나기
+    addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key] || { 39: 1, 40: 1, 37: -1, 38: -1 }[e.keyCode];
+      if (!step) return;
+      e.preventDefault();
+      const i = places.indexOf(document.activeElement);
+      places[i < 0 ? 0 : (i + step + 3) % 3].focus({ focusVisible: true });
+      light(document.activeElement);
+    });
 
-  <!-- Bottom Planet Selector Dock -->
-  <nav class="planet-dock" aria-label="행성 선택">
-    <div id="planet-buttons" class="planet-buttons"></div>
-  </nav>
-
-  <script type="module" src="src/main.js?v=335"></script>
+    // 마우스를 따라 토성과 거북이가 살짝 움직여 깊이가 느껴지게
+    if (!still && matchMedia('(hover: hover)').matches) {
+      const deep = [...document.querySelectorAll('[data-depth]')];
+      addEventListener('pointermove', (e) => {
+        const x = e.clientX / innerWidth - 0.5;
+        const y = e.clientY / innerHeight - 0.5;
+        for (const el of deep) el.style.translate = `${-x * el.dataset.depth}px ${-y * el.dataset.depth}px`;
+      });
+    }
+  </script>
 </body>
 </html>

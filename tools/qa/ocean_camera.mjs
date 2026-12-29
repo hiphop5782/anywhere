@@ -36,7 +36,7 @@ async function run(site, i) {
     const cmd = (method, params = {}) => new Promise((r) => { w.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
     const ev = async (expression) => { const r = await cmd('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) { errs.push('eval ' + r.exceptionDetails.exception?.description); return null; } return r.result?.value; };
     await cmd('Network.enable'); await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Page.addScriptToEvaluateOnNewDocument', { source: inject });
-    await cmd('Page.navigate', { url: `http://127.0.0.1:${PORT}/?m=o&id=${site}${MANUAL ? '' : '&as=1'}${opt('opt', '')}` });
+    await cmd('Page.navigate', { url: `http://127.0.0.1:${PORT}/app.html?m=o&id=${site}${MANUAL ? '' : '&as=1'}${opt('opt', '')}` });
     for (let k = 0; k < 10 && !(await ev('!!window.__cam')); k++) {
       await sleep(1500);
       // 렌더러가 매 프레임 부르는 함수에 끼어들어 바다 카메라를 잡음

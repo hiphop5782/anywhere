@@ -92,7 +92,7 @@ UPLOAD_ORDER.forEach((sid, i) => {
     '⏱️ 친구를 만나는 순간',
     ...chapters(site, o.meets, total),
     '',
-    '👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr',
+    '👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea',
     '',
     ['#어린이', '#바다동물', '#3D탐험', '#어디든탐험대', `#${p.tags[0].replace(/\s/g, '')}`].join(' ')
   ].join('\n');
@@ -138,7 +138,7 @@ const allDesc = [
   ...allChapters,
   '',
   '바다마다 따로 보기는 🐠 바다 여행 재생목록에 있어요.',
-  '👉 직접 헤엄쳐 보기: https://solar.sysout.co.kr',
+  '👉 직접 헤엄쳐 보기: https://anywhere.sysout.co.kr/sea',
   '',
   '#어린이 #바다동물 #3D탐험 #어디든탐험대 #틀어두기'
 ].join('\n');
