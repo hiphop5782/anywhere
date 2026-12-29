@@ -154,9 +154,8 @@ def reefshark_body(U, K, up, side, N):
     col = mix(belly, mix(mid, top, smooth(0.2, 0.8, up)), smooth(-0.45, -0.1, up))
     col = mix(col, col * 0.85, N * 0.3)
     # 아가미 구멍 5개
-    gill = (K > 0.2) & (K < 0.3) & (np.abs(np.sin(K * 3.1415 * 50)) > 0.93) & (np.abs(up) < 0.25)
-    col = np.where(gill[..., None], col * 0.6, col)
-    return col
+    gill = smooth(0.0018, 0.0006, np.abs(((K - 0.2 - 0.02 * up) % 0.018) - 0.009)) * (K > 0.205) * (K < 0.29) * smooth(0.36, 0.26, np.abs(up + 0.05))
+    return mix(col, col * 0.35, gill)
 
 
 def reefshark_fin(slot, U, V):
@@ -168,17 +167,31 @@ def reefshark_fin(slot, U, V):
 
 
 def whaleshark_body(U, K, up, side, N):
-    dark = hexrgb('#2f3d52')
-    belly = hexrgb('#e8edf0')
-    col = mix(belly, dark, smooth(-0.5, -0.2, up))
-    # 흰 점 격자 + 옅은 세로줄 (등 쪽만)
-    gx = np.sin(K * 140) * np.sin(U * 260)
-    spots = (gx > 0.82) & (up > -0.25)
-    lines = (np.abs(np.sin(K * 70)) > 0.97) & (up > -0.2)
-    ridges = (np.abs(np.abs(up) - 0.55) < 0.02) & (up > 0)
-    col = np.where((lines | ridges)[..., None], mix(col, hexrgb('#b9c4cf'), 0.55), col)
-    col = np.where(spots[..., None], hexrgb('#f3f6f8'), col)
-    return col
+    dark = mix(hexrgb('#3c4f63'), hexrgb('#26364a'), N)
+    belly = hexrgb('#e6ebec')
+    col = mix(belly, dark, smooth(-0.5, -0.28, up + (N - 0.5) * 0.12))
+    x = np.abs(U - 0.5) * 2  # 0 등 ~ 1 배
+    wob = (N - 0.5) * 0.02
+    # 몸통: 세로줄 사이사이에 점이 줄지어 있는 바둑판 / 머리: 잔점이 빽빽
+    kk = (K + wob) * 34
+    xx = (x + wob) * 13
+    ck, cx = np.abs(kk % 1 - 0.5), np.abs((xx + 0.5 * np.floor(kk % 2)) % 1 - 0.5)
+    spot = smooth(0.24, 0.15, np.sqrt((ck * 0.95) ** 2 + (cx * 0.8) ** 2))
+    bars = smooth(0.42, 0.475, ck) * 0.45
+    hk, hx = np.abs((K * 78 + wob * 60) % 1 - 0.5), np.abs((x * 27 + 0.5 * np.floor(K * 78 % 2)) % 1 - 0.5)
+    fine = smooth(0.3, 0.16, np.sqrt(hk ** 2 + hx ** 2))
+    head = smooth(0.24, 0.17, K)
+    back = smooth(-0.42, -0.22, up)
+    pat = (np.maximum(spot * 0.9, bars) * (1 - head) + fine * 0.75 * head) * back
+    col = mix(col, hexrgb('#dfe7ea'), pat)
+    ridge = smooth(0.012, 0.0, np.abs(x - 0.33)) + smooth(0.012, 0.0, np.abs(x - 0.52))
+    col = mix(col, col * 0.7, ridge * smooth(0.2, 0.3, K) * smooth(0.95, 0.8, K) * 0.7)
+    # 아가미 다섯 줄, 앞에 가로로 길게 난 큰 입
+    gill = smooth(0.0016, 0.0006, np.abs(((K - 0.2) % 0.018) - 0.009)) * (K > 0.2) * (K < 0.29) * smooth(0.42, 0.3, np.abs(up + 0.05))
+    col = mix(col, col * 0.3, gill)
+    rho = np.sqrt(np.clip(1 - (1 - np.clip(K / 0.05, 0, 1)) ** 2, 0, 1))
+    mouth = smooth(0.034, 0.027, K) * smooth(0.13, 0.08, np.abs(up * rho + 0.12))
+    return mix(col, hexrgb('#0d1218'), mouth)
 
 
 def whaleshark_fin(slot, U, V):
@@ -419,7 +432,8 @@ def garibaldi_body(U, K, up, side, N):
 def kobudai_body(U, K, up, side, N):
     col = mix(C('#c8706a'), C('#a8504e'), smooth(-0.2, 0.6, up))
     col = mix(col, C('#e8c9c0'), smooth(-0.3, -0.8, up) * 0.6)
-    col = np.where(((K < 0.22) & (np.abs(up + 0.35) < 0.05))[..., None], C('#f6eee6'), col)
+    col = mix(col, C('#eadbd0'), smooth(0.13, 0.05, K) * smooth(-0.12, -0.35, up) * 0.8)  # 하얀 턱
+    col = mix(col, C('#8f3f42'), smooth(0.6, 0.75, fbm(K.shape[0], K.shape[1], (5, 9), seed=21)) * 0.4)
     return col * (0.93 + 0.14 * N[..., None])
 
 
@@ -451,7 +465,7 @@ def anthias_body(U, K, up, side, N):
 TAIL_FORK = [(0, -0.02), (0.2, 0.14), (0.12, 0.02), (0.12, -0.02), (0.2, -0.14), (0, 0.02)]
 TAIL_ROUND = [(0, -0.02), (0.12, 0.07), (0.16, 0.03), (0.17, -0.02), (0.13, -0.07), (0, 0.02)]
 TAIL_SQUARE = [(0, -0.02), (0.15, 0.09), (0.17, 0.0), (0.15, -0.09), (0, 0.02)]
-LOW = dict(ring=14, stations=16, cuts=0, eyeseg=(8, 6), school=True, tex=128)
+LOW = dict(ring=16, stations=20, cuts=0, eyeseg=(10, 6), school=True, tex=256)
 
 SPECIES.update({
     'clownfish': dict(len=0.2, H=0.05, W=0.024, peak=0.38, ped=0.22, nose=0.9, belly=1.0, mouth=0.0, gapeK=0.06, eye=0.14, eyeK=0.12,
@@ -602,6 +616,47 @@ SPECIES.update({
 })
 
 
+# ---------------------------------------------------------------- 실제 비율로 다듬기 (사진 자료의 몸길이·몸높이 비를 따름)
+SHARK_DORSAL = lambda k0, h, b=0.13: [(k0, 0), (k0 + b * 0.42, h * 0.55), (k0 + b * 0.82, h * 0.96), (k0 + b * 0.98, h), (k0 + b * 0.9, h * 0.6), (k0 + b * 1.0, h * 0.2), (k0 + b * 1.2, 0)]
+SHARK_TAIL = [(0, 0.02), (0.09, 0.085), (0.19, 0.18), (0.235, 0.215), (0.225, 0.165), (0.15, 0.07), (0.105, 0.005), (0.115, -0.05), (0.13, -0.1), (0.075, -0.07), (0, -0.02)]
+
+
+def tune(sid, **kw):
+    SPECIES[sid].update(kw)
+
+
+tune('reefshark', H=0.145, W=0.13, peak=0.34, ped=0.13, nose=0.62, mouth=-0.012, eye=0.085, eyeK=0.095, dorsal=SHARK_DORSAL(0.34, 0.105), dorsal2=SHARK_DORSAL(0.76, 0.035, 0.07),
+     anal=[(0.77, 0), (0.8, 0.03), (0.83, 0.035), (0.83, 0)], tail=SHARK_TAIL, pect=(0.29, 0.3, 0.85), iris='#6b7a70')
+tune('leopardshark', nose=0.75, mouth=-0.012, ped=0.13, dorsal=SHARK_DORSAL(0.36, 0.07), dorsal2=SHARK_DORSAL(0.64, 0.06, 0.12),
+     anal=[(0.8, 0), (0.83, 0.03), (0.87, 0.03), (0.88, 0)], pect=(0.27, 0.22, 0.85),
+     tail=[(0, 0.02), (0.1, 0.05), (0.2, 0.095), (0.23, 0.1), (0.2, 0.06), (0.12, 0.01), (0.1, -0.03), (0.06, -0.035), (0, -0.02)], iris='#7a6a3a')
+tune('hammerhead', ped=0.12, dorsal=SHARK_DORSAL(0.31, 0.15, 0.12), dorsal2=SHARK_DORSAL(0.77, 0.03, 0.06), anal=[(0.76, 0), (0.79, 0.03), (0.83, 0.035), (0.83, 0)],
+     tail=SHARK_TAIL, pect=(0.29, 0.36, 0.85), hammerColor='#76828e')
+tune('whaleshark', H=0.46, W=0.56, peak=0.32, ped=0.13, nose=0.8, belly=0.9, mouth=-0.004, wfront=0, blunt=(0.42, 0.8), nexp=2.5, eye=0.05, eyeK=0.045,
+     dorsal=SHARK_DORSAL(0.5, 0.085, 0.12), dorsal2=SHARK_DORSAL(0.74, 0.03, 0.06), anal=[(0.75, 0), (0.78, 0.028), (0.81, 0.03), (0.81, 0)],
+     tail=[(0, 0.02), (0.08, 0.08), (0.17, 0.17), (0.21, 0.2), (0.2, 0.15), (0.13, 0.05), (0.1, 0.0), (0.12, -0.06), (0.14, -0.115), (0.075, -0.07), (0, -0.02)], pect=(0.28, 0.95, 0.85))
+tune('sunfish', ped=0.72, W=0.2, nose=0.72, tail=[(0, 0.2), (0.03, 0.21), (0.065, 0.15), (0.085, 0.05), (0.085, -0.05), (0.065, -0.15), (0.03, -0.21), (0, -0.2)],
+     dorsal=[(0.7, 0), (0.78, 0.22), (0.84, 0.36), (0.89, 0.37), (0.91, 0.22), (0.95, 0)], anal=[(0.7, 0), (0.78, 0.2), (0.84, 0.33), (0.89, 0.34), (0.91, 0.2), (0.95, 0)], noscale=True)
+tune('kobudai', H=0.15, nose=0.95, hump=0.62, humpK=0.13, humpW=0.075, eyeK=0.14, belly=1.05)
+tune('napoleon', H=0.25, hump=0.3, humpK=0.14, eye=0.06)
+tune('garibaldi', H=0.066, nose=0.7, eye=0.1)
+tune('bluetang', nose=0.72, eye=0.13)
+tune('emperorangel', eye=0.09, W=0.026)
+tune('triggerfish', nose=0.62, W=0.026, eye=0.1)
+tune('trevally', H=0.1, W=0.045, dorsal2=[(0.5, 0), (0.54, 0.1), (0.6, 0.05), (0.84, 0.025), (0.88, 0)], dorsal=[(0.34, 0), (0.38, 0.05), (0.46, 0.03), (0.48, 0)])
+tune('barracuda', dorsal2=[(0.7, 0), (0.73, 0.05), (0.78, 0.015), (0.79, 0)], nose=0.42)
+tune('mackerel', H=0.034, W=0.027, dorsal2=[(0.62, 0), (0.64, 0.035), (0.7, 0.01), (0.72, 0)])
+tune('sardine', nose=0.55)
+tune('puffer', noscale=True, spineLen=0.05, spines=130)
+tune('boxfish', noscale=True)
+tune('filefish', noscale=True, W=0.018)
+tune('stripedbeak', nose=0.62, W=0.032)
+tune('rockfish', eye=0.2)
+tune('damsel', H=0.036, nose=0.75)
+tune('parrotfish', eye=0.075, H=0.11)
+tune('sheephead', H=0.12)
+
+
 # ---------------------------------------------------------------- 몸통 단면
 BODY_FRAC = 0.8  # 몸통이 차지하는 길이 비율(나머지는 꼬리지느러미)
 RING = 40
@@ -619,9 +674,14 @@ def profile(sp, k):
         env = ped + (1 - ped) * math.cos(math.pi / 2 * x) ** 1.25
     wfront = sp.get('wfront', 0)
     wenv = env if k > p else env * (1 - wfront) + wfront * min(1, k / p * 3)
+    if 'blunt' in sp and k < p:
+        bh, bw = sp['blunt']
+        rd = math.sqrt(1 - (1 - min(1, k / 0.05)) ** 2)  # 앞모서리는 둥글게
+        wenv = (bw + (1 - bw) * env) * rd
+        env = (bh + (1 - bh) * env) * rd
     hu = sp['H'] * env
     if sp.get('hump'):
-        hu *= 1 + sp['hump'] * math.exp(-((k - 0.16) / 0.09) ** 2)
+        hu *= 1 + sp['hump'] * math.exp(-((k - sp.get('humpK', 0.16)) / sp.get('humpW', 0.09)) ** 2)
     hl = sp['H'] * env * sp['belly']
     w = sp['W'] * max(wenv, 0.0)
     cz = sp['mouth'] * sp['len'] * (1 - min(1, k / p)) ** 2
@@ -845,109 +905,112 @@ def build_fins(sp, name):
         hu, hl, w, cz = profile(sp, k)
         return cz + (hu * 0.86 if sign > 0 else -hl * 0.86)
 
-    for slot, key, sign in ((0, 'dorsal', 1), (1, 'anal', -1)):
+    for slot, key, sign in ((0, 'dorsal', 1), (0, 'dorsal2', 1), (1, 'anal', -1)):
+        if key not in sp:
+            continue
         pts = [(0.0, body_y(sp, k), top_at(k, sign) + sign * d * L) for k, d in sp[key]]
         fix = (lambda sg: (lambda r: np.array([0.0, r[1], top_at(k_of(r[1]), sg)])))(sign)
         fins.append(fin_sheet(f'{name}_{key}', pts, slot, sp, root_fix=fix, pleat=pl * (0.6 if key == 'anal' else 1),
                               fan=0.15, smooth_=sp.get('finSmooth', True)))
     root_y = body_y(sp, 1) + L * 0.02
     tk = sp.get('tailk', 1.0 if shark else 1.35)
-    pts = [(0.0, root_y - dy * L * tk, dz * L * tk) for dy, dz in sp['tail']]
+    tail = list(sp['tail'])
+    half = sp['H'] * sp['ped'] * 0.92
+    top = 1 if tail[1][1] > 0 else -1
+    pts = [(0.0, root_y, top * half)] + [(0.0, root_y - dy * L * tk, dz * L * tk) for dy, dz in tail[1:-1]] + [(0.0, root_y, -top * half * sp['belly'])]
     fins.append(fin_sheet(f'{name}_tail', pts, 2, sp, pleat=pl * 0.8, fan=1.0))
     pk, plen, pspread = sp['pect']
     if not shark:
         plen *= 1.3  # 가슴지느러미가 너무 작아 안 보였음
+        if not sp.get('stiff') and sp['ped'] < 0.6 and not sp.get('spines'):
+            plen = max(plen, L * 0.115)
     hu, hl, w, cz = profile(sp, pk)
     for s in (-1, 1):
         y0 = body_y(sp, pk)
         x0 = s * w * 0.88
         z0 = cz - hl * 0.25
         if shark:
-            pts = [(x0, y0 + plen * 0.15, z0), (x0 + s * plen * 0.9, y0 - plen * 0.45, z0 - plen * 0.25),
-                   (x0 + s * plen * 0.75, y0 - plen * 0.62, z0 - plen * 0.22), (x0, y0 - plen * 0.35, z0)]
+            z0 = cz - hl * 0.5
+            x0 = s * w * 0.8
+            pts = [(x0, y0 + plen * 0.2, z0), (x0 + s * plen * 0.45, y0 + plen * 0.02, z0 - plen * 0.1), (x0 + s * plen * 0.88, y0 - plen * 0.36, z0 - plen * 0.24),
+                   (x0 + s * plen * 0.92, y0 - plen * 0.5, z0 - plen * 0.25), (x0 + s * plen * 0.6, y0 - plen * 0.42, z0 - plen * 0.17),
+                   (x0 + s * plen * 0.25, y0 - plen * 0.36, z0 - plen * 0.08), (x0, y0 - plen * 0.38, z0)]
         else:
             # 몸에 붙은 뿌리는 세로로 짧게, 끝은 뒤로 부채꼴
-            pts = [(x0, y0 + plen * 0.05, z0 + plen * 0.12), (x0 + s * plen * pspread * 0.55, y0 - plen * 0.45, z0 + plen * 0.05),
-                   (x0 + s * plen * pspread, y0 - plen * 0.85, z0 - plen * 0.08), (x0 + s * plen * pspread * 0.6, y0 - plen * 0.75, z0 - plen * 0.2),
-                   (x0, y0 - plen * 0.1, z0 - plen * 0.1)]
+            q = plen * pspread
+            pts = [(x0, y0, z0 + plen * 0.15), (x0 + s * q * 0.5, y0 - plen * 0.5, z0 + plen * 0.27), (x0 + s * q * 0.85, y0 - plen * 0.92, z0 + plen * 0.1),
+                   (x0 + s * q * 0.75, y0 - plen * 0.92, z0 - plen * 0.16), (x0 + s * q * 0.35, y0 - plen * 0.5, z0 - plen * 0.27), (x0, y0 - plen * 0.06, z0 - plen * 0.13)]
+        if not shark:
+            # 뒤로 갈수록 몸 옆면에서 조금씩 벌어지게 (통통한 몸에 파묻히던 것)
+            n_ = sp.get('nexp', 2.3)
+            out_ = []
+            for i_, (px, py, pz) in enumerate(pts):
+                hu3, hl3, w3, cz3 = profile(sp, k_of(py))
+                q_ = min(1.0, abs(pz - cz3) / max(1e-6, hu3 if pz > cz3 else hl3))
+                skin_x = w3 * (1 - q_ ** n_) ** (1 / n_)
+                gap = 0.0 if i_ in (0, len(pts) - 1) else plen * 0.42 * min(1.0, (y0 - py) / plen + 0.2)
+                out_.append((s * max(abs(px) if gap else 0.0, skin_x * (0.985 if not gap else 1.0) + gap), py, pz))
+            pts = out_
         fins.append(fin_sheet(f'{name}_pect{s}', pts, 3, sp, pleat=pl * 0.7, curl=s * 0.0, fan=1.0))
         kk = pk + 0.12
         hu2, hl2, w2, cz2 = profile(sp, kk)
         y1 = body_y(sp, kk)
-        pv = plen * 0.55
-        pts = [(s * w2 * 0.3, y1, cz2 - hl2 * 0.9), (s * (w2 * 0.3 + pv * 0.35), y1 - pv * 0.8, cz2 - hl2 * 0.9 - pv * 0.5),
-               (s * w2 * 0.3, y1 - pv * 0.6, cz2 - hl2 * 0.9)]
+        pv = plen * (0.4 if shark else 0.72)
+        xr, zr = s * w2 * 0.3, cz2 - hl2 * 0.9
+        pts = [(xr, y1, zr), (xr + s * pv * 0.18, y1 - pv * 0.45, zr - pv * 0.62), (xr + s * pv * 0.2, y1 - pv * 0.85, zr - pv * 0.62),
+               (xr + s * pv * 0.1, y1 - pv * 0.75, zr - pv * 0.25), (xr, y1 - pv * 0.42, zr)]
         fins.append(fin_sheet(f'{name}_pelv{s}', pts, 3, sp, pleat=pl * 0.5, fan=1.0))
     return fins
 
 
-def build_fins_old(sp, name):
-    L, H = sp['len'], sp['H']
-    fins = []
-    th = max(0.0015, L * 0.006)
+def surface_at(sp, k, sn):
+    """몸 표면의 점(오른쪽): k 자리, 단면 각도의 sin 값."""
+    hu, hl, w, cz = profile(sp, k)
+    n = sp.get('nexp', 2.3)
+    c = math.sqrt(max(0.0, 1 - sn * sn))
+    return Vector((w * c ** (2 / n), body_y(sp, k), cz + (hu if sn > 0 else -hl) * abs(sn) ** (2 / n)))
 
-    def top_at(k, sign):
-        hu, hl, w, cz = profile(sp, k)
-        return cz + (hu * 0.9 if sign > 0 else -hl * 0.9)
 
-    # 등지느러미 / 뒷지느러미: (k, 높이비율 × len)
-    for slot, key, sign in ((0, 'dorsal', 1), (1, 'anal', -1)):
-        pts = [(0.0, body_y(sp, k), top_at(k, sign) + sign * d * L) for k, d in sp[key]]
-        fins.append(fin_object(f'{name}_{key}', pts, slot, th, sp.get('cuts', 2)))
-    # 꼬리: 꼬리자루 끝에서 (뒤로, 위아래) × len
-    root_y = body_y(sp, 1) + L * 0.02
-    tk = sp.get('tailk', 1.0 if sp.get('shark') else 1.35)
-    pts = [(0.0, root_y - dy * L * tk, dz * L * tk) for dy, dz in sp['tail']]
-    fins.append(fin_object(f'{name}_tail', pts, 2, th, sp.get('cuts', 2)))
-    # 가슴지느러미 좌우 + 배지느러미
-    pk, plen, pspread = sp['pect']
-    hu, hl, w, cz = profile(sp, pk)
-    for s in (-1, 1):
-        y0 = body_y(sp, pk)
-        x0 = s * w * 0.9
-        z0 = cz - hl * 0.25
-        if sp.get('shark'):
-            pts = [(x0, y0 + plen * 0.15, z0), (x0 + s * plen * 0.9, y0 - plen * 0.45, z0 - plen * 0.25),
-                   (x0 + s * plen * 0.75, y0 - plen * 0.62, z0 - plen * 0.22), (x0, y0 - plen * 0.35, z0)]
-        else:
-            pts = [(x0, y0 + plen * 0.1, z0), (x0 + s * plen * pspread, y0 - plen * 0.5, z0 - plen * 0.1),
-                   (x0 + s * plen * pspread * 0.6, y0 - plen * 0.95, z0 - plen * 0.15), (x0, y0 - plen * 0.3, z0)]
-        fins.append(fin_object(f'{name}_pect{s}', pts, 3, th, sp.get('cuts', 2)))
-        kk = pk + 0.12
-        hu2, hl2, w2, cz2 = profile(sp, kk)
-        y1 = body_y(sp, kk)
-        pl = plen * 0.55
-        pts = [(s * w2 * 0.3, y1, cz2 - hl2 * 0.9), (s * (w2 * 0.3 + pl * 0.35), y1 - pl * 0.8, cz2 - hl2 * 0.9 - pl * 0.5),
-               (s * w2 * 0.3, y1 - pl * 0.6, cz2 - hl2 * 0.9)]
-        fins.append(fin_object(f'{name}_pelv{s}', pts, 3, th, sp.get('cuts', 2)))
-    return fins
+EYE_Z = 0.28
+
+
+def eye_place(sp):
+    """눈의 (sin 값, 반지름, 중심, 바깥 법선). 눈은 몸 표면에 거의 묻혀 살짝만 볼록함."""
+    k = sp['eyeK']
+    sn = EYE_Z ** (sp.get('nexp', 2.3) / 2)
+    r = sp['H'] * sp['eye'] * 1.2
+    p = surface_at(sp, k, sn)
+    # 눈 크기만큼 떨어진 네 점으로 잰 면의 방향
+    dk = min(k * 0.6, r / (sp['len'] * BODY_FRAC))
+    hu = max(profile(sp, k)[0], 1e-6)
+    ds = min(0.25, r / hu)
+    tk = surface_at(sp, k + dk, sn) - surface_at(sp, k - dk, sn)
+    ts = surface_at(sp, k, min(0.95, sn + ds)) - surface_at(sp, k, max(0.0, sn - ds))
+    n = tk.cross(ts).normalized()
+    if n.x < 0:
+        n = -n
+    # 눈 둘레가 살 속에 잠기도록 네 점 평균 쪽으로 살짝 들임
+    return sn, r, p, n
 
 
 def build_eyes(sp, name, mat_white, mat_black):
     objs = []
-    k = sp['eyeK']
-    hu, hl, w, cz = profile(sp, k)
-    r = sp['H'] * sp['eye'] * 1.45
-    y = body_y(sp, k)
-    n_exp = sp.get('nexp', 2.3)
-    zf = 0.28
-    sn = zf ** (n_exp / 2)
-    xs = w * math.sqrt(max(0.0, 1 - sn * sn)) ** (2 / n_exp)  # 그 높이의 실제 몸 표면
+    sn, r, p, n = eye_place(sp)
+    seg, rings_ = sp.get('eyeseg', (20, 12))
+    bulge = sp.get('eyeBulge', 0.34)
     for s in (-1, 1):
-        # 눈알 바깥 1/3 쯤이 몸 밖으로 볼록 나오게 (통통한 종은 예전 자리면 살 속에 묻혔음)
-        x = s * max(w * 0.78, xs - r * 0.55 * 0.35)
-        z = cz + hu * zf
-        seg, rings_ = sp.get('eyeseg', (16, 10))
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=rings_, radius=r, location=(x, y, z))
-        e = bpy.context.active_object
-        e.scale = (0.55, 1, 1)
-        e.data.materials.append(mat_white)
-        objs.append(e)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=max(6, seg - 4), ring_count=max(4, rings_ - 2), radius=r * 0.56, location=(x + s * r * 0.34, y + r * 0.04, z))
-        p = bpy.context.active_object
-        p.scale = (0.5, 1, 1)
-        p.data.materials.append(mat_black)
-        objs.append(p)
+        nn = Vector((n.x * s, n.y, n.z))
+        pp = Vector((p.x * s, p.y, p.z))
+        rot = Vector((0, 0, 1)).rotation_difference(nn).to_euler()
+
+        def dome(rad, thick, off, mat, sg, rg):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=sg, ring_count=rg, radius=1, location=pp + nn * off, rotation=rot)
+            e = bpy.context.active_object
+            e.scale = (rad, rad, thick)
+            e.data.materials.append(mat)
+            objs.append(e)
+        dome(r, r * bulge, -r * 0.06, mat_white, seg, rings_)
+        dome(r * 0.68, r * bulge * 0.36, r * (bulge * 0.74 - 0.06), mat_black, max(8, seg - 2), max(6, rings_ - 4))
     return objs
 
 
@@ -983,11 +1046,25 @@ def body_texture(sp, name):
     col = col * (0.93 + 0.12 * N[..., None])
     col = mix(col, col * 1.12, smooth(-1, -0.6, up) * 0.4)
     h_map = skin_height(sp, U, K, up, side)
+    # 눈 둘레: 살짝 어두운 눈꺼풀 그늘
+    e_sn, e_r, e_p, _ = eye_place(sp)
+    e_u = (math.asin(e_sn) + math.pi / 2) / (2 * math.pi)
+    e_t = (surface_at(sp, sp['eyeK'], min(0.98, e_sn + 0.15)) - e_p).length / (math.asin(min(0.98, e_sn + 0.15)) - math.asin(e_sn)) * 2 * math.pi
+    for cu in (e_u, 1 - e_u):
+        ed = np.sqrt(((U - cu) * e_t) ** 2 + ((K - sp['eyeK']) * sp['len'] * BODY_FRAC) ** 2) / e_r
+        col = mix(col, col * 0.6, smooth(1.35, 1.0, ed) * 0.7)
     if not sp.get('shark'):
         kop = gill_k(sp, up)
+        snk, snu = scale_count(sp)
+        s_row = np.floor(K * snk)
+        s_col = np.floor(U * snu + 0.5 * (s_row % 2)) % snu
+        s_id = np.modf(np.abs(np.sin(s_row * 127.1 + s_col * 311.7)) * 4375.85)[0]
+        s_on = smooth(kop - 0.02, kop + 0.1, K) * (0.0 if sp.get('noscale') else 1.0)
+        col = col * (1 + (s_id - 0.5) * 0.16 * s_on)[..., None]
+        col = mix(col, col * 0.8, smooth(0.25, 0.0, h_map) * s_on * 0.35)
         # 아가미 뚜껑 가장자리(어두운 선 + 바로 앞 밝은 테), 입 선, 옆줄
-        col = mix(col, col * 0.7, smooth(0.008, 0.0, np.abs(K - kop)) * smooth(0.85, 0.6, np.abs(up)))
-        col = mix(col, col * 1.12, smooth(0.03, 0.0, kop - K) * (K < kop) * 0.5 * smooth(0.85, 0.6, np.abs(up)))
+        col = mix(col, col * 0.72, smooth(0.007, 0.0, np.abs(K - kop)) * smooth(0.62, 0.3, np.abs(up + 0.1)))
+        col = mix(col, col * 1.12, smooth(0.03, 0.0, kop - K) * (K < kop) * 0.35 * smooth(0.62, 0.3, np.abs(up + 0.1)))
         if has_mouth(sp):
             # 입 홈 안쪽(턱이 벌어지면 보이는 곳)은 어둡게, 입꼬리로 갈수록 가늘게
             mk = gape_k(sp)
@@ -999,10 +1076,17 @@ def body_texture(sp, name):
             col = mix(col, col * 0.72, lips * 0.6)  # 입술 테두리가 살짝 진하게
             col = mix(col, col * 0.12 + np.array([0.07, 0.015, 0.02], np.float32), inside)
         else:
-            mouth = (K < 0.045) & (np.abs(up + 0.05) < 0.035) & (np.abs(side) > 0.6)
-            col = mix(col, col * 0.35, mouth * smooth(0.045, 0.02, K))
+            pass
+        # 머리 살결: 잔 얼룩과 감각공, 뺨은 조금 밝고 정수리는 짙게
+        pore = fbm(K.shape[0], K.shape[1], (34, 40), seed=77)
+        hd = smooth(kop + 0.05, kop - 0.05, K)
+        col = col * (1 + (pore - 0.5) * 0.34 * hd)[..., None] * (1 - 0.14 * hd * smooth(0.1, 0.9, up))[..., None]
         lat = (K > kop + 0.03) & (K < 0.92) & (np.abs(up - (0.42 - 0.3 * K)) < 0.012)
         col = mix(col, col * 1.25 + 0.04, lat * 0.6)
+    elif 'blunt' not in sp:
+        # 상어: 주둥이 아래쪽에 활처럼 휜 입
+        mk_ = sp.get('mouthK', 0.075) - 0.035 * np.clip((up + 1) / 0.6, 0, 1) * -1
+        col = mix(col, col * 0.18, smooth(0.0045, 0.0015, np.abs(K - mk_)) * smooth(-0.42, -0.5, up))
     # 몸 위쪽(등)은 진하게, 배는 밝게 — 물속 생물의 기본 그림자 색
     col = col * (1 + 0.1 * smooth(-1, 1, -up))[..., None] * (1 - 0.12 * smooth(0.3, 1, up))[..., None]
     nimg = None
@@ -1016,19 +1100,26 @@ def gill_k(sp, up):
     return sp['eyeK'] + sp.get('gill', 0.075) + 0.075 * np.clip(1 - up * up, 0, 1) ** 0.7
 
 
+def scale_count(sp):
+    nk = sp.get('scalesK', max(34, int(60 * min(1.0, sp['len'] / 0.4) ** 0.25)))
+    return nk, sp.get('scalesU', int(nk * 1.15))
+
+
 def skin_height(sp, U, K, up, side):
     """비늘(겹친 물결 모양) 높이 지도. 상어는 비늘 대신 아주 고운 결."""
     if sp.get('shark'):
         return fbm(K.shape[0], K.shape[1], (24, 40), seed=5) * 0.25
-    nk = sp.get('scalesK', max(26, int(46 * min(1.0, sp['len'] / 0.4) ** 0.25)))
+    nk = sp.get('scalesK', max(34, int(60 * min(1.0, sp['len'] / 0.4) ** 0.25)))
     nu = sp.get('scalesU', int(nk * 1.15))
     row = K * nk
     fu = (U * nu + 0.5 * (np.floor(row) % 2)) % 1
     h = (row - 0.32 * np.cos(np.pi * (2 * fu - 1))) % 1
     h = smooth(0.0, 0.85, h) * smooth(1.0, 0.9, h)
     kop = gill_k(sp, up)
-    body = smooth(kop - 0.005, kop + 0.03, K) * smooth(0.97, 0.9, K)
-    head = (K < kop) * (0.35 + 0.15 * smooth(kop - 0.04, kop, K))  # 아가미 뚜껑이 살짝 올라와 있음
+    body = smooth(kop - 0.03, kop + 0.1, K) * smooth(0.97, 0.9, K)
+    if sp.get('noscale'):
+        body = body * 0.0
+    head = (K < kop) * (0.08 + 0.2 * smooth(kop - 0.05, kop, K) * smooth(0.62, 0.3, np.abs(up + 0.1)))  # 아가미 뚜껑이 살짝 올라와 있음
     return h * body * 0.6 + head + fbm(K.shape[0], K.shape[1], (10, 16), seed=9) * 0.12
 
 
@@ -1036,7 +1127,7 @@ def height_to_normal(h, sp, n):
     # 텍스처 한 칸의 실제 크기로 기울기를 구해 법선 지도로 (OpenGL +Y)
     L = sp['len'] * BODY_FRAC
     circ = math.pi * (sp['H'] * 2 + sp['W'] * 2) / 2
-    depth = sp.get('scaleDepth', 0.0035 if not sp.get('shark') else 0.002) * min(1.0, sp['len'] / 0.4) ** 0.5
+    depth = sp.get('scaleDepth', 0.0021 if not sp.get('shark') else 0.002) * min(1.0, sp['len'] / 0.4) ** 0.5
     du = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * depth / (2 * circ / n)
     dv = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * depth / (2 * L / n)
     dv[0] = dv[1]
@@ -1069,8 +1160,8 @@ def fin_texture(sp, name):
         nr = 22 if slot == 2 else 14 if slot == 3 else 18
         ray = np.abs(np.sin(uu * np.pi * nr)) ** 10
         col = col * (1.0 + 0.16 * (1 - ray))[..., None] * (1 - 0.28 * ray * smooth(0.03, 0.25, vv))[..., None]
-        a = sp.get('finAlpha', 0.82) - 0.42 * smooth(0.35, 1.0, vv) + 0.3 * ray
-        a = a * smooth(1.0, 0.94, vv) + 0.05
+        a = sp.get('finAlpha', 0.86) - 0.3 * smooth(0.3, 0.95, vv) + 0.24 * ray + 0.2 * smooth(0.93, 0.97, vv)
+        a = a * smooth(1.0, 0.985, vv)
         out[oy:oy + n // 2, ox:ox + n // 2] = col
         alpha[oy:oy + n // 2, ox:ox + n // 2] = np.clip(a, 0.12, 1.0)
     return save_image(f'{name}_fins', out, None if shark else alpha)
@@ -1100,7 +1191,9 @@ def make_material(name, img=None, color=None, rough=0.45, metal=0.0, spec=0.5, n
         nt.links.new(nt_.outputs['Color'], nm.inputs['Color'])
         nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
     elif color is not None:
-        bsdf.inputs['Base Color'].default_value = (*hexrgb(color), 1)
+        c = hexrgb(color)  # sRGB → 선형 (그대로 넣으면 하얗게 떠 보임)
+        c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+        bsdf.inputs['Base Color'].default_value = (*[float(v) for v in c], 1)
     return m
 
 
@@ -1129,7 +1222,7 @@ def build(species_id, sp):
     for p in body.data.polygons:
         p.use_smooth = True
     skin_img, nrm_img = body_texture(sp, species_id)
-    body.data.materials.append(make_material(f'{species_id}_skin', skin_img, rough=sp.get('rough', 0.32 if not sp.get('shark') else 0.5),
+    body.data.materials.append(make_material(f'{species_id}_skin', skin_img, rough=sp.get('rough', 0.46 if not sp.get('shark') else 0.5),
                                              metal=sp.get('metal', 0.0), spec=0.65, nrm=nrm_img))
 
     fin_mat = make_material(f'{species_id}_fin', fin_texture(sp, species_id), rough=0.5, metal=sp.get('metal', 0.0) * 0.4)
@@ -1142,8 +1235,8 @@ def build(species_id, sp):
 
     # 홍채: 종 고유색에 금빛을 섞어 동공과 구분되게
     iris = hexrgb(sp.get('iris', '#1b2433'))
-    iris = iris * 0.55 + hexrgb(sp.get('irisRing', '#d8c48c')) * 0.45
-    eye_w = make_material(f'{species_id}_iris', color='#%02x%02x%02x' % tuple(int(v * 255) for v in iris), rough=0.12, spec=0.9)
+    iris = (iris * 0.62 + hexrgb(sp.get('irisRing', '#c9a860')) * 0.38) * 0.92
+    eye_w = make_material(f'{species_id}_iris', color='#%02x%02x%02x' % tuple(int(v * 255) for v in iris), rough=0.3, spec=0.6)
     eye_b = make_material(f'{species_id}_pupil', color='#020203', rough=0.03, spec=1.0)
     eyes = build_eyes(sp, species_id, eye_w, eye_b)
     for e in eyes:
@@ -1180,21 +1273,34 @@ def build(species_id, sp):
         hu, hl, w, cz = profile(sp, 0.03)
         ln = sp['trunk']
         p = Vector((0, body_y(sp, 0.05), cz - hl * 0.2))
-        strands.append([p, p + Vector((0, ln * 0.45, -ln * 0.12)), p + Vector((0, ln * 0.75, -ln * 0.42)), p + Vector((0, ln * 0.82, -ln * 0.72)), sp['H'] * 0.3])
+        strands.append([p, p + Vector((0, ln * 0.45, -ln * 0.12)), p + Vector((0, ln * 0.75, -ln * 0.42)), p + Vector((0, ln * 0.82, -ln * 0.72)), sp['H'] * 0.21])
     if strands:
         bm_ = make_material(f'{species_id}_barbel', color=sp.get('barbelColor', sp.get('trunkColor', '#6a5426')), rough=0.45)
         for *pts, r0 in strands:
-            for i in range(3):
-                a, b = pts[i], pts[i + 1]
-                d = b - a
-                bpy.ops.mesh.primitive_cone_add(vertices=8, radius1=r0 * (1 - i * 0.22), radius2=r0 * (1 - (i + 1) * 0.22), depth=d.length * 1.04, location=(a + b) / 2,
-                                                rotation=Vector((0, 0, 1)).rotation_difference(d.normalized()).to_euler())
-                o = bpy.context.active_object
-                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-                o.data.materials.append(bm_)
-                for f in o.data.polygons:
-                    f.use_smooth = True
-                extra.append(o)
+            C_ = [Vector(q) for q in resample([tuple(q) for q in pts], 14)]
+            bm_t = bmesh.new()
+            prev = None
+            for i, c0 in enumerate(C_):
+                d = (C_[min(i + 1, 13)] - C_[max(i - 1, 0)]).normalized()
+                sd = d.cross(Vector((0.13, 0.05, 1))).normalized()
+                u2 = sd.cross(d)
+                rr = r0 * (1 - 0.62 * i / 13) if i < 13 else r0 * 0.12
+                ring_ = [bm_t.verts.new(c0 + (sd * math.cos(q * math.pi / 5) + u2 * math.sin(q * math.pi / 5)) * rr) for q in range(10)]
+                if prev:
+                    for q in range(10):
+                        bm_t.faces.new([prev[q], prev[(q + 1) % 10], ring_[(q + 1) % 10], ring_[q]])
+                prev = ring_
+            bm_t.faces.new(prev)
+            bmesh.ops.recalc_face_normals(bm_t, faces=bm_t.faces[:])
+            me_ = bpy.data.meshes.new('strand')
+            bm_t.to_mesh(me_)
+            bm_t.free()
+            o = bpy.data.objects.new('strand', me_)
+            bpy.context.collection.objects.link(o)
+            o.data.materials.append(bm_)
+            for f in o.data.polygons:
+                f.use_smooth = True
+            extra.append(o)
     if sp.get('spines'):
         # 가시복: 몸 표면에서 바깥으로 뻗은 가시
         sm = make_material(f'{species_id}_spine', color=sp.get('spineColor', '#d8cba4'), rough=0.6)

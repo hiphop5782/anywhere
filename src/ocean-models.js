@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=338';
+import { LITE, oceanTexture } from './ocean-textures.js?v=339';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -193,6 +193,8 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
   const swim = fx.swim || 0;
   const swimY = fx.swimAxis === 'y' ? 1 : 0;
   const detail = DETAIL[fx.detail] || 0;
+  // 물속에서는 살갗이 번들거리지 않음(공기 중보다 반사가 훨씬 약함). 은빛 비늘(금속성)과 눈은 그대로
+  if (detail === 4 && mat.metalness < 0.2 && !/iris|pupil|eye/.test(mat.name)) mat.roughness = Math.max(mat.roughness, 0.52);
   const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n#define OCEAN_NEAR ${OCEAN_NEAR}\n#define OCEAN_ANCHOR ${fx.anchor ? 1 : 0}\n#define OCEAN_FACE ${fx.face ? 1 : 0}\n#define OCEAN_CRUST ${fx.fresh ? 'vec3(0.24, 0.19, 0.1)' : 'vec3(0.42, 0.2, 0.24)'}\n`;
   const flags = head + `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n#define OCEAN_STYLE ${style}\n`;
   mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}-${!!fx.anchor}-${!!fx.face}-${!!fx.fresh}-${style}`;
@@ -592,7 +594,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 11;
+const GLB_VERSION = 12;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -1347,7 +1349,9 @@ function buildOctopus() {
   const rig = glbRig('octopus');
   if (rig) {
     const { group, parts: p } = rig;
-    const mats = meshMaterials(group);
+    const mats = meshMaterials(group); // 눈·눈꺼풀은 제 색을 지킴
+    const bases = mats.map((m) => m.color.clone());
+    const camo = mats.map((m) => !/iris|pupil/.test(m.name));
     // 다리마다 꼭짓점을 휘게 함: 몸에서 멀수록(u) 많이 휘고, 끝은 돌돌 말림. 걸을 땐 다리가 차례로 들렸다 놓임
     const arms = [];
     for (let i = 0; i < 8; i++) {
@@ -1383,7 +1387,7 @@ function buildOctopus() {
         // 바위 색으로 몸 색을 바꿨다가 돌아옴. 겁나면 감쪽같이 변하며 바위에 납작 붙음
         const shy = this.shy;
         const k = Math.max(THREE.MathUtils.smoothstep(Math.sin(t * 0.25), 0.4, 0.95) * 0.5, shy);
-        for (const m of mats) m.color.lerpColors(white, sand, k);
+        mats.forEach((m, i) => { if (camo[i]) m.color.copy(white).lerp(sand, k).multiply(bases[i]); });
         // 숨 쉴 때마다 외투막이 부풀었다 줄어듦. 걸을 땐 머리를 살짝 들고 흔듦
         const puff = 1 + Math.sin(t * 1.4) * 0.05 * (1 - shy * 0.7);
         p.body.scale.set(puff * (1 + shy * 0.18), puff * (1 - shy * 0.42) * (1 + walk * 0.06), puff * (1 + shy * 0.18));
@@ -1846,6 +1850,26 @@ function buildOtter() {
     }
   };
 }
+
+// 청소놀래기: 가늘고 긴 몸, 코끝에서 꼬리로 갈수록 넓어지는 검은 띠, 뒤로 갈수록 파란 몸빛
+export const cleanerWrasseGeo = () => fishGeo({
+  len: 0.2,
+  height: 0.036,
+  width: 0.022,
+  taper: 0.55,
+  snout: 0.3,
+  tailH: 0.042,
+  dorsal: 0.014,
+  pectoral: 0.022,
+  eye: 0.13,
+  finColor: '#3f86e8',
+  tailColor: '#16305e',
+  colorAt: (u, y, t) => {
+    const band = 0.12 + 0.36 * THREE.MathUtils.smoothstep(t, -1, 0.9);
+    if (Math.abs(y - 0.12) < band) return '#10151d';
+    return new THREE.Color(y < 0 ? '#f4f1dc' : '#d9e9f5').lerp(new THREE.Color('#2f7fe6'), THREE.MathUtils.smoothstep(t, -0.4, 0.8));
+  }
+});
 
 export function urchinGeo(color = '#4c1d95', spines = 70) {
   const parts = [paint(ball(12, 8), color, { scale: [0.07, 0.055, 0.07] })];
@@ -2969,11 +2993,46 @@ function buildMittenCrab() {
 }
 // 크릴: 분홍빛으로 비치는 작은 새우 떼
 function buildKrill() {
-  const parts = [paint(tube([[0, 0.004, -0.03], [0, 0.007, -0.012], [0, 0.004, 0.012], [0, -0.004, 0.03]], 0.0055, 7, 6), '#f3a48e')];
-  parts.push(paint(finGeo([[0, 0.028], [0.008, 0.042], [-0.008, 0.042]], 0.001), '#ef7f68', { pos: [0, -0.004, 0] }));
-  parts.push(paint(new THREE.BoxGeometry(0.004, 0.012, 0.03), '#f7cdb8', { pos: [0, -0.005, -0.002] }));
-  parts.push(...eyes(0.004, 0.008, -0.031, 0.0032));
-  for (const s of [-1, 1]) parts.push(paint(tube([[s * 0.002, 0.007, -0.03], [s * 0.012, 0.014, -0.055]], 0.0006, 2, 3), '#ffd9c6'));
+  // 새우처럼 휜 몸: 머리가슴 갑각 → 마디진 배 → 꼬리부채, 크고 검은 눈, 가슴다리 바구니
+  const pts = [[0, 0.004, -0.034], [0, 0.006, -0.016], [0, 0.004, 0.006], [0, -0.003, 0.026], [0, -0.011, 0.04]];
+  const spine = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+  const body = new THREE.TubeGeometry(spine, 16, 0.0062, 6);
+  const pos = body.attributes.position;
+  const uv = body.attributes.uv;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const k = uv.getX(i);
+    const c = spine.getPointAt(k);
+    const shell = k < 0.42;
+    const r = shell ? 0.35 + 0.75 * Math.sin(Math.min(1, k / 0.26) * Math.PI / 2) : (0.98 - (k - 0.42) * 1.25) * (1 + 0.1 * Math.cos((k - 0.42) * 65));
+    v.fromBufferAttribute(pos, i).sub(c).multiplyScalar(Math.max(0.12, r));
+    v.x *= 0.8;
+    pos.setXYZ(i, c.x + v.x, c.y + v.y, c.z + v.z);
+  }
+  body.computeVertexNormals();
+  const parts = [paintBy(body, (x, y, z) => (z < -0.004 && y > 0.004 ? '#e0674f' : Math.sin(z * 900) > 0.55 ? '#d9583f' : y < 0 && z < 0.01 ? '#f6d3bf' : '#f0a08a'))];
+  const limb = (a, b, w, color) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([a[0], a[1], a[2] - w, ...b, a[0], a[1], a[2] + w, a[0], a[1], a[2] + w, ...b, a[0], a[1], a[2] - w], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
+    g.setIndex([0, 1, 2, 3, 4, 5]);
+    g.computeVertexNormals();
+    return paint(g, color);
+  };
+  for (const s of [-1, 1]) {
+    parts.push(paint(ball(8, 5), '#0a0c12', { pos: [s * 0.0048, 0.0062, -0.0335], scale: [0.0034, 0.0034, 0.0034] }));
+    for (let i = 0; i < 6; i++) { // 앞으로 모은 가슴다리
+      const z = -0.022 + i * 0.0036;
+      parts.push(limb([s * 0.003, 0.001, z], [s * 0.0045, -0.0075, z - 0.004], 0.0007, '#f3b7a0'), limb([s * 0.0045, -0.0072, z - 0.004], [s * 0.002, -0.0125, z - 0.013], 0.0005, '#f8d8c8'));
+    }
+    for (let i = 0; i < 4; i++) { // 배다리
+      const z = 0.006 + i * 0.0062;
+      const y = 0 - i * 0.0026;
+      parts.push(limb([s * 0.002, y, z], [s * 0.0035, y - 0.0085, z + 0.004], 0.0016, '#ee8a72'));
+    }
+    parts.push(limb([s * 0.001, -0.0105, 0.038], [s * 0.0075, -0.0165, 0.053], 0.0022, '#e0674f'), limb([0, -0.0105, 0.039], [s * 0.002, -0.018, 0.055], 0.002, '#ee8a72'));
+    parts.push(limb([s * 0.0018, 0.0055, -0.034], [s * 0.013, 0.013, -0.062], 0.0005, '#ffd9c6'), limb([s * 0.0018, 0.004, -0.034], [s * 0.008, -0.001, -0.056], 0.0005, '#ffd9c6'));
+  }
   return buildSchool(mergeParts(parts), LITE ? 240 : 480, { spread: [3.4, 1.5, 3.4], len: 0.075, freq: 9, amp: 0.004, scale: [1, 1.5], swirl: 0.22, mat: fishMat({ roughness: 0.35 }) });
 }
 // 남극바다거미: 작은 몸통에 길고 마디진 다리 여덟

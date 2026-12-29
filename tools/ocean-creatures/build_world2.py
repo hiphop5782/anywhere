@@ -13,39 +13,13 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_creatures as B  # noqa: E402
 from build_creatures import (  # noqa: E402
-    F, C, fbm, mix, smooth, clear_scene, tex, mt, up_of, cells_pattern, random_centers, loft, sphere, cone, fin,
+    F, C, fbm, mix, smooth, clear_scene, tex, mt, up_of, cells_pattern, random_centers, loft, sphere, cone, fin, whiskers,
     eye, join, pivot, export, finish, deform, planar_uv, ray_common)
 
 B.BUILDERS.clear()
 species = B.species
 fin_simple = F.fin_simple
 TAIL_FORK, TAIL_ROUND, TAIL_SQUARE = F.TAIL_FORK, F.TAIL_ROUND, F.TAIL_SQUARE
-
-
-def fin(name, pts, mat, th=0.01, slot=0, cuts=2):
-    """둥근 외곽선 + 가장자리로 갈수록 얇아지는 지느러미 (첫 점~마지막 점이 몸에 붙는 뿌리)."""
-    P = F.resample([tuple(p) for p in pts], 22)
-    o = B.fin(name, [tuple(p) for p in P], mat, th, slot, 1)
-    a = P[0]
-    nrm = np.zeros(3)
-    for i in range(1, len(P) - 1):
-        nrm += np.cross(P[i] - a, P[i + 1] - a)
-    nrm /= np.linalg.norm(nrm) + 1e-9
-    seg = P[1:] - P[:-1]
-    ll = (seg ** 2).sum(1) + 1e-12
-    size = np.linalg.norm(P - a, axis=1).max()
-    for v in o.data.vertices:
-        p = np.array(v.co[:])
-        h = float(np.dot(p - a, nrm))
-        q = p - nrm * h
-        t = np.clip(((q - P[:-1]) * seg).sum(1) / ll, 0, 1)
-        d = np.linalg.norm(q - (P[:-1] + seg * t[:, None]), axis=1).min()
-        k = 0.12 + 0.88 * min(1.0, d / (size * 0.16)) ** 0.6
-        # 뿌리는 두께를 그대로 둠
-        r = np.linalg.norm(q - (P[0] + P[-1]) / 2)
-        k = max(k, 1 - r / (size * 0.35))
-        v.co = q + nrm * h * k
-    return o
 
 
 MID = dict(ring=20, stations=24, cuts=1, eyeseg=(10, 8), school=True, tex=256)
@@ -149,7 +123,7 @@ FISH = {
     'catfish': dict(len=0.85, H=0.065, W=0.075, peak=0.2, ped=0.2, nose=1.1, belly=0.95, mouth=0.012, eye=0.06, eyeK=0.075,
                     dorsal=[(0.3, 0), (0.32, 0.05), (0.36, 0.045), (0.37, 0)], anal=[(0.42, 0), (0.46, 0.05), (0.9, 0.045), (0.95, 0)],
                     tail=TAIL_ROUND, tailk=0.6, pect=(0.22, 0.08, 0.9), body=catfish_body, fin=fin_simple('#3a3a26', '#24240f', 0.9), tex=1024,
-                    iris='#6a5a20', rough=0.22, barbels=[(0.015, 0.25, 0.26), (0.03, -0.55, 0.09)], barbelColor='#33321f'),
+                    iris='#6a5a20', rough=0.4, barbels=[(0.015, 0.25, 0.26), (0.03, -0.55, 0.09)], barbelColor='#33321f'),
     'palechub': dict(len=0.16, H=0.021, W=0.011, peak=0.38, ped=0.24, nose=0.55, belly=1.0, mouth=0.0, eye=0.2, eyeK=0.1,
                      dorsal=[(0.42, 0), (0.45, 0.09), (0.55, 0.06), (0.57, 0)], anal=[(0.58, 0), (0.62, 0.13), (0.76, 0.12), (0.8, 0)], tail=TAIL_FORK,
                      pect=(0.27, 0.022, 0.4), body=chub_body, fin=fin_simple('#f0a070', '#c84a3a', 0.8), metal=0.35, rough=0.28, iris='#c83a2a', **MID),
@@ -176,6 +150,12 @@ FISH = {
                           dorsal=[(0.42, 0), (0.46, 0.1), (0.55, 0.05), (0.57, 0)], anal=[(0.6, 0), (0.63, 0.08), (0.8, 0.04), (0.84, 0)],
                           tail=TAIL_FORK, pect=(0.3, 0.012, 0.4), body=tetra_body, fin=fin_simple('#cfc8b4', '#e0dcd0', 0.6), iris='#1a1a1a', **F.LOW),
 }
+
+
+FISH['elephantfish'].update(trunk=0.085, trunkColor='#6b6058', H=0.066, eye=0.07)
+FISH['catfish'].update(noscale=True)
+FISH['icefish'].update(noscale=True, eye=0.24)
+FISH['cardinaltetra'].update(eye=0.24)
 
 
 # ================================================================ 남극
@@ -235,7 +215,7 @@ def build_weddellseal():
     finish(nose, dark)
     hind = [fin(f'hind{s}', [(s * 0.04, -1.32, 0.0), (s * 0.2, -1.72, 0.03), (s * 0.13, -1.8, 0.02), (s * 0.02, -1.5, 0.0)], flip, 0.04, 0, 2) for s in (-1, 1)]
     eyes = eye('eyeR', (0.11, 1.3, 0.1), 0.036, '#0b0b0b', (1, 0.5, 0.3)) + eye('eyeL', (-0.11, 1.3, 0.1), 0.036, '#0b0b0b', (-1, 0.5, 0.3))
-    parts = [join([body, nose, *hind, *eyes], 'body')]
+    parts = [join([body, nose, *hind, *eyes, *whiskers(0.05, 1.42, 0.0, 0.13)], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
         f = fin(f'flip{nm}', [(s * 0.32, 0.68, -0.22), (s * 0.6, 0.45, -0.32), (s * 0.58, 0.34, -0.32), (s * 0.34, 0.46, -0.24)], flip, 0.045, 0, 2)
         parts.append(pivot(f, (s * 0.34, 0.58, -0.22)))
@@ -252,7 +232,7 @@ def build_orca():
         # 옆구리로 뻗은 하얀 물결 무늬, 눈 뒤 하얀 점, 등지느러미 뒤 회색 안장
         flank = ((K - 0.68 - (0.8 - x) * 0.2) / 0.07) ** 2 + ((x - 0.7) / 0.17) ** 2
         col = mix(col, white, smooth(1.1, 0.9, flank))
-        patch = ((K - 0.135 - (0.53 - x) * 0.12) / 0.036) ** 2 + ((x - 0.52) / 0.07) ** 2
+        patch = ((K - 0.168 - (0.42 - x) * 0.12) / 0.04) ** 2 + ((x - 0.42) / 0.065) ** 2
         col = mix(col, white, smooth(1.1, 0.9, patch))
         saddle = ((K - 0.55) / 0.07) ** 2 + ((x - 0.16) / 0.2) ** 2
         return mix(col, C('#8b949d'), smooth(1.2, 0.6, saddle) * 0.75)
@@ -267,7 +247,7 @@ def build_orca():
     dorsal = fin('dorsal', [(0, 0.55, 0.62), (0, 0.18, 1.3), (0, -0.12, 1.72), (0, -0.2, 1.66), (0, -0.18, 1.2), (0, -0.4, 0.58)], finm, 0.09, 0, 2)
     fl = fin('fluke', [(0, -2.25, 0), (0.95, -2.65, 0), (1.05, -2.86, 0), (0.2, -2.74, 0), (0, -2.66, 0), (-0.2, -2.74, 0), (-1.05, -2.86, 0), (-0.95, -2.65, 0)], finm, 0.08, 0, 2)
     pects = [fin(f'pect{s}', [(s * 0.45, 1.45, -0.4), (s * 0.95, 1.2, -0.62), (s * 1.18, 0.75, -0.7), (s * 0.95, 0.55, -0.68), (s * 0.5, 0.95, -0.46)], finm, 0.08, 0, 2) for s in (-1, 1)]
-    eyes = eye('eyeR', (0.43, 2.2, 0.0), 0.035, '#1c1712', (1, 0.2, 0)) + eye('eyeL', (-0.43, 2.2, 0.0), 0.035, '#1c1712', (-1, 0.2, 0))
+    eyes = eye('eyeR', (0.43, 2.27, -0.05), 0.032, '#1c1712', (1, 0.2, 0)) + eye('eyeL', (-0.43, 2.27, -0.05), 0.032, '#1c1712', (-1, 0.2, 0))
     export('orca', [join([body, dorsal, fl, *pects, *eyes], 'body')])
 
 
@@ -283,7 +263,7 @@ def build_riverotter():
     def fur(U, K, N):
         up = up_of(U)
         col = mix(C('#5a3f2a'), C('#3d2919'), N)
-        col = col * (0.86 + 0.24 * (np.sin(K * 260 + N * 26 + U * 30) * 0.5 + 0.5)[..., None])
+        col = col * (0.86 + 0.24 * fbm(K.shape[0], K.shape[1], (90, 26), seed=6)[..., None])
         return mix(col, C('#c9b294'), smooth(-0.3, -0.75, up) * smooth(0.7, 0.45, K) * 0.85)
     fm = mt('riverotter_fur', tex('riverotter_fur', fur, 1024, seed=84), rough=0.8)
     dark = mt('riverotter_dark', col='#1d130c', rough=0.5)
@@ -297,11 +277,11 @@ def build_riverotter():
     finish(muz, pale)
     nose = sphere('nose', (0, 0.632, 0.012), (0.018, 0.012, 0.012), 10, 8)
     finish(nose, dark)
-    ears = [sphere(f'ear{s}', (s * 0.068, 0.47, 0.058), (0.016, 0.01, 0.016), 10, 8) for s in (-1, 1)]
+    ears = [sphere(f'ear{s}', (s * 0.066, 0.47, 0.056), (0.02, 0.009, 0.02), 10, 8) for s in (-1, 1)]
     for e in ears:
         finish(e, fm)
     eyes = eye('eyeR', (0.045, 0.572, 0.036), 0.011, '#0b0b0b', (0.7, 0.5, 0.4)) + eye('eyeL', (-0.045, 0.572, 0.036), 0.011, '#0b0b0b', (-0.7, 0.5, 0.4))
-    parts = [join([body, muz, nose, *ears, *eyes], 'body')]
+    parts = [join([body, muz, nose, *ears, *eyes, *whiskers(0.03, 0.605, -0.01, 0.06)], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
         parts.append(web_foot(f'legF{nm}', s, (s * 0.075, 0.24, -0.05), 0.12, 0.12, dark))
         parts.append(web_foot(f'legB{nm}', s, (s * 0.075, -0.3, -0.04), 0.13, 0.17, dark))
@@ -330,7 +310,7 @@ def build_softshell():
     neck = loft('neck', [(0, 0.19, 0), (0, 0.26, 0.012), (0, 0.32, 0.028), (0, 0.365, 0.034), (0, 0.395, 0.03), (0, 0.418, 0.028)],
                 [(0.045, 0.03, 0.03), (0.036, 0.028, 0.028), (0.036, 0.029, 0.027), (0.028, 0.023, 0.02), (0.011, 0.01, 0.009), (0.008, 0.007, 0.007)], 18)
     finish(neck, skin, sub=1)
-    eyes = eye('eyeR', (0.022, 0.362, 0.05), 0.0085, '#b0a040', (0.7, 0.3, 0.6)) + eye('eyeL', (-0.022, 0.362, 0.05), 0.0085, '#b0a040', (-0.7, 0.3, 0.6))
+    eyes = eye('eyeR', (0.022, 0.362, 0.05), 0.0085, '#b0a040', (0.7, 0.3, 0.6), lid='#5a5f48') + eye('eyeL', (-0.022, 0.362, 0.05), 0.0085, '#b0a040', (-0.7, 0.3, 0.6), lid='#5a5f48')
     tail = cone('tail', (0, -0.21, -0.005), (0, -0.29, -0.01), 0.018, 0.003, 8)
     finish(tail, skin)
     parts = [join([s0, neck, tail, *eyes], 'body')]
@@ -346,19 +326,20 @@ def build_hippo():
         up = up_of(U)
         col = mix(C('#c08a80'), mix(C('#75635f'), C('#54474a'), smooth(0.0, 0.9, up)), smooth(-0.75, -0.1, up))
         col = mix(col, C('#a8766c'), smooth(0.6, 0.8, N) * 0.35)
-        fold = smooth(0.2, 0.0, np.abs(np.sin(K * 60 + np.sin(U * 12) * 2))) * smooth(0.28, 0.32, K) * smooth(0.42, 0.36, K)
-        return mix(col, C('#3d3234'), fold * 0.22) * (0.9 + 0.2 * N[..., None])
+        return col * (0.9 + 0.2 * N[..., None])
 
     def headskin(U, K, N):
         up = up_of(U)
         col = mix(C('#cf9a8c'), mix(C('#7d6864'), C('#5a4c4e'), smooth(0.2, 0.9, up)), smooth(-0.35, 0.2, up))
+        neck = mix(C('#c08a80'), mix(C('#75635f'), C('#54474a'), smooth(0.0, 0.9, up)), smooth(-0.75, -0.1, up))
+        col = mix(neck, col, smooth(0.12, 0.5, K))
         return col * (0.9 + 0.2 * N[..., None])
     skin = mt('hippo_skin', tex('hippo_skin', hide, 1024, seed=87), rough=0.45, spec=0.5)
     hm = mt('hippo_head', tex('hippo_head', headskin, 512, seed=88), rough=0.45, spec=0.5)
     dark = mt('hippo_dark', col='#2a2224', rough=0.5)
     pink = mt('hippo_pink', col='#c78f84', rough=0.55)
-    ys = [1.16, 0.92, 0.6, 0.25, -0.15, -0.6, -0.95, -1.18, -1.28]
-    sec = [(0.27, 0.27, 0.26), (0.41, 0.4, 0.41), (0.56, 0.5, 0.54), (0.66, 0.56, 0.62), (0.7, 0.58, 0.66), (0.66, 0.58, 0.58), (0.52, 0.5, 0.44), (0.28, 0.28, 0.24), (0.08, 0.08, 0.07)]
+    ys = [1.2, 0.92, 0.6, 0.25, -0.15, -0.6, -0.95, -1.18, -1.28]
+    sec = [(0.2, 0.18, 0.18), (0.41, 0.4, 0.41), (0.56, 0.5, 0.54), (0.66, 0.56, 0.62), (0.7, 0.58, 0.66), (0.66, 0.58, 0.58), (0.52, 0.5, 0.44), (0.28, 0.28, 0.24), (0.08, 0.08, 0.07)]
     body = loft('torso', [(0, y, 0.02 if y > 0.7 else 0.06) for y in ys], sec, 36, nexp=2.2)
     finish(body, skin, sub=1)
     # 머리: 좁은 눈 자리 → 네모지고 넓은 주둥이
@@ -433,7 +414,7 @@ def build_crocodile():
         finish(brow, skin)
         nos = sphere(f'nos{s}', (s * 0.03, 1.56, 0.025), (0.02, 0.026, 0.016), 10, 8)
         finish(nos, dark)
-        bits += [brow, nos] + eye(f'eye{s}', (s * 0.1, 0.99, 0.122), 0.026, '#c8a820', (s, 0.25, 0.35), (0.25, 0.4, 0.62))
+        bits += [brow, nos] + eye(f'eye{s}', (s * 0.1, 0.99, 0.122), 0.026, '#c8a820', (s, 0.25, 0.35), pupil='v')
     parts = [join([body, *bits], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
         for fy, tag, k in ((0.42, 'F', 1), (-0.35, 'B', 1.25)):

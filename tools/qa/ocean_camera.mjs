@@ -26,7 +26,7 @@ window.requestAnimationFrame=(f)=>{if(virt===null)return raf((t)=>virt===null?f(
 performance.now=()=>virt===null?now():virt;
 window.__step=(dt)=>{if(virt===null)virt=now();virt+=dt*1000;const c=q;q=[];for(const[,f]of c)f(virt)};window.__reseed=()=>{s=${SEED}}})()`;
 async function run(site, i) {
-  const port = 9400 + i + Math.floor(Math.random() * 300), dir = path.join(os.tmpdir(), `ocam-slot${i ? 1 : 0}`);
+  const port = 9400 + i + Math.floor(Math.random() * 300), dir = path.join(os.tmpdir(), `ocam-slot${opt('slot', '')}${i ? 1 : 0}`);
   const ch = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, '--window-size=1280,720', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' });
   try {
     let tab; for (let k = 0; k < 60 && !tab; k++) { await sleep(250); try { tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {} }

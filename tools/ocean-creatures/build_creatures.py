@@ -297,9 +297,30 @@ def mat_by(obj, fn):
 
 
 def fin(name, pts, mat, th=0.01, slot=0, cuts=2):
-    o = fin_object(name, [tuple(p) for p in pts], slot, th, cuts)
+    """둥근 외곽선 + 가장자리로 갈수록 얇아지는 지느러미 (첫 점~마지막 점이 몸에 붙는 뿌리)."""
+    P = F.resample([tuple(p) for p in pts], max(22, len(pts) * 3))
+    o = fin_object(name, [tuple(p) for p in P], slot, th * 1.3, 1)
     apply_mods(o)
     o.data.materials.append(mat)
+    a = P[0]
+    nrm = np.zeros(3)
+    for i in range(1, len(P) - 1):
+        nrm += np.cross(P[i] - a, P[i + 1] - a)
+    nrm /= np.linalg.norm(nrm) + 1e-9
+    seg = P[1:] - P[:-1]
+    ll = (seg ** 2).sum(1) + 1e-12
+    size = np.linalg.norm(P - a, axis=1).max()
+    for v in o.data.vertices:
+        p = np.array(v.co[:])
+        h = float(np.dot(p - a, nrm))
+        q = p - nrm * h
+        t = np.clip(((q - P[:-1]) * seg).sum(1) / ll, 0, 1)
+        d = np.linalg.norm(q - (P[:-1] + seg * t[:, None]), axis=1).min()
+        k = 0.12 + 0.88 * min(1.0, d / (size * 0.16)) ** 0.6
+        # 뿌리는 두께를 그대로 둠
+        rr = np.linalg.norm(q - (P[0] + P[-1]) / 2)
+        k = max(k, 1 - rr / (size * 0.35))
+        v.co = q + nrm * h * k
     for p in o.data.polygons:
         p.use_smooth = True
     return o
@@ -309,18 +330,75 @@ def fin_tex(name, fn):
     return F.fin_texture({'fin': fn}, name)
 
 
-def eye(name, loc, r, iris='#1b1b1b', out=(1, 0, 0), pupil_shape=(0.55, 0.55, 0.55), mats=None):
-    """눈: 홍채 공 + 바깥쪽으로 살짝 나온 동공."""
+PUPILS = {
+    'h': [(-0.62, 0.03), (0, -0.05), (0.62, 0.03)],                                  # 문어: 가로로 긴 눈동자
+    'v': [(0, -0.72), (0, 0), (0, 0.72)],                                            # 악어: 세로로 가는 눈동자
+    'w': [(-0.7, 0.3), (-0.5, -0.12), (-0.25, -0.2), (0, 0.1), (0.25, -0.2), (0.5, -0.12), (0.7, 0.3)],  # 갑오징어: W 자
+}
+
+
+def eye(name, loc, r, iris='#1b1b1b', out=(1, 0, 0), pupil_shape=(0.55, 0.55, 0.55), mats=None, flush=True, pupil=None, lid='#15110e'):
+    """눈. flush 면 이미 만든 몸 표면을 찾아 거기에 얕게 박고 눈꺼풀 테를 두름. 아니면 튀어나온 공(게·가오리)."""
     mi, mp = mats or (mt(f'{name}_iris', col=iris, rough=0.15, spec=0.8), mt(f'{name}_pupil', col='#030405', rough=0.05, spec=1.0))
-    e = sphere(name, loc, (r, r, r), 14, 10)
-    e.data.materials.append(mi)
     o = Vector(out).normalized()
-    p = sphere(name + 'p', Vector(loc) + o * r * 0.55, (r * pupil_shape[0], r * pupil_shape[1], r * pupil_shape[2]), 12, 8)
-    p.data.materials.append(mp)
-    for x in (e, p):
+    hit = False
+    if flush:
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        hit, p, n, *_ = bpy.context.scene.ray_cast(dg, Vector(loc) + o * r * 5, -o, distance=r * 14)
+    objs = []
+    if hit:
+        n = (n.normalized() * 0.75 + o * 0.25).normalized()
+        rot = Vector((0, 0, 1)).rotation_difference(n).to_euler()
+        if lid:
+            ld = sphere(name + 'lid', p - n * r * 0.06, (r * 1.32, r * 1.32, r * 0.3), 16, 8, rot)
+            ld.data.materials.append(mt(f'{name}_lid', col=lid, rough=0.55))
+            objs.append(ld)
+        th, c = r * 0.5, p + n * r * 0.02
+        e = sphere(name, c, (r, r, th), 16, 10, rot)
+        e.data.materials.append(mi)
+        objs.append(e)
+        if pupil:
+            t1 = Vector((0, 0, 1)).cross(n).normalized()
+            t2 = n.cross(t1)
+            pts = [c + t1 * q[0] * r + t2 * q[1] * r + n * (th * math.sqrt(max(0.05, 1 - q[0] ** 2 - q[1] ** 2)) - r * 0.02) for q in catmull([(a, b, 0) for a, b in PUPILS[pupil]], 13)]
+            pw = r * (0.13 if pupil == 'w' else 0.19)
+            pp = loft(name + 'p', pts, [(pw * (0.45 + 0.55 * math.sin(math.pi * (i + 0.5) / 13)), r * 0.07, r * 0.07) for i in range(13)], 6, ref_up=tuple(n))
+        else:
+            pp = sphere(name + 'p', c + n * th * 0.68, (r * 0.62, r * 0.62, th * 0.4), 12, 8, rot)
+        pp.data.materials.append(mp)
+        objs.append(pp)
+    else:
+        e = sphere(name, loc, (r, r, r), 14, 10)
+        e.data.materials.append(mi)
+        pp = sphere(name + 'p', Vector(loc) + o * r * 0.55, (r * pupil_shape[0], r * pupil_shape[1], r * pupil_shape[2]), 12, 8)
+        pp.data.materials.append(mp)
+        objs += [e, pp]
+    for x in objs:
         for poly in x.data.polygons:
             poly.use_smooth = True
-    return [e, p]
+    return objs
+
+
+def whiskers(x, y, z, ln, n=6, col='#d9d0c0'):
+    """주둥이 양옆 수염."""
+    m = mt('whisker', col=col, rough=0.5)
+    out = []
+    for s in (-1, 1):
+        for i in range(n):
+            a = (i % 3 - 1) * 0.35
+            b = Vector((s * x * 0.7, y - (i // 3) * x * 0.35, z + (i % 3 - 1) * x * 0.22))
+            w = cone(f'wh{s}{i}', b, b + Vector((s * ln * 0.8, -ln * (0.25 + 0.2 * (i // 3)), ln * (a * 0.6 - 0.25))), ln * 0.011, ln * 0.002, 3)
+            w.data.materials.append(m)
+            out.append(w)
+    return out
+
+
+def top_z(x, y):
+    """지금까지 만든 몸의 (x, y) 자리 윗면 높이."""
+    bpy.context.view_layer.update()
+    hit, p, *_ = bpy.context.scene.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((x, y, 50)), Vector((0, 0, -1)))
+    return p.z if hit else 0.0
 
 
 def join(objs, name):
@@ -504,7 +582,7 @@ def build_manta():
 
 
 # ---------------------------------------------------------------- 가오리 3종
-def ray_common(sid, S, y_front, y_back, th, top_fn, bot_col, tail_len, tail_col, round_=False, head=None, stripe=None):
+def ray_common(sid, S, y_front, y_back, th, top_fn, bot_col, tail_len, tail_col, round_=False, head=None, stripe=None, side_eye=None):
     disc = ray_disc('disc', S, y_front, y_back, lambda s, v: th * (1 - s * s) ** (1.4 if round_ else 2.2) + th * 0.12 * (1 - s * s),
                     lambda s, v: th * 0.45 * (1 - s * s) ** 1.6)
     ys = [y_front(0), y_back(0)]
@@ -523,7 +601,14 @@ def ray_common(sid, S, y_front, y_back, th, top_fn, bot_col, tail_len, tail_col,
     ex = 0.13 * S if round_ else 0.11 * S
     ey = ys[0] - (ys[0] - ys[1]) * 0.25
     ez = th * 1.3
-    parts += eye('eyeR', (ex, ey, ez), 0.05 * S * (0.6 if not round_ else 1), '#3a2a10', (0.3, 0, 1)) + eye('eyeL', (-ex, ey, ez), 0.05 * S * (0.6 if not round_ else 1), '#3a2a10', (-0.3, 0, 1))
+    if side_eye:  # 매가오리류: 머리 양옆에 박힌 눈
+        x, y, z, rr = side_eye
+        for s, nm in ((1, 'R'), (-1, 'L')):
+            parts += eye(f'eye{nm}', (s * x, y, z), rr, '#2a2018', (s, 0.25, 0.2))
+        export(sid, [join(parts, 'body')])
+        return
+    kw = dict(flush=True, lid='#5b4a30')
+    parts += eye('eyeR', (ex, ey, ez), 0.05 * S * (0.6 if not round_ else 1), '#3a2a10', (0.3, 0, 1), **kw) + eye('eyeL', (-ex, ey, ez), 0.05 * S * (0.6 if not round_ else 1), '#3a2a10', (-0.3, 0, 1), **kw)
     export(sid, [join(parts, 'body')])
 
 
@@ -568,7 +653,7 @@ def build_stingray():
         lid = sphere(f'lid{nm}', (ex, ey, ez - 0.002), (0.024, 0.03, 0.016), 14, 10)
         lid.data.materials.append(skin)
         parts.append(lid)
-        parts += eye(f'eye{nm}', (ex, ey + 0.002, ez + 0.009), 0.016, '#d8b04a', (sx * 0.55, 0.35, 0.75), pupil_shape=(0.45, 0.62, 0.45))
+        parts += eye(f'eye{nm}', (ex, ey + 0.002, ez + 0.009), 0.016, '#d8b04a', (sx * 0.55, 0.35, 0.75), pupil_shape=(0.45, 0.62, 0.45), flush=False)
         sy = ey - 0.05
         hole = sphere(f'spiracle{nm}', (sx * 0.058, sy, surf_z(sx * 0.058, sy) + 0.001), (0.011, 0.015, 0.004), 12, 8)
         hole.data.materials.append(mt(f'spiracle{nm}_m', col='#2b1d10', rough=0.7))
@@ -604,9 +689,13 @@ def build_eagleray():
         return mix(col, C('#f2f5f8'), smooth(0.016, 0.009, d1))
 
     def head():
-        h = loft('head', [(0, 0.52, 0.02), (0, 0.68, 0.0), (0, 0.8, -0.02)], [(0.12, 0.08, 0.06), (0.09, 0.05, 0.04), (0.04, 0.02, 0.02)], 16)
-        return finish(h, mt('eagle_head', col='#232c3d', rough=0.5), sub=1)
-    ray_common('eagleray', 1.2, lambda s: 0.5 - 0.85 * abs(s) ** 1.1, lambda s: -0.62 + 0.3 * abs(s) ** 0.7, 0.12, top, '#f4f6f8', 2.6, '#1c2433', head=head)
+        # 몸 가운데에서 이어져 나온 두툼한 머리 + 납작한 오리부리 주둥이
+        h = loft('head', [(0, -0.05, 0.03), (0, 0.2, 0.035), (0, 0.4, 0.03), (0, 0.54, 0.015), (0, 0.64, -0.01), (0, 0.74, -0.025), (0, 0.8, -0.03)],
+                 [(0.1, 0.06, 0.05), (0.17, 0.1, 0.07), (0.165, 0.1, 0.075), (0.135, 0.075, 0.065), (0.11, 0.045, 0.04), (0.085, 0.026, 0.024), (0.035, 0.012, 0.012)], 20)
+        def hs(U, K, N):
+            return mix(C('#f0f3f6'), mix(C('#1c2433'), C('#2b3448'), N), smooth(-0.35, -0.1, up_of(U)))
+        return finish(h, mt('eagle_head', tex('eagle_head', hs, 256, seed=33), rough=0.5), sub=1)
+    ray_common('eagleray', 1.2, lambda s: 0.5 - 0.85 * abs(s) ** 1.1, lambda s: -0.62 + 0.3 * abs(s) ** 0.7, 0.12, top, '#f4f6f8', 2.6, '#1c2433', head=head, side_eye=(0.16, 0.44, 0.05, 0.026))
 
 
 @species
@@ -616,9 +705,12 @@ def build_batray():
         return mix(C('#2e2924'), C('#463d33'), N) * (0.9 + 0.2 * (np.sin(U * 30 + K * 10) > 0.8)[..., None])
 
     def head():
-        h = sphere('head', (0, 0.3, 0.012), (0.15, 0.15, 0.055), 20, 12)
-        return finish(h, mt('bat_head', col='#2a2520', rough=0.6))
-    ray_common('batray', 0.75, lambda s: 0.42 - 0.62 * abs(s) ** 1.1, lambda s: -0.45 + 0.25 * abs(s) ** 0.7, 0.1, top, '#ece6dc', 1.2, '#2e2924', head=head)
+        h = loft('head', [(0, -0.02, 0.02), (0, 0.16, 0.03), (0, 0.3, 0.025), (0, 0.4, 0.012), (0, 0.47, 0.0), (0, 0.5, -0.005)],
+                 [(0.08, 0.05, 0.04), (0.125, 0.075, 0.055), (0.13, 0.08, 0.06), (0.115, 0.06, 0.05), (0.08, 0.035, 0.035), (0.03, 0.014, 0.014)], 20)
+        def hs(U, K, N):
+            return mix(C('#e8e2d8'), mix(C('#2e2924'), C('#463d33'), N), smooth(-0.35, -0.1, up_of(U)))
+        return finish(h, mt('bat_head', tex('bat_head', hs, 256, seed=34), rough=0.6), sub=1)
+    ray_common('batray', 0.75, lambda s: 0.42 - 0.62 * abs(s) ** 1.1, lambda s: -0.45 + 0.25 * abs(s) ** 0.7, 0.1, top, '#ece6dc', 1.2, '#2e2924', head=head, side_eye=(0.125, 0.3, 0.04, 0.02))
 
 
 # ---------------------------------------------------------------- 대왕조개
@@ -698,8 +790,15 @@ def build_octopus():
     for s in (1, -1):
         bump = sphere(f'lid{s}', (s * 0.13, 0.12, 0.28), (0.06, 0.06, 0.055), 14, 10)
         finish(bump, skin)
-        eyes += [bump] + eye(f'eye{s}', (s * 0.16, 0.13, 0.3), 0.032, '#d8b040', (s, 0.2, 0.3), (0.2, 0.62, 0.22))
-    body = pivot(join([mantle, head, *eyes], 'body'), (0, 0, 0.15))
+        eyes += [bump] + eye(f'eye{s}', (s * 0.16, 0.13, 0.3), 0.034, '#c9a24a', (s, 0.2, 0.3), pupil='h', lid='#7a3a28')
+    # 다리 사이를 잇는 얇은 막
+    def web_fn(u, v):
+        a = u * TAU + 0.2
+        rr = 0.06 + v * (0.3 + 0.09 * math.cos(8 * (a - 0.2)))
+        return (math.sin(a) * rr, math.cos(a) * rr, 0.17 - 0.13 * v ** 0.8 - 0.015 * (1 - math.cos(8 * (a - 0.2))) * v)
+    web = surface('web', 64, 8, web_fn, wrap_u=True)
+    finish(web, skin, solid=0.012)
+    body = pivot(join([mantle, head, *eyes, web], 'body'), (0, 0, 0.15))
     parts = [body]
     for i in range(8):
         a = (i / 8) * TAU + 0.2
@@ -707,10 +806,20 @@ def build_octopus():
         for k in range(14):
             t = k / 13
             r = 0.1 + t * 0.85
-            curl = smooth(0.6, 1.0, t) * 1.6
-            pts.append((math.sin(a + curl * 0.6) * r, math.cos(a + curl * 0.6) * r, 0.13 - min(t, 0.25) * 0.4 + smooth(0.7, 1, t) * 0.12))
-        secs = [(0.055 * (1 - t * 0.9), 0.045 * (1 - t * 0.9), 0.04 * (1 - t * 0.9)) for t in (k / 13 for k in range(14))]
-        arm = loft(f'arm{i}', catmull(pts, 26), [lerp_list(secs, j / 25) for j in range(26)], 10, caps=(False, True), ref_up=(0, 0, 1))
+            pts.append((0, 0, 0))
+        # 바깥으로 뻗다가 물결치고 끝은 안으로 돌돌 말림
+        turn = 1 if i % 3 else -1
+        x, y, th_ = math.sin(a) * 0.1, math.cos(a) * 0.1, a
+        pts = []
+        for k in range(26):
+            t = k / 25
+            pts.append((x, y, 0.13 - min(t, 0.25) * 0.4 + smooth(0.55, 1, t) * (0.05 + 0.05 * math.sin(i * 1.9))))
+            th_ += (0.11 * math.sin(t * 7 + i * 2.1) + turn * 0.42 * smooth(0.6, 1.0, t))
+            step = 0.036 * (1 - 0.45 * t)
+            x += math.sin(th_) * step
+            y += math.cos(th_) * step
+        secs = [(0.07 * (1 - t) ** 0.8 + 0.004, 0.06 * (1 - t) ** 0.8 + 0.003, 0.05 * (1 - t) ** 0.8 + 0.003) for t in (k / 13 for k in range(14))]
+        arm = loft(f'arm{i}', pts, [lerp_list(secs, j / 25) for j in range(26)], 12, caps=(False, True), ref_up=(0, 0, 1))
         finish(arm, arm_m)
         parts.append(pivot(arm, (0, 0, 0.12)))
     export('octopus', parts)
@@ -799,9 +908,9 @@ def build_dolphin():
     path = [(0, L / 2 - k * L * 0.94, (0.04 if k < 0.12 else 0) - (0.02 * k)) for k in ks]
     body = loft('torso', path, sec, 32)
     finish(body, skin, sub=1)
-    dorsal = fin('dorsal', [(0, 0.05, 0.28), (0, -0.12, 0.6), (0, -0.25, 0.62), (0, -0.2, 0.5), (0, -0.4, 0.22)], finm, 0.035, 0, 2)
+    dorsal = fin('dorsal', [(0, 0.12, 0.2), (0, -0.04, 0.4), (0, -0.2, 0.53), (0, -0.38, 0.6), (0, -0.34, 0.46), (0, -0.33, 0.34), (0, -0.42, 0.16)], finm, 0.04, 0, 2)
     fl = fin('fluke', [(0, -0.98, 0.0), (0.44, -1.2, 0.0), (0.4, -1.3, 0.0), (0.06, -1.22, 0), (0, -1.18, 0), (-0.06, -1.22, 0), (-0.4, -1.3, 0), (-0.44, -1.2, 0)], finm, 0.03, 0, 2)
-    pects = [fin(f'pect{s}', [(s * 0.2, 0.45, -0.15), (s * 0.5, 0.25, -0.3), (s * 0.48, 0.18, -0.31), (s * 0.2, 0.3, -0.2)], finm, 0.03, 0, 2) for s in (-1, 1)]
+    pects = [fin(f'pect{s}', [(s * 0.17, 0.5, -0.12), (s * 0.36, 0.4, -0.22), (s * 0.5, 0.22, -0.29), (s * 0.53, 0.08, -0.31), (s * 0.4, 0.16, -0.26), (s * 0.17, 0.28, -0.16)], finm, 0.035, 0, 2) for s in (-1, 1)]
     eyes = eye('eyeR', (0.17, 0.88, 0.02), 0.022, '#1a1410', (1, 0.1, 0)) + eye('eyeL', (-0.17, 0.88, 0.02), 0.022, '#1a1410', (-1, 0.1, 0))
     export('dolphin', [join([body, dorsal, fl, *pects, *eyes], 'body')])
 
@@ -849,22 +958,23 @@ def build_sealion():
     skin = mt('sealion_skin', tex('sealion_skin', sealion_tex, 512, seed=22), rough=0.32, spec=0.7)
     flip = mt('sealion_flip', col='#2f241d', rough=0.45)
     L = 1.9
-    ks = [0, 0.03, 0.08, 0.14, 0.22, 0.35, 0.5, 0.65, 0.8, 0.92, 1.0]
-    sec = [(0.02, 0.02, 0.02), (0.06, 0.06, 0.05), (0.1, 0.1, 0.09), (0.12, 0.13, 0.11), (0.14, 0.15, 0.15), (0.26, 0.27, 0.27),
-           (0.29, 0.3, 0.29), (0.24, 0.25, 0.24), (0.15, 0.15, 0.13), (0.08, 0.07, 0.06), (0.03, 0.03, 0.02)]
-    path = [(0, L / 2 - k * L, 0.04 * math.sin(k * 6) if k < 0.3 else 0) for k in ks]
+    # 짧은 주둥이 → 이마 → 굵은 목 → 떡 벌어진 가슴 → 홀쭉한 허리
+    ks = [0, 0.012, 0.035, 0.06, 0.085, 0.12, 0.17, 0.25, 0.36, 0.48, 0.62, 0.76, 0.9, 1.0]
+    sec = [(0.02, 0.02, 0.02), (0.045, 0.04, 0.04), (0.062, 0.05, 0.052), (0.078, 0.075, 0.062), (0.1, 0.1, 0.08), (0.115, 0.115, 0.1), (0.125, 0.12, 0.13),
+           (0.19, 0.18, 0.21), (0.27, 0.26, 0.29), (0.27, 0.265, 0.27), (0.2, 0.21, 0.2), (0.125, 0.13, 0.12), (0.065, 0.06, 0.055), (0.03, 0.025, 0.02)]
+    path = [(0, L / 2 - k * L, 0.07 * smooth(0.3, 0.1, k)) for k in ks]
     body = loft('torso', path, sec, 28)
     finish(body, skin, sub=1)
-    nose = sphere('nose', (0, 0.955, 0.01), (0.03, 0.02, 0.022), 10, 8)
+    nose = sphere('nose', (0, 0.945, 0.095), (0.022, 0.014, 0.014), 10, 8)
     finish(nose, mt('sealion_nose', col='#1c1410', rough=0.3))
-    ears = [cone(f'ear{s}', (s * 0.085, 0.78, 0.08), (s * 0.1, 0.74, 0.12), 0.012, 0.004, 5) for s in (-1, 1)]
+    ears = [cone(f'ear{s}', (s * 0.105, 0.74, 0.1), (s * 0.135, 0.68, 0.09), 0.012, 0.003, 5) for s in (-1, 1)]
     for e in ears:
         finish(e, flip)
     hind = [fin(f'hind{s}', [(s * 0.07, -0.78, -0.03), (s * 0.22, -1.2, -0.06), (s * 0.12, -1.26, -0.05), (s * 0.02, -0.92, -0.03)], flip, 0.03, 0, 2) for s in (-1, 1)]
-    eyes = eye('eyeR', (0.09, 0.82, 0.07), 0.028, '#0b0b0b', (1, 0.4, 0.2)) + eye('eyeL', (-0.09, 0.82, 0.07), 0.028, '#0b0b0b', (-1, 0.4, 0.2))
-    parts = [join([body, nose, *ears, *hind, *eyes], 'body')]
+    eyes = eye('eyeR', (0.09, 0.81, 0.115), 0.021, '#1a100a', (1, 0.5, 0.35)) + eye('eyeL', (-0.09, 0.81, 0.115), 0.021, '#1a100a', (-1, 0.5, 0.35))
+    parts = [join([body, nose, *ears, *hind, *eyes, *whiskers(0.05, 0.91, 0.045, 0.13)], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
-        f = fin(f'flip{nm}', [(s * 0.2, 0.42, -0.12), (s * 0.68, 0.3, -0.2), (s * 0.62, 0.18, -0.2), (s * 0.2, 0.26, -0.12)], flip, 0.04, 0, 2)
+        f = fin(f'flip{nm}', [(s * 0.17, 0.46, -0.1), (s * 0.4, 0.4, -0.19), (s * 0.64, 0.22, -0.25), (s * 0.74, 0.02, -0.27), (s * 0.62, 0.04, -0.25), (s * 0.4, 0.14, -0.19), (s * 0.17, 0.18, -0.12)], flip, 0.04, 0, 2)
         parts.append(pivot(f, (s * 0.22, 0.35, -0.12)))
     export('sealion', parts)
 
@@ -875,32 +985,39 @@ def build_otter():
     def fur(U, K, N):
         up = up_of(U)
         col = mix(C('#4a3222'), C('#6b4a32'), N)
-        streak = np.sin(K * 300 + N * 20) * 0.5 + 0.5
+        streak = fbm(K.shape[0], K.shape[1], (70, 22), seed=5)
         col = col * (0.85 + 0.25 * streak[..., None])
-        return mix(col, C('#7a5a40'), smooth(0.3, 0.9, up) * 0.4)  # 배(위로 누운 쪽) 조금 밝게
+        col = mix(col, C('#7a5a40'), smooth(0.3, 0.9, up) * 0.4)
+        pale = mix(C('#c2aa86'), C('#dccbb0'), N) * (0.88 + 0.16 * streak[..., None])
+        return mix(col, pale, smooth(0.27, 0.17, K + (N - 0.5) * 0.05))  # 배(위로 누운 쪽) 조금 밝게
     fm = mt('otter_fur', tex('otter_fur', fur, 512, seed=23), rough=0.85)
     hm = mt('otter_head', tex('otter_head', lambda U, K, N: mix(C('#cdb898'), C('#e6d8c0'), N) * (0.9 + 0.15 * (np.sin(U * 200 + K * 80) > 0.5)[..., None]), 256, seed=24), rough=0.85)
     dark = mt('otter_dark', col='#2b1d12', rough=0.6)
     # 등이 아래(-Z), 배가 위(+Z): loft 기준 위쪽 법선을 아래로 두어 질감의 '등' 이 물속을 향하게
-    body = loft('torso', [(0, 0.55, 0.0), (0, 0.35, 0.0), (0, 0.0, -0.01), (0, -0.35, 0.0), (0, -0.6, 0.0)],
-                [(0.08, 0.08, 0.08), (0.17, 0.13, 0.13), (0.21, 0.15, 0.15), (0.17, 0.12, 0.12), (0.08, 0.06, 0.06)], 24, ref_up=(0, 0, -1))
+    body = loft('torso', [(0, 0.82, 0.075), (0, 0.805, 0.075), (0, 0.765, 0.065), (0, 0.71, 0.05), (0, 0.64, 0.035), (0, 0.56, 0.015), (0, 0.46, 0.0), (0, 0.3, -0.005), (0, 0.0, -0.01), (0, -0.35, 0.0), (0, -0.6, 0.0)],
+                [(0.015, 0.012, 0.012), (0.045, 0.032, 0.034), (0.066, 0.05, 0.048), (0.098, 0.082, 0.07), (0.115, 0.1, 0.088), (0.115, 0.095, 0.092), (0.135, 0.105, 0.108), (0.168, 0.128, 0.13), (0.205, 0.15, 0.15), (0.165, 0.12, 0.12), (0.07, 0.05, 0.05)], 26, ref_up=(0, 0, -1))
     finish(body, fm, sub=1)
-    head = sphere('head', (0, 0.66, 0.03), (0.13, 0.14, 0.11), 22, 14)
-    finish(head, hm)
-    muzzle = sphere('muzzle', (0, 0.79, 0.03), (0.06, 0.05, 0.045), 14, 10)
-    finish(muzzle, hm)
-    nose = sphere('nose', (0, 0.83, 0.06), (0.025, 0.015, 0.016), 10, 8)
+    head = sphere('head', (0.108, 0.6, -0.015), (0.02, 0.01, 0.022), 10, 6)  # 귀
+    ear_m = mt('otter_ear', col='#8a6b4c', rough=0.85)
+    finish(head, ear_m)
+    muzzle = sphere('muzzle', (-0.108, 0.6, -0.015), (0.02, 0.01, 0.022), 10, 6)
+    finish(muzzle, ear_m)
+    nose = sphere('nose', (0, 0.815, 0.1), (0.022, 0.014, 0.013), 10, 8)
     finish(nose, dark)
     tail = loft('tail', [(0, -0.55, 0.0), (0, -0.75, 0.01), (0, -0.95, 0.02)], [(0.06, 0.025, 0.025), (0.055, 0.022, 0.022), (0.02, 0.01, 0.01)], 12)
     finish(tail, fm)
-    paws = [sphere(f'paw{s}', (s * 0.08, 0.33, 0.15), (0.045, 0.06, 0.035), 12, 8) for s in (-1, 1)]
-    for p in paws:
-        finish(p, dark)
-    rock = sphere('rock', (0, 0.28, 0.19), (0.055, 0.04, 0.03), 12, 8)
+    # 가슴 위로 접은 앞다리
+    paws = []
+    for s in (-1, 1):
+        a = loft(f'arm{s}', catmull([(s * 0.13, 0.42, 0.06), (s * 0.15, 0.33, 0.13), (s * 0.1, 0.27, 0.17), (s * 0.05, 0.28, 0.185)], 10), [lerp_list([(0.045, 0.04, 0.04), (0.036, 0.032, 0.032), (0.028, 0.024, 0.024), (0.02, 0.016, 0.016)], j / 9) for j in range(10)], 10)
+        finish(a, fm)
+        paws.append(a)
+    rock = sphere('rock', (0, 0.285, 0.195), (0.05, 0.036, 0.026), 14, 10)
+    deform(rock, lambda p: p + Vector((0.004 * math.sin(p.y * 160), 0.004 * math.sin(p.x * 130 + 1), 0.003 * math.sin(p.x * 90 + p.y * 110))))
     finish(rock, mt('otter_rock', col='#8b8b8b', rough=0.9))
     feet = [fin(f'foot{s}', [(s * 0.08, -0.45, 0.05), (s * 0.2, -0.6, 0.1), (s * 0.12, -0.68, 0.1), (s * 0.04, -0.55, 0.06)], dark, 0.02, 0, 1) for s in (-1, 1)]
-    eyes = eye('eyeR', (0.06, 0.76, 0.1), 0.017, '#0b0b0b', (0.6, 0.3, 0.6)) + eye('eyeL', (-0.06, 0.76, 0.1), 0.017, '#0b0b0b', (-0.6, 0.3, 0.6))
-    export('otter', [join([body, head, muzzle, nose, tail, *paws, rock, *feet, *eyes], 'body')])
+    eyes = eye('eyeR', (0.062, 0.74, 0.1), 0.0135, '#120c08', (0.75, 0.35, 0.6)) + eye('eyeL', (-0.062, 0.74, 0.1), 0.0135, '#120c08', (-0.75, 0.35, 0.6))
+    export('otter', [join([body, head, muzzle, nose, tail, *paws, rock, *feet, *eyes, *whiskers(0.045, 0.79, 0.075, 0.09, col='#f0e8d8')], 'body')])
 
 
 # ---------------------------------------------------------------- 보라성게
@@ -949,14 +1066,14 @@ def build_humpback():
     path = [(0, L / 2 - k * L * 0.93, -0.25 * math.sin(k * math.pi)) for k in ks]
     body = loft('torso', path, sec, 36)
     finish(body, skin, sub=1)
-    dorsal = fin('dorsal', [(0, -1.0, 1.05), (0, -1.5, 1.45), (0, -1.9, 1.4), (0, -2.0, 1.0)], dark, 0.12, 0, 2)
+    dorsal = fin('dorsal', [(0, -0.5, 0.6), (0, -1.1, 0.98), (0, -1.55, 1.2), (0, -1.85, 1.22), (0, -1.9, 0.95), (0, -2.2, 0.35)], dark, 0.16, 0, 2)
     fl = fin('fluke', [(0, -4.9, -0.1), (1.0, -5.3, -0.1), (2.0, -5.6, -0.05), (1.8, -6.0, -0.05), (1.2, -5.8, -0.1), (0.6, -6.1, -0.1), (0, -5.85, -0.1),
                        (-0.6, -6.1, -0.1), (-1.2, -5.8, -0.1), (-1.8, -6.0, -0.05), (-2.0, -5.6, -0.05), (-1.0, -5.3, -0.1)], dark, 0.14, 0, 2)
     knobs = []
     for i in range(16):
         y = 5.6 - (i // 2) * 0.32
         x = (0.25 + (i % 2) * 0.25) * (1 if i % 4 < 2 else -1)
-        k = sphere(f'k{i}', (x, y, 0.38 + 0.05 * (i // 2)), (0.07, 0.07, 0.05), 8, 6)
+        k = sphere(f'k{i}', (x, y, top_z(x, y) - 0.005), (0.075, 0.085, 0.045), 10, 6)
         finish(k, dark)
         knobs.append(k)
     eyes = eye('eyeR', (1.02, 3.6, -0.15), 0.07, '#1a1410', (1, 0, 0)) + eye('eyeL', (-1.02, 3.6, -0.15), 0.07, '#1a1410', (-1, 0, 0))
@@ -1020,7 +1137,7 @@ def build_gardeneel():
     secs = [(0.012, 0.012, 0.012)] * 20 + [(0.011, 0.012, 0.011), (0.009, 0.01, 0.009), (0.006, 0.006, 0.006), (0.002, 0.002, 0.002)]
     body = loft('eel', pts, secs, 8, caps=(False, True))
     finish(body, m)
-    eyes = eye('eyeR', (0.009, 0.07, 0.465), 0.006, '#1a1a1a', (1, 0.5, 0.2)) + eye('eyeL', (-0.009, 0.07, 0.465), 0.006, '#1a1a1a', (-1, 0.5, 0.2))
+    eyes = eye('eyeR', (0.009, 0.07, 0.465), 0.006, '#1a1a1a', (1, 0.5, 0.2), lid=None) + eye('eyeL', (-0.009, 0.07, 0.465), 0.006, '#1a1a1a', (-1, 0.5, 0.2))
     export('gardeneel', [join([body, *eyes], 'body')])
 
 
@@ -1043,13 +1160,13 @@ def build_cuttlefish():
     finish(head, m)
     eyes = []
     for s in (1, -1):
-        eyes += eye(f'eye{s}', (s * 0.065, 0.25, 0.025), 0.026, '#cdb070', (s, 0.1, 0.4), (0.18, 0.5, 0.3))
+        eyes += eye(f'eye{s}', (s * 0.065, 0.25, 0.025), 0.024, '#b99a62', (s, 0.1, 0.25), pupil='w', lid='#6b4c34')
     arms = []
     for i in range(8):
         a = TAU * i / 8
         b = (math.cos(a) * 0.03, 0.28, math.sin(a) * 0.022)
-        tip = (math.cos(a) * 0.05, 0.42 + 0.02 * math.sin(i), math.sin(a) * 0.035 - 0.01)
-        c = loft(f'arm{i}', catmull([b, ((b[0] + tip[0]) / 2, 0.35, (b[2] + tip[2]) / 2 - 0.005), tip], 8), [(0.014 * (1 - j / 8), 0.012 * (1 - j / 8), 0.012 * (1 - j / 8)) for j in range(8)], 6, caps=(False, True))
+        tip = (math.cos(a) * 0.022, 0.44 + 0.02 * math.sin(i), math.sin(a) * 0.012 - 0.022)
+        c = loft(f'arm{i}', catmull([b, ((b[0] + tip[0]) / 2, 0.35, (b[2] + tip[2]) / 2 - 0.005), tip], 8), [(0.021 * (1 - j / 8) ** 0.7, 0.016 * (1 - j / 8) ** 0.7, 0.016 * (1 - j / 8) ** 0.7) for j in range(8)], 8, caps=(False, True))
         finish(c, arm_m)
         arms.append(c)
     body = join([mantle, head, *eyes, *arms], 'body')
@@ -1073,7 +1190,7 @@ def build_squid():
     fins_ = [fin(f'fin{s}', [(0, -0.3, 0), (s * 0.12, -0.2, 0), (0, -0.1, 0)], mt('squid_fin', col='#f0c7b4', rough=0.35), 0.006, 0, 1) for s in (-1, 1)]
     head = sphere('head', (0, 0.13, 0), (0.042, 0.05, 0.038), 14, 10)
     finish(head, m)
-    eyes = eye('eyeR', (0.04, 0.14, 0.01), 0.02, '#cfd8ff', (1, 0, 0)) + eye('eyeL', (-0.04, 0.14, 0.01), 0.02, '#cfd8ff', (-1, 0, 0))
+    eyes = eye('eyeR', (0.04, 0.14, 0.01), 0.019, '#aeb9c4', (1, 0, 0), lid=None) + eye('eyeL', (-0.04, 0.14, 0.01), 0.019, '#aeb9c4', (-1, 0, 0), lid=None)
     arm_m = mt('squid_arm', col='#e9b8a4', rough=0.4)
     arms = []
     for i in range(10):
@@ -1184,7 +1301,7 @@ def build_crab():
     for s in (-1, 1):
         stalk = loft(f'st{s}', catmull([(s * 0.032, 0.088, 0.112), (s * 0.04, 0.1, 0.135), (s * 0.044, 0.104, 0.158)], 6), [(0.008, 0.008, 0.008)] * 6, 8, caps=(False, False))
         finish(stalk, lm)
-        parts += [stalk] + eye(f'eye{s}', (s * 0.045, 0.105, 0.168), 0.012, '#0d0d0d', (s * 0.3, 0.4, 1))
+        parts += [stalk] + eye(f'eye{s}', (s * 0.045, 0.105, 0.168), 0.012, '#0d0d0d', (s * 0.3, 0.4, 1), flush=False)
     # 입(아래턱 판)
     mouth = sphere('mouth', (0, 0.075, 0.085), (0.04, 0.03, 0.01), 16, 8)
     finish(mouth, mt('crab_mouth', col='#c8683a', rough=0.5))
@@ -1267,7 +1384,7 @@ def build_lobster():
             lg = loft(f'leg{s}{i}', catmull([(s * 0.06, y, 0.06), (s * 0.15, y + 0.01, 0.08), (s * 0.21, y + 0.02, 0.0)], 8), [(0.008, 0.008, 0.008)] * 6 + [(0.005, 0.005, 0.005), (0.002, 0.002, 0.002)], 5, caps=(False, True))
             finish(lg, lm)
             legs.append(lg)
-    eyes = eye('eyeR', (0.035, 0.2, 0.13), 0.012, '#111111', (1, 0.3, 0.2)) + eye('eyeL', (-0.035, 0.2, 0.13), 0.012, '#111111', (-1, 0.3, 0.2))
+    eyes = eye('eyeR', (0.035, 0.2, 0.13), 0.012, '#111111', (1, 0.3, 0.2), flush=False) + eye('eyeL', (-0.035, 0.2, 0.13), 0.012, '#111111', (-1, 0.3, 0.2), flush=False)
     body = join([body, fan, *spines, *horns, *legs, *eyes], 'body')
     am = mt('lobster_ant', tex('lobster_ant', lambda U, K, N: np.where((np.abs(np.sin(K * 90)) < 0.25)[..., None], C('#f3d9a8'), full(U.shape, C('#8a3418'))), 64, 256), rough=0.45)
     ants = []
@@ -1371,13 +1488,14 @@ def build_marineiguana():
     finish(body, sk, sub=1)
     # 등의 가시 볏
     crest = []
-    for i in range(26):
-        k = 0.1 + i * 0.026
+    for i in range(44):
+        k = 0.09 + i * 0.0165
         y = 0.42 - k * L
         hgt = 0.035 * (1 - abs(k - 0.32) * 1.6) + 0.012
         hgt = max(0.01, hgt)
-        top = 0.06 + 0.02 * (k > 0.2) - 0.01 * max(0, k - 0.5) * 3
-        crest.append(cone(f'spike{i}', (0, y, top), (0, y - 0.01, top + hgt), 0.011, 0.0, 4))
+        bx = 0.02 * math.sin(k * 9) * (k > 0.45)
+        top = top_z(bx, y) - 0.006
+        crest.append(cone(f'spike{i}', (bx, y, top), (bx, y - 0.018, top + hgt), 0.012, 0.0, 5))
     for c in crest:
         finish(c, dark, smooth_shade=False)
     eyes = eye('eyeR', (0.045, 0.36, 0.035), 0.012, '#5a3a20', (1, 0.3, 0.3)) + eye('eyeL', (-0.045, 0.36, 0.035), 0.012, '#5a3a20', (-1, 0.3, 0.3))
@@ -1430,7 +1548,7 @@ def build_penguin():
     path = [(0, 0.26 - k * L, 0.01 * math.sin(k * 3)) for k in ks]
     body = loft('torso', path, sec, 28)
     finish(body, fm, sub=1)
-    beak = cone('beak', (0, 0.255, 0.01), (0, 0.33, 0.0), 0.016, 0.002, 10)
+    beak = cone('beak', (0, 0.25, 0.01), (0, 0.312, 0.0), 0.017, 0.002, 10)
     finish(beak, beak_m)
     base = sphere('beakbase', (0, 0.248, -0.002), (0.014, 0.01, 0.008), 10, 8)
     finish(base, pink)

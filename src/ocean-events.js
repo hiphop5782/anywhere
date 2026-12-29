@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo } from './ocean-models.js?v=338';
+import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=339';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -55,6 +55,19 @@ const BAIT = {
   galapagos: { hunters: 'sealion', extra: null, birds: 'booby', penguins: true, who: '바다사자와 펭귄, 푸른발얼가니새가' }
 };
 
+// 사건에 나오는 생물 (그 바다 도감에 없어도 제 모델을 미리 불러오려고)
+export function eventCreatures(siteId) {
+  const cast = {
+    bubblenet: ['humpback', siteId === 'antarctica' ? 'krill' : 'sardine'],
+    baitball: ['sardine', BAIT[siteId]?.hunters, BAIT[siteId]?.extra, BAIT[siteId]?.penguins && 'penguin'],
+    cleaning: [CLEANING_CLIENT[siteId]?.id],
+    mantacyclone: ['manta'], hatchlings: ['turtle'], jellybloom: ['moonjelly'], haenyeo: ['haenyeo'], otterlunch: ['otter'],
+    penguinrush: ['gentoo'], hammerschool: ['hammerhead'], dolphinpod: ['dolphin'], humpcalf: ['humpback'], leopardsharks: ['leopardshark'],
+    squidparade: ['squid'], otterfamily: ['riverotter'], hippowalk: ['hippo'], tilapiamouth: ['tilapia'], botopod: ['boto'], manateecalf: ['manatee']
+  };
+  return (SITE_EVENTS[siteId] || []).flatMap((e) => cast[e] || []).filter(Boolean);
+}
+
 export const EVENT_INFO = {
   cleaning: {
     emoji: '🧽',
@@ -66,7 +79,7 @@ export const EVENT_INFO = {
     end: '🧽 청소 끝!',
     endDesc: '깨끗해진 손님은 떠나고, 청소놀래기는 배를 채웠어요. 이렇게 서로 돕고 사는 사이를 "공생"이라고 해요.',
     dist: 0,
-    keep: 6.5,
+    keep: 6.5, lens: 36,
     dy: 0.8
   },
   mantacyclone: {
@@ -1154,19 +1167,14 @@ export function createEventStage(ctx) {
   }
 
   // ---------- 🧽 청소 정거장 (바위와 청소놀래기는 늘 있고, 손님이 오는 게 사건) ----------
+  let wrasse = null; // 놀래기 여덟 마리가 같은 모양을 나눠 씀
   const station = ctx.station ? buildStation(ctx.station) : null;
   function cleanerFish() {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: '#cfe6ff', roughness: 0.5 }));
-    body.scale.set(0.022, 0.03, 0.08);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.012, 0.15), new THREE.MeshStandardMaterial({ color: '#101418', roughness: 0.6 }));
-    stripe.position.set(0, 0.002, 0.004);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.05, 6), new THREE.MeshStandardMaterial({ color: '#2f6fe0', roughness: 0.5 }));
-    tail.rotation.x = Math.PI / 2;
-    tail.position.z = 0.09;
-    g.add(body, stripe, tail);
+    wrasse ||= [cleanerWrasseGeo(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })];
+    g.add(new THREE.Mesh(...wrasse));
     g.rotation.order = 'YXZ';
-    g.scale.setScalar(2.2); // 실제(약 10cm)보다 크게 그려야 보임
+    g.scale.setScalar(1.8); // 실제(약 10cm)보다 크게 그려야 보임
     return g;
   }
   function buildStation({ pos }) {
