@@ -3,10 +3,10 @@
 // GLB는 땅속으로 복개된 시부야강을 호수로, 고가인 야마노테선을 도로와 같은 높이로 그리고 역 둘레 건물을 비워 두었음.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, boxAt } from './gwanghwamun-gate.js?v=340';
-import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=340';
-import { SHIBUYA as D } from './data/shibuya.js?v=340';
-import { buildShibuyaLife } from './shibuya-life.js?v=340';
+import { rng, canvasTex, boxAt } from './gwanghwamun-gate.js?v=341';
+import { getBotanicalTreeTemplates, getBotanicalMaterials } from './tree-upgrade.js?v=341';
+import { SHIBUYA as D } from './data/shibuya.js?v=341';
+import { buildShibuyaLife } from './shibuya-life.js?v=341';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 const SMALL = LITE || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=340';
+import { LITE, oceanTexture } from './ocean-textures.js?v=341';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -193,11 +193,12 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
   const swim = fx.swim || 0;
   const swimY = fx.swimAxis === 'y' ? 1 : 0;
   const detail = DETAIL[fx.detail] || 0;
+  const clear = shared.uClear && (detail === 5 || fx.clear) ? 1 : 0; // 카메라 앞을 가리면 비켜 주는 해초
   // 물속에서는 살갗이 번들거리지 않음(공기 중보다 반사가 훨씬 약함). 은빛 비늘(금속성)과 눈은 그대로
   if (detail === 4 && mat.metalness < 0.2 && !/iris|pupil|eye/.test(mat.name)) mat.roughness = Math.max(mat.roughness, 0.52);
-  const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n#define OCEAN_NEAR ${OCEAN_NEAR}\n#define OCEAN_ANCHOR ${fx.anchor ? 1 : 0}\n#define OCEAN_FACE ${fx.face ? 1 : 0}\n#define OCEAN_CRUST ${fx.fresh ? 'vec3(0.24, 0.19, 0.1)' : 'vec3(0.42, 0.2, 0.24)'}\n`;
+  const head = `#define OCEAN_DETAIL ${detail}\n#define OCEAN_LITE ${LITE ? 1 : 0}\n#define OCEAN_NEAR ${OCEAN_NEAR}\n#define OCEAN_ANCHOR ${fx.anchor ? 1 : 0}\n#define OCEAN_FACE ${fx.face ? 1 : 0}\n#define OCEAN_CLEAR ${clear}\n#define OCEAN_CRUST ${fx.fresh ? 'vec3(0.24, 0.19, 0.1)' : 'vec3(0.42, 0.2, 0.24)'}\n`;
   const flags = head + `#define OCEAN_SWAY ${sway > 0 ? 1 : 0}\n#define OCEAN_SWIM ${swim > 0 ? 1 : 0}\n#define OCEAN_SWIM_Y ${swimY}\n#define OCEAN_STYLE ${style}\n`;
-  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}-${!!fx.anchor}-${!!fx.face}-${!!fx.fresh}-${style}`;
+  mat.customProgramCacheKey = () => `ocean-${sway > 0}-${swim > 0}-${swimY}-${detail}-${!!fx.anchor}-${!!fx.face}-${!!fx.fresh}-${style}-${clear}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uCaustic = shared.uCaustic;
@@ -214,6 +215,10 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
     shader.uniforms.uPhase = { value: fx.phase || 0 };
     shader.uniforms.uCausticK = { value: fx.caustic ?? 1 };
     shader.uniforms.uPush = shared.uPush || NOTHING;
+    if (clear) {
+      shader.uniforms.uClear = shared.uClear;
+      shader.uniforms.uClearR = shared.uClearR;
+    }
     shader.uniforms.uShadeA = shared.uShadeA || NOTHING;
     shader.uniforms.uShadeB = shared.uShadeB || NOTHING;
     shader.uniforms.uFaceLen = { value: fx.face || 1 };
@@ -358,6 +363,9 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
         `#include <common>
         uniform float uTime; uniform float uCaustic; uniform float uCausticK;
         varying vec3 vOceanW; varying float vOceanUp;
+        #if OCEAN_CLEAR
+          uniform vec4 uClear; uniform float uClearR;
+        #endif
         ${DETAIL_FRAG}
         ${shared.water ? WATER_FOG : ''}
         float oceanCaustic(vec2 p) {
@@ -377,6 +385,23 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
  }
 #endif` : '#include <fog_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>
+#if OCEAN_CLEAR
+  {
+    // 코앞의 잎, 그리고 카메라와 보고 있는 친구 사이를 막은 잎은 잘게 흩어지며 사라짐
+    vec3 oV = vOceanW - cameraPosition;
+    float oShow = smoothstep(1.0, 1.6, length(oV));
+    if (uClear.w > 0.0) {
+      vec3 oTo = uClear.xyz - cameraPosition;
+      float oL = max(length(oTo), 0.01);
+      float oAlong = dot(oV, oTo) / oL;
+      float oSide = length(oV - oTo / oL * oAlong) / (0.35 + uClearR * clamp(oAlong / oL, 0.0, 1.0));
+      float oIn = (1.0 - smoothstep(0.55, 1.0, oSide)) * (1.0 - smoothstep(oL * 0.72, oL * 0.92, oAlong));
+      if (uClearR > 2.4) oIn = max(oIn, 1.0 - smoothstep(uClearR * 0.7, uClearR, length(vOceanW - uClear.xyz))); // 큰 사건은 그 둘레까지
+      oShow *= 1.0 - oIn * uClear.w;
+    }
+    if (oShow < 0.999 && oShow <= fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;
+  }
+#endif
 ${DETAIL_COLOR}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${DETAIL_NORMAL}`)
@@ -859,7 +884,7 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
   const group = new THREE.Group();
   group.add(...ims);
   // 피할 것들: ocean-behavior.js 가 매 프레임 채움. threats 는 [x, y, z, 거리]가 이어진 배열(무리 기준 좌표)
-  const school = { threats: [], reach: Math.max(...spread) + 2, minY: -Infinity, maxY: Infinity, speed: 0.4, curve: 0, fear: 0 };
+  const school = { threats: [], reach: Math.max(...spread) + 2, minY: -Infinity, maxY: Infinity, speed: 0.4, curve: 0, fear: 0, count, len, lead: new THREE.Vector3() };
   let last = null;
   // 가까운 위협에서 멀어지는 쪽으로 밀려났다가, 위협이 사라지면 천천히 제자리로
   function dodge(f, dt) {
@@ -937,6 +962,7 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
         d.rotation.set(THREE.MathUtils.clamp((Math.cos(w3) * 0.175) / speed, -0.3, 0.3), f.w > 0 ? yaw + Math.atan2(Math.sin(f.yaw - yaw), Math.cos(f.yaw - yaw)) * f.w : yaw, 0);
         d.scale.setScalar(f.s);
         d.updateMatrix();
+        if (i === 0) school.lead.copy(d.position);
         for (const im of ims) im.setMatrixAt(i, d.matrix);
       }
       school.fear = fear;
