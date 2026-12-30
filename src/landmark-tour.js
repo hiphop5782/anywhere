@@ -2,8 +2,8 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=344';
-import { routeUrl } from './page-meta.js?v=344';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=345';
+import { routeUrl } from './page-meta.js?v=345';
 import {
   detectTourLocale,
   setTourLocale,
@@ -11,8 +11,8 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=344';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=344';
+} from './data/tour-i18n.js?v=345';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=345';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -140,7 +140,6 @@ const SEOUL_SPOTS_DEFAULT = [
   'olympic-park',
   'lotte-tower',
   'coex',
-  'gangnam',
   'gangnam-street',
   'seocho-arts',
   'banpo-sevit',
@@ -375,17 +374,6 @@ export function createLandmarkTour({
         lm.id.startsWith('kr-gyeongju-bulguksa') || lm.id.startsWith('kr-hapcheon-')
           ? allSpots.slice()
           : orderSpotsSpatially(allSpots);
-      if (ordered.length >= 2 && ordered.length <= 4) {
-        const encore = ordered
-          .slice(0, Math.min(2, 6 - ordered.length))
-          .reverse()
-          .map((sp) => ({
-            ...sp,
-            id: `${sp.id}-encore`,
-            label: `${sp.label} (노을·야경 조명)`
-          }));
-        return [...ordered, ...encore];
-      }
       return ordered;
     }
     return [
@@ -1183,9 +1171,9 @@ export function createLandmarkTour({
 
     // phase === 'touring'
     stageT += sDt;
-    if (subSpots.length === 1 && !manualTimeOverride && !singleSpotFlipped && stageT >= 3.0 && (NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight)) {
+    if (subSpots.length === 1 && !manualTimeOverride && !singleSpotFlipped && stageT >= 6.0 && (NIGHT_SCENIC_IDS.has(lm.id) || landmarkStartedNight)) {
       singleSpotFlipped = true;
-      cityController.setNightBlend?.(landmarkStartedNight ? 0 : 1, 7.0);
+      cityController.setNightBlend?.(landmarkStartedNight ? 0 : 1, 14.0); // 한 곳뿐이면 머무는 동안 천천히 낮→밤
     }
     {
       const tod = describeTimeOfDay(cityController.getNightBlend?.() ?? 0);

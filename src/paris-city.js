@@ -1,8 +1,8 @@
 // 파리 광역 확장 & 주변 대명소 (paris-eiffel ±1km GLB 바깥 ±2.95km 오스만 시가지·센강·가로수 + 개선문·앵발리드·콩코르드·그랑팔레·루브르)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PARIS_BLDGS, PARIS_PARKS, PARIS_ROADS, PARIS_WATER, PARIS_TREES } from './data/paris-surround.js?v=344';
-import { buildSurroundMetropolis } from './city-surround-common.js?v=344';
+import { PARIS_BLDGS, PARIS_PARKS, PARIS_ROADS, PARIS_WATER, PARIS_TREES } from './data/paris-surround.js?v=345';
+import { buildSurroundMetropolis } from './city-surround-common.js?v=345';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 

@@ -1018,12 +1018,12 @@ export const TOURIST_LANDMARKS = [
     countryId: 'kr',
     city: '대전',
     country: '대한민국',
-    name: '엑스포 한빛탑 · 엑스포다리',
+    name: '엑스포다리 · 한빛탑 · 엑스포타워',
     emoji: '🚀',
     lat: 36.3755,
     lon: 127.388,
     ground: 'city',
-    desc: '🚀 대전 엑스포 과학공원 — 우주를 향해 솟은 한빛탑과 갑천 위를 가로지르는 쌍둥이 아치 엑스포다리가 빛나는 과학 도시예요!'
+    desc: '🚀 대전 엑스포 과학공원 — 갑천을 건너는 엑스포다리와 한빛탑, 193m 신세계 엑스포타워와 한밭수목원이 이어지는 과학 도시예요!'
   },
   {
     id: 'kr-jeonju-hanok',
