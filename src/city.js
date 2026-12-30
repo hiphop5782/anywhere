@@ -1,28 +1,28 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=344';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=345';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=344'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=344';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=344';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=344';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=344';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=344';
-import { retoneCityGround } from './seoul-ground-tone.js?v=344';
-import { addRoadDetail } from './seoul-road-detail.js?v=344';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=344';
-import { fadeTo } from './city-spot-fade.js?v=344';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=344';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=344';
-import { addChunkInfill } from './seoul-infill.js?v=344';
-import { tidyStreets } from './road-tidy.js?v=344';
-import { settleBuildings } from './city-blocks.js?v=344';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=344';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=344';
-import { createCityWeatherSystem } from './city-weather.js?v=344';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=345'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=345';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=345';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=345';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=345';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=345';
+import { retoneCityGround } from './seoul-ground-tone.js?v=345';
+import { addRoadDetail } from './seoul-road-detail.js?v=345';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=345';
+import { fadeTo } from './city-spot-fade.js?v=345';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=345';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=345';
+import { addChunkInfill } from './seoul-infill.js?v=345';
+import { tidyStreets } from './road-tidy.js?v=345';
+import { settleBuildings } from './city-blocks.js?v=345';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=345';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=345';
+import { createCityWeatherSystem } from './city-weather.js?v=345';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -223,42 +223,31 @@ const CITY_FAST_SPOTS = {
       glow: { pick: [[2680, -765], [2540, -700]] } }
   ],
   'kr-incheon-songdo': [
-    { id: 'songdo-center', label: '🏙️ 포스코타워(305m)·송도 도심', ox: 60, oy: 215, oz: 420, tx: -409, ty: 125, tz: -82,
+    { id: 'songdo-center', label: '🏙️ 포스코타워(305m)·송도 스카이라인', ox: 60, oy: 215, oz: 420, tx: -409, ty: 125, tz: -82,
       glow: { pick: [[-409, -82]] } },
-    { id: 'songdo-canal', label: '🌉 센트럴파크 수로·보행교', ox: -420, oy: 110, oz: 390, tx: -220, ty: 14, tz: 161,
-      glow: { paths: [{ p: [[-450, 200], [-220, 161], [102, 161]], w: 18, cap: 22 }] } },
-    { id: 'songdo-tribowl', label: '🛸 송도 트라이보울·워터프론트', ox: -290, oy: 85, oz: 420, tx: -72, ty: 16, tz: 178,
-      glow: { pick: [[-72, 178]] } },
-    { id: 'songdo-park-east', label: '⛵ 센트럴파크·이스트보트', ox: 275, oy: 180, oz: 461, tx: 102, ty: 18, tz: 161 },
-    { id: 'songdo-skyline', label: '🌇 인천대교 방면 스카이라인', ox: 520, oy: 260, oz: -420, tx: -210, ty: 90, tz: 40 }
+    { id: 'songdo-canal', label: '🛸 센트럴파크 수로·트라이보울·보트하우스', ox: 275, oy: 170, oz: 461, tx: -90, ty: 14, tz: 165,
+      glow: { paths: [{ p: [[-450, 200], [-220, 161], [102, 161]], w: 18, cap: 22 }] } }
   ],
   'kr-suwon-hwaseong': [
-    { id: 'hwaseong-main', label: '🏰 화성행궁·정전 광장', ox: 220, oy: 85, oz: 240, tx: -6, ty: 14, tz: -1 },
+    { id: 'hwaseong-main', label: '🏰 화성행궁·팔달산 성곽길', ox: 220, oy: 85, oz: 240, tx: -6, ty: 14, tz: -1 },
     { id: 'hwaseong-janganmun', label: '🏯 장안문(북문)·성곽길', ox: -230, oy: 95, oz: -180, tx: -6, ty: 20, tz: -411 },
-    { id: 'hwaseong-hwahongmun', label: '🌊 화홍문·방화수류정 수문', ox: 590, oy: 95, oz: -190, tx: 345, ty: 18, tz: -411 },
-    { id: 'hwaseong-walls', label: '🧱 팔달산·수원 화성 성곽 일주', ox: -360, oy: 170, oz: 310, tx: -20, ty: 22, tz: -140 }
+    { id: 'hwaseong-hwahongmun', label: '🌊 화홍문·방화수류정 수문', ox: 590, oy: 95, oz: -190, tx: 345, ty: 18, tz: -411 }
   ],
   'kr-gyeongju-historic': [
-    { id: 'cheomseongdae', label: '⛩️ 첨성대 (국보 제31호)', ox: 175, oy: 68, oz: 210, tx: -18, ty: 19, tz: 5 },
+    { id: 'cheomseongdae', label: '⛩️ 첨성대·월성·계림', ox: 175, oy: 68, oz: 210, tx: -18, ty: 19, tz: 5 },
     { id: 'daereungwon', label: '⛰️ 대릉원 신라 왕릉 고분군', ox: -395, oy: 98, oz: 115, tx: -223, ty: 24, tz: -146 },
-    { id: 'woljeonggyo', label: '🌉 경주 월정교·남천 누각', ox: 150, oy: 82, oz: 690, tx: -135, ty: 19, tz: 472 },
-    { id: 'gyeongju-banwolseong', label: '🌿 월성·계림 유적 전경', ox: 340, oy: 165, oz: 320, tx: -110, ty: 20, tz: 60 }
+    { id: 'woljeonggyo', label: '🌉 경주 월정교·남천 누각', ox: 150, oy: 82, oz: 690, tx: -135, ty: 19, tz: 472 }
   ],
   'kr-gyeongju-bulguksa': [
-    { id: 'bulguksa-main', label: '🏯 대웅전·다보탑·석가탑', ox: 28, oy: 42, oz: 26, tx: -1, ty: 29, tz: -16 },
-    { id: 'bulguksa-bridges', label: '🪨 청운교·백운교·자하문', ox: 12, oy: 30, oz: 58, tx: 2, ty: 21, tz: 15 },
-    { id: 'bulguksa-geungnak', label: '🪷 극락전·연화교·범종각', ox: -72, oy: 34, oz: 38, tx: -48, ty: 22, tz: 6 },
+    { id: 'bulguksa-main', label: '🏯 불국사 경내(청운교·다보탑·석가탑·극락전)', ox: 22, oy: 62, oz: 112, tx: -14, ty: 22, tz: -8 },
     { id: 'bulguksa-iljumun', label: '🌲 일주문·천왕문·반야연지', ox: 96, oy: 46, oz: 318, tx: 28, ty: 10, tz: 215 }
   ],
   'kr-andong-hahoe': [
-    { id: 'hahoe-village', label: '🏘️ 하회마을 전경·초가·기와집', ox: -215, oy: 118, oz: 210, tx: -10, ty: 14, tz: -15 },
-    { id: 'hahoe-samsindang', label: '🌳 삼신당·양반고택·돌담길', ox: 12, oy: 38, oz: -10, tx: -35, ty: 16, tz: -48 },
-    { id: 'hahoe-mansong', label: '🌲 만송정 솔숲·나룻배', ox: -270, oy: 44, oz: -320, tx: -150, ty: 8, tz: -275 },
-    { id: 'hahoe-buyongdae', label: '⛰️ 부용대·만송정·낙동강', ox: -145, oy: 82, oz: -520, tx: -85, ty: 14, tz: -165 }
+    { id: 'hahoe-village', label: '🏘️ 하회마을·삼신당·양반고택', ox: -215, oy: 118, oz: 210, tx: -10, ty: 14, tz: -15 },
+    { id: 'hahoe-buyongdae', label: '⛰️ 부용대·만송정 솔숲·나룻배', ox: -145, oy: 82, oz: -520, tx: -85, ty: 14, tz: -165 }
   ],
   'kr-hapcheon-haeinsa': [
-    { id: 'haeinsa-main', label: '🏯 대적광전·구광루·해인사 전경', ox: -58, oy: 134, oz: 48, tx: 16, ty: 100, tz: -24 },
-    { id: 'haeinsa-janggyeong', label: '📜 장경판전 (팔만대장경)', ox: 6, oy: 136, oz: -8, tx: 60, ty: 107, tz: -52 },
+    { id: 'haeinsa-main', label: '🏯 해인사 대적광전·장경판전(팔만대장경)', ox: -58, oy: 134, oz: 48, tx: 16, ty: 100, tz: -24 },
     { id: 'haeinsa-gates', label: '🪨 일주문·봉황문·해탈문·종각', ox: -185, oy: 108, oz: 155, tx: -75, ty: 88, tz: 52 }
   ],
   'kr-buyeo-gungnamji': [
@@ -267,26 +256,20 @@ const CITY_FAST_SPOTS = {
     { id: 'buyeo-nakhwaam', label: '⛰️ 낙화암·백화정·백마강 돛배', ox: -190, oy: 98, oz: -1350, tx: 75, ty: 38, tz: -1220 }
   ],
   'kr-jeju-seongsan': [
-    { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구·99봉', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 },
-    { id: 'seongsan-deck', label: '🪜 분화구 북서쪽 전망 데크', ox: -410, oy: 155, oz: 120, tx: -165, ty: 82, tz: -75 },
-    { id: 'seongsan-village', label: '🏘️ 성산포 해안 마을·성산항', ox: -780, oy: 145, oz: -420, tx: -480, ty: 32, tz: -420 },
-    { id: 'seongsan-coast', label: '🌊 동해·우도 해협 절경', ox: 440, oy: 175, oz: -360, tx: 10, ty: 48, tz: 0 }
+    { id: 'seongsan-crater', label: '🌋 성산일출봉 분화구·전망대·해안 절벽', ox: -540, oy: 210, oz: 460, tx: 0, ty: 65, tz: 0 },
+    { id: 'seongsan-village', label: '🏘️ 성산포 해안 마을·성산항', ox: -780, oy: 145, oz: -420, tx: -480, ty: 32, tz: -420 }
   ],
   'kr-daejeon-expo': [
-    { id: 'hanbit-expo', label: '🚀 한빛탑(93m)·과학공원', ox: 230, oy: 115, oz: 160, tx: -1, ty: 49, tz: -87 },
-    { id: 'expo-bridge', label: '🌉 갑천 엑스포다리 쌍둥이 아치', ox: 280, oy: 95, oz: 410, tx: -1, ty: 25, tz: 168 },
-    { id: 'expo-west', label: '🔭 갑천 수변·대전 도심 조망', ox: -360, oy: 155, oz: 340, tx: -1, ty: 38, tz: 30 }
+    { id: 'hanbit-expo', label: '🚀 엑스포다리·한빛탑', ox: 140, oy: 95, oz: 640, tx: 6, ty: 30, tz: 215 },
+    { id: 'daejeon-expo-tower', label: '🏙️ 신세계 엑스포타워(193m)', ox: -190, oy: 150, oz: 400, tx: -455, ty: 88, tz: 40 },
+    { id: 'daejeon-hanbat', label: '🌳 한밭수목원', ox: -90, oy: 120, oz: 455, tx: -262, ty: 6, tz: 690 }
   ],
   'kr-jeonju-hanok': [
-    { id: 'jeonju-hanok', label: '🏮 전주 한옥마을·경기전', ox: 180, oy: 105, oz: 240, tx: -135, ty: 15, tz: -9 },
-    { id: 'pungnammun', label: '🏯 풍남문(보물) 성곽', ox: -320, oy: 85, oz: 220, tx: -529, ty: 12, tz: -38 },
-    { id: 'jeonju-rooftops', label: '🏘️ 한옥마을 700채 기와 물결', ox: 160, oy: 115, oz: -290, tx: -80, ty: 18, tz: -10 },
-    { id: 'jeonju-jeondong', label: '🌳 태조로·전동 구도심 스카이라인', ox: -340, oy: 145, oz: -250, tx: -210, ty: 18, tz: -20 }
+    { id: 'jeonju-hanok', label: '🏮 전주 한옥마을·경기전·태조로', ox: 180, oy: 105, oz: 240, tx: -135, ty: 15, tz: -9 },
+    { id: 'pungnammun', label: '🏯 풍남문(보물) 성곽', ox: -320, oy: 85, oz: 220, tx: -529, ty: 12, tz: -38 }
   ],
   'kr-daegu-83tower': [
-    { id: 'daegu-83', label: '🗼 83타워(202m) 전망대', ox: 260, oy: 195, oz: 310, tx: 0, ty: 95, tz: 0 },
-    { id: 'daegu-eworld', label: '🎡 두류공원·이월드 전경', ox: -340, oy: 185, oz: 240, tx: 0, ty: 85, tz: 0 },
-    { id: 'daegu-skyline', label: '🌆 두류산 능선·대구 시가지', ox: -280, oy: 240, oz: -340, tx: -10, ty: 90, tz: 0 }
+    { id: 'daegu-83', label: '🗼 83타워(202m)·이월드·두류공원', ox: 260, oy: 195, oz: 310, tx: 0, ty: 95, tz: 0 }
   ],
   'kr-gangneung-gyeongpo': [
     { id: 'gyeongpo-lake', label: '🏖️ 경포호·동해바다', ox: -160, oy: 135, oz: 420, tx: 220, ty: 12, tz: 0 },
@@ -294,9 +277,7 @@ const CITY_FAST_SPOTS = {
     { id: 'gyeongpo-beach', label: '🌊 경포해변·송림 해안선', ox: 790, oy: 152, oz: -236, tx: 494, ty: 12, tz: 10 }
   ],
   'kr-gwangju-acc': [
-    { id: 'gwangju-acc', label: '🎭 아시아문화전당·빛의숲', ox: 260, oy: 125, oz: 310, tx: -30, ty: 12, tz: 0 },
-    { id: 'gwangju-518', label: '🕯️ 5·18 민주광장 시계탑·분수대', ox: -290, oy: 85, oz: 220, tx: -105, ty: 12, tz: 15 },
-    { id: 'gwangju-sky', label: '🌆 광주 도심·시가지 전경', ox: -260, oy: 165, oz: -320, tx: 0, ty: 15, tz: 0 }
+    { id: 'gwangju-acc', label: '🎭 국립아시아문화전당·5·18 민주광장', ox: 260, oy: 125, oz: 310, tx: -30, ty: 12, tz: 0 }
   ],
   'kr-ulsan-taehwagang': [
     { id: 'taehwagang', label: '🎋 십리대숲·은하수다리', ox: -280, oy: 115, oz: 320, tx: -45, ty: 12, tz: -15 },
@@ -304,13 +285,11 @@ const CITY_FAST_SPOTS = {
     { id: 'taehwaru', label: '🏯 태화루·스카이워크', ox: 374, oy: 67, oz: -659, tx: 460, ty: 16, tz: -770 }
   ],
   'kr-sejong-lake': [
-    { id: 'sejong-ieung', label: '⭕ 이응다리(금강보행교)', ox: 180, oy: 280, oz: 1380, tx: 777, ty: 22, tz: 920 },
-    { id: 'sejong-geumgang', label: '🌉 금강 수변·원형 다리 야경뷰', ox: 1240, oy: 195, oz: 1190, tx: 777, ty: 20, tz: 920 },
+    { id: 'sejong-ieung', label: '⭕ 이응다리(금강보행교)·금강 수변', ox: 180, oy: 280, oz: 1380, tx: 777, ty: 22, tz: 920 },
     { id: 'sejong-stage', label: '🏞️ 세종호수공원·수상무대', ox: -160, oy: 175, oz: -180, tx: -418, ty: 16, tz: -637 }
   ],
   'kr-pohang-yeongildae': [
-    { id: 'pohang-pavilion', label: '🏯 영일대 해상누각', ox: -360, oy: 95, oz: 280, tx: -42, ty: 10, tz: -122 },
-    { id: 'pohang-bay', label: '🌅 영일만 해안·백사장 전경', ox: -380, oy: 165, oz: -360, tx: -40, ty: 12, tz: -120 },
+    { id: 'pohang-pavilion', label: '🏯 영일대 해상누각·영일만 해변', ox: -360, oy: 95, oz: 280, tx: -42, ty: 10, tz: -122 },
     { id: 'pohang-spacewalk', label: '🎡 환호공원 스페이스워크', ox: 380, oy: 135, oz: -220, tx: 625, ty: 38, tz: -513 }
   ],
   'kr-busan-nampodong': [
@@ -332,17 +311,12 @@ const CITY_FAST_SPOTS = {
     { id: 'chuncheon-bridge', label: '⭕ 춘천대교·의암호 원형아치', ox: -510, oy: 135, oz: -180, tx: -910, ty: 32, tz: 248 }
   ],
   'kr-andong-wolyeong': [
-    { id: 'wolyeonggyo', label: '🏮 월영교(목책교)·월영정', ox: -320, oy: 95, oz: 420, tx: -59, ty: 14, tz: 98 },
-    { id: 'wolyeong-center', label: '🌊 낙동강 중앙 월영정 정자', ox: 126, oy: 96, oz: 262, tx: -59, ty: 16, tz: 98 },
+    { id: 'wolyeonggyo', label: '🏮 월영교·월영정', ox: -320, oy: 95, oz: 420, tx: -59, ty: 14, tz: 98 },
     { id: 'andong-dam', label: '🏞️ 안동댐·민속촌', ox: 140, oy: 160, oz: 120, tx: 640, ty: 26, tz: -320 }
   ],
   'paris-eiffel': [
-    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스 정원', ox: 290, oy: 225, oz: 335, tx: 0, ty: 148, tz: 0,
+    { id: 'eiffel-main', label: '🗼 에펠탑·샹드마르스·트로카데로', ox: 290, oy: 225, oz: 335, tx: 0, ty: 148, tz: 0,
       glow: { pick: [[0, 0]], paths: [{ p: [[-260, -260], [0, 0], [320, 320]], w: 16, cap: 26 }] } },
-    { id: 'eiffel-top', label: '✨ 에펠탑 상단 전망대·첨탑', ox: -220, oy: 285, oz: 190, tx: 0, ty: 175, tz: 0,
-      glow: { pick: [[0, 0]] } },
-    { id: 'trocadero-seine', label: '🌉 트로카데로 광장·센강', ox: -490, oy: 145, oz: -490, tx: -80, ty: 55, tz: -80,
-      glow: { pick: [[-290, -290], [-140, -140]], paths: [{ p: [[-380, -380], [-120, -120]], w: 22, cap: 24 }] } },
     { id: 'paris-arc', label: '🏛️ 에투알 개선문·샹젤리제', ox: 220, oy: 135, oz: -1480, tx: 37, ty: 26, tz: -1714,
       glow: { pick: [[37, -1714]] } },
     { id: 'paris-invalides', label: '✨ 앵발리드 황금 돔·그랑팔레', ox: 1580, oy: 175, oz: 480, tx: 1311, ty: 45, tz: 200,
@@ -352,10 +326,8 @@ const CITY_FAST_SPOTS = {
     { id: 'paris-seine-bridges', label: '🌇 센강 교량·파리 광역 스카이라인', ox: 360, oy: 240, oz: -440, tx: 600, ty: 45, tz: -400 }
   ],
   'london-bigben': [
-    { id: 'bigben-westminster', label: '🕰️ 빅벤·웨스트민스터 궁전', ox: -195, oy: 135, oz: 220, tx: 0, ty: 45, tz: 0,
+    { id: 'bigben-westminster', label: '🕰️ 빅벤·웨스트민스터 궁전·다리', ox: -195, oy: 135, oz: 220, tx: 0, ty: 45, tz: 0,
       glow: { pick: [[0, 0], [-65, 25]] } },
-    { id: 'westminster-bridge', label: '🌉 웨스트민스터 다리·템스강', ox: 185, oy: 105, oz: 210, tx: 20, ty: 35, tz: 10,
-      glow: { paths: [{ p: [[-110, 45], [20, 10], [180, -35]], w: 20, cap: 24 }] } },
     { id: 'london-eye', label: '🎡 런던아이 대관람차(135m)', ox: 90, oy: 155, oz: -95, tx: 354, ty: 68, tz: -289,
       glow: { pick: [[354, -289]] } },
     { id: 'london-shard', label: '💎 더 샤드(309.6m)·세인트폴 대성당', ox: 2940, oy: 245, oz: -115, tx: 2641, ty: 150, tz: -423,
@@ -369,11 +341,8 @@ const CITY_FAST_SPOTS = {
   'tokyo-tower': [
     { id: 'tokyo-tower-main', label: '🗼 도쿄 타워(333m)·시바공원', ox: 240, oy: 210, oz: 280, tx: 0, ty: 135, tz: 0,
       glow: { pick: [[0, 0]] } },
-    { id: 'tokyo-deck', label: '✨ 도쿄 타워 특별전망대 상공', ox: -250, oy: 265, oz: 170, tx: 0, ty: 165, tz: 0,
-      glow: { pick: [[0, 0]] } },
     { id: 'zojoji-minato', label: '⛩️ 조조지 산게다쓰몬(1622)·미나토', ox: 475, oy: 78, oz: 235, tx: 315, ty: 20, tz: 145,
-      glow: { pick: [[315, 145], [385, 175]], paths: [{ p: [[315, 145], [385, 175]], w: 12, cap: 24 }] } },
-    { id: 'minato-skyline', label: '🏙️ 도쿄 도심 고층 빌딩숲', ox: -360, oy: 215, oz: -340, tx: 0, ty: 95, tz: 0 }
+      glow: { pick: [[315, 145], [385, 175]], paths: [{ p: [[315, 145], [385, 175]], w: 12, cap: 24 }] } }
   ],
   'jp-tokyo-asakusa': [
     { id: 'asakusa-skytree', label: '🗼 도쿄 스카이트리(634m)', ox: 140, oy: 310, oz: 520, tx: 651, ty: 240, tz: 216,
@@ -436,58 +405,41 @@ const CITY_FAST_SPOTS = {
       glow: { pick: [[440, 41]], paths: [{ p: [[0, 41], [440, 41]], w: 18, cap: 22 }] } }
   ],
   'sydney-opera': [
-    { id: 'opera-house', label: '🎭 오페라하우스 조개껍질 지붕', ox: 250, oy: 115, oz: -240, tx: 0, ty: 32, tz: 0,
+    { id: 'opera-house', label: '🎭 오페라하우스·베넬롱포인트', ox: 250, oy: 115, oz: -240, tx: 0, ty: 32, tz: 0,
       glow: { pick: [[0, 0]] } },
-    { id: 'bennelong-quay', label: '⛵ 베넬롱포인트·서큘러키 항구', ox: 290, oy: 105, oz: 240, tx: 0, ty: 30, tz: 0 },
     { id: 'harbour-bridge', label: '🌉 시드니 하버브리지 강철 아치', ox: -95, oy: 175, oz: -165, tx: -415, ty: 65, tz: -495,
-      glow: { paths: [{ p: [[-560, -640], [-415, -495], [-260, -340]], w: 22, cap: 26 }] } },
-    { id: 'sydney-skyline', label: '🏙️ 시드니 CBD·항만 스카이라인', ox: -520, oy: 235, oz: 280, tx: -120, ty: 75, tz: -140 }
+      glow: { paths: [{ p: [[-560, -640], [-415, -495], [-260, -340]], w: 22, cap: 26 }] } }
   ],
   'ny-liberty': [
-    { id: 'liberty-statue', label: '🗽 자유의 여신상(리버티섬)', ox: 145, oy: 92, oz: 165, tx: 0, ty: 44, tz: 0,
+    { id: 'liberty-statue', label: '🗽 자유의 여신상·포트 우드', ox: 145, oy: 92, oz: 165, tx: 0, ty: 44, tz: 0,
       glow: { pick: [[0, 0]] } },
-    { id: 'liberty-torch', label: '🔥 자유의 횃불·칠선 왕관 상공', ox: -135, oy: 115, oz: 115, tx: 0, ty: 58, tz: 0 },
-    { id: 'liberty-fort', label: '⭐ 성형 요새(포트 우드) 기단', ox: -175, oy: 95, oz: -155, tx: 0, ty: 24, tz: 0 },
     { id: 'liberty-harbor', label: '⛵ 뉴욕항·엘리스섬 해상 조망', ox: 170, oy: 110, oz: -260, tx: 420, ty: 12, tz: -1170 },
-    { id: 'liberty-manhattan', label: '🏙️ 여신상 너머 로어 맨해튼', ox: -160, oy: 70, oz: 190, tx: 0, ty: 50, tz: 0 },
     { id: 'manhattan-skyline', label: '🌆 로어 맨해튼·원 월드 트레이드 센터', ox: 1750, oy: 150, oz: -650, tx: 2700, ty: 150, tz: -2350,
       glow: { pick: [[2700, -2350], [2580, -2200]] } }
   ],
   'rome-colosseum': [
-    { id: 'colosseum-arena', label: '🏛️ 콜로세움 원형경기장', ox: 230, oy: 125, oz: 220, tx: 0, ty: 24, tz: 0 },
-    { id: 'colosseum-arches', label: '🏟️ 콜로세움 석조 아치·내부 열주', ox: 195, oy: 135, oz: -210, tx: 0, ty: 28, tz: 0 },
-    { id: 'roman-forum', label: '🏺 로마 포럼·콘스탄티누스 개선문', ox: -360, oy: 120, oz: -195, tx: -175, ty: 24, tz: -85 },
-    { id: 'rome-skyline', label: '🌇 고대 로마 시가지 파노라마', ox: -280, oy: 165, oz: 290, tx: -40, ty: 24, tz: -20 }
+    { id: 'colosseum-arena', label: '🏛️ 콜로세움', ox: 230, oy: 125, oz: 220, tx: 0, ty: 24, tz: 0 },
+    { id: 'roman-forum', label: '🏺 로마 포럼·콘스탄티누스 개선문', ox: -360, oy: 120, oz: -195, tx: -175, ty: 24, tz: -85 }
   ],
   'agra-tajmahal': [
-    { id: 'tajmahal-dome', label: '🕌 타지마할 대리석 중앙 돔', ox: 165, oy: 115, oz: 290, tx: 0, ty: 35, tz: 0 },
-    { id: 'tajmahal-garden', label: '🌿 무굴 차르바그 대칭 수로 정원', ox: -190, oy: 95, oz: 320, tx: 0, ty: 24, tz: 35 },
-    { id: 'yamuna-bank', label: '🌊 야무나강 수변·북측 외관', ox: 260, oy: 135, oz: -320, tx: 0, ty: 30, tz: 0 },
-    { id: 'agra-panorama', label: '🌅 타지마할 4대 미나렛 전경', ox: -260, oy: 145, oz: -260, tx: 0, ty: 35, tz: 0 }
+    { id: 'tajmahal-dome', label: '🕌 타지마할·차르바그 정원', ox: 165, oy: 115, oz: 290, tx: 0, ty: 35, tz: 0 }
   ],
   'giza-pyramid': [
     { id: 'giza-khufu', label: '🔺 쿠푸 대피라미드', ox: 255, oy: 190, oz: 290, tx: 0, ty: 78, tz: 0 },
     { id: 'giza-sphinx', label: '🦁 대스핑크스', ox: 535, oy: 105, oz: 635, tx: 324, ty: 32, tz: 440 },
-    { id: 'giza-khafre', label: '🔺 카프레 피라미드', ox: -120, oy: 180, oz: 620, tx: -333, ty: 72, tz: 361 },
-    { id: 'giza-menkaure', label: '🔺 멘카우레 피라미드', ox: -410, oy: 145, oz: 960, tx: -619, ty: 47, tz: 746 },
-    { id: 'giza-panorama', label: '🏜️ 3대 피라미드 사막 파노라마', ox: 430, oy: 270, oz: 740, tx: -270, ty: 75, tz: 340 }
+    { id: 'giza-khafre', label: '🔺 카프레 피라미드·3대 피라미드 전경', ox: 430, oy: 270, oz: 740, tx: -270, ty: 75, tz: 340 },
+    { id: 'giza-menkaure', label: '🔺 멘카우레 피라미드', ox: -410, oy: 145, oz: 960, tx: -619, ty: 47, tz: 746 }
   ],
   'rio-christ': [
-    { id: 'christ-summit', label: '✝️ 구세주 예수상·정상', ox: -15, oy: 268, oz: 95, tx: -146, ty: 236, tz: -49 },
-    { id: 'christ-arms', label: '⛰️ 예수상 양팔·코르코바두 절벽', ox: -310, oy: 280, oz: 85, tx: -146, ty: 236, tz: -49 },
-    { id: 'corcovado-ridge', label: '🌿 코르코바두 능선·숲', ox: 260, oy: 330, oz: 320, tx: -146, ty: 215, tz: -49 },
-    { id: 'rio-bay-view', label: '🌊 구아나바라만·리우 시가지 조망', ox: -290, oy: 340, oz: -290, tx: -90, ty: 190, tz: -30 }
+    { id: 'christ-summit', label: '✝️ 구세주 예수상·코르코바두', ox: -15, oy: 268, oz: 95, tx: -146, ty: 236, tz: -49 }
   ],
   'dubai-burj': [
-    { id: 'burj-khalifa', label: '🇦🇪 부르즈 칼리파(828m)', ox: 730, oy: 475, oz: 940, tx: 0, ty: 385, tz: 0, glow: { pick: [[0, 0]] } },
-    { id: 'burj-spire', label: '✨ 부르즈 칼리파 첨탑(828m)', ox: -320, oy: 590, oz: 410, tx: 0, ty: 560, tz: 0, glow: { pick: [[0, 0]] } },
-    { id: 'dubai-downtown', label: '🌆 두바이 다운타운·분수 호수', ox: 520, oy: 185, oz: 520, tx: 80, ty: 45, tz: 180 }
+    { id: 'burj-khalifa', label: '🇦🇪 부르즈 칼리파(828m)·분수 호수', ox: 730, oy: 475, oz: 940, tx: 0, ty: 385, tz: 0, glow: { pick: [[0, 0]] } }
   ],
   'sg-marina-bay': [
-    { id: 'marina-bay-sands', label: '🇸🇬 마리나 베이 샌즈 스카이파크', ox: -380, oy: 220, oz: 320, tx: 0, ty: 135, tz: 45, glow: { pick: [[0, 45]] } },
+    { id: 'marina-bay-sands', label: '🇸🇬 마리나 베이 샌즈·베이 전경', ox: -380, oy: 220, oz: 320, tx: 0, ty: 135, tz: 45, glow: { pick: [[0, 45]] } },
     { id: 'sg-artscience', label: '🪷 아트사이언스 뮤지엄 연꽃 지붕', ox: -390, oy: 110, oz: -40, tx: -167, ty: 25, tz: -278, glow: { pick: [[-167, -278]] } },
-    { id: 'sg-gardens', label: '🌳 가든스 바이 더 베이 슈퍼트리', ox: 590, oy: 120, oz: 460, tx: 367, ty: 38, tz: 245, glow: { pick: [[367, 245]] } },
-    { id: 'sg-bay-skyline', label: '🏙️ 마리나 베이 금융지구 전경', ox: 480, oy: 210, oz: -480, tx: -120, ty: 50, tz: -140 }
+    { id: 'sg-gardens', label: '🌳 가든스 바이 더 베이 슈퍼트리', ox: 590, oy: 120, oz: 460, tx: 367, ty: 38, tz: 245, glow: { pick: [[367, 245]] } }
   ],
   'hk-victoria-harbour': [
     { id: 'hk-ifc', label: '🏙️ 투 IFC(415.8m)·센트럴 부두', ox: -220, oy: 290, oz: 60, tx: -590, ty: 210, tz: 312, glow: { pick: [[-590, 312]] } },
@@ -496,14 +448,10 @@ const CITY_FAST_SPOTS = {
     { id: 'hk-victoria-view', label: '🌃 빅토리아 하버 심포니 오브 라이츠', ox: 640, oy: 240, oz: -520, tx: 180, ty: 95, tz: 180 }
   ],
   'tw-taipei-101': [
-    { id: 'taipei-101-main', label: '🇹🇼 타이베이 101(508.2m)', ox: 310, oy: 280, oz: 380, tx: 0, ty: 210, tz: 0, glow: { pick: [[0, 0]] } },
-    { id: 'taipei-101-spire', label: '✨ 타이베이 101 상부 전망탑', ox: -260, oy: 420, oz: 280, tx: 0, ty: 375, tz: 0, glow: { pick: [[0, 0]] } },
-    { id: 'xinyi-skyline', label: '🏙️ 신이 금융지구 스카이라인', ox: -450, oy: 210, oz: -420, tx: 0, ty: 90, tz: 0 }
+    { id: 'taipei-101-main', label: '🇹🇼 타이베이 101(508.2m)·신이 지구', ox: 310, oy: 280, oz: 380, tx: 0, ty: 210, tz: 0, glow: { pick: [[0, 0]] } }
   ],
   'es-sagrada-familia': [
-    { id: 'sagrada-spires', label: '⛪ 사그라다 파밀리아(172.5m)', ox: 195, oy: 135, oz: 225, tx: 0, ty: 75, tz: 0, glow: { pick: [[0, 0]] } },
-    { id: 'sagrada-facades', label: '✨ 예수 그리스도 중앙탑·탄생 파사드', ox: -180, oy: 165, oz: -175, tx: 0, ty: 115, tz: 0, glow: { pick: [[0, 0]] } },
-    { id: 'eixample-grid', label: '📐 바르셀로나 에이샴플라 팔각 격자', ox: 460, oy: 220, oz: 440, tx: 0, ty: 45, tz: 0 }
+    { id: 'sagrada-spires', label: '⛪ 사그라다 파밀리아(172.5m)', ox: 195, oy: 135, oz: 225, tx: 0, ty: 75, tz: 0, glow: { pick: [[0, 0]] } }
   ],
   'us-golden-gate': [
     { id: 'golden-gate-span', label: '🌉 금문교 현수교 중앙 경간', ox: 560, oy: 185, oz: 340, tx: 0, ty: 110, tz: 0,
@@ -512,16 +460,14 @@ const CITY_FAST_SPOTS = {
     { id: 'marin-headlands', label: '⛰️ 마린 헤드랜드·태평양 해협', ox: -680, oy: 260, oz: 260, tx: -125, ty: 95, tz: -420, glow: { pick: [[-125, -580]] } }
   ],
   'jp-tokyo-shinjuku': [
-    { id: 'shinjuku-tmg', label: '🏛️ 도쿄도청사 쌍둥이 타워(243.4m)', ox: -150, oy: 185, oz: 230, tx: -389, ty: 125, tz: 0, glow: { pick: [[-389, 0]] } },
+    { id: 'shinjuku-tmg', label: '🏛️ 도쿄도청사(243.4m)·니시신주쿠', ox: -150, oy: 185, oz: 230, tx: -389, ty: 125, tz: 0, glow: { pick: [[-389, 0]] } },
     { id: 'shinjuku-cocoon', label: '🥚 모드학원 코쿤타워(204m)', ox: 320, oy: 170, oz: -40, tx: 90, ty: 110, tz: -223, glow: { pick: [[90, -223]] } },
-    { id: 'shinjuku-parktower', label: '🏙️ 신주쿠 파크 타워(235m)', ox: -220, oy: 195, oz: 670, tx: -470, ty: 120, tz: 445, glow: { pick: [[-470, 445]] } },
-    { id: 'shinjuku-skyline', label: '🌃 니시신주쿠 초고층 빌딩숲', ox: 520, oy: 250, oz: 490, tx: -150, ty: 80, tz: 50 }
+    { id: 'shinjuku-parktower', label: '🏙️ 신주쿠 파크 타워(235m)', ox: -220, oy: 195, oz: 670, tx: -470, ty: 120, tz: 445, glow: { pick: [[-470, 445]] } }
   ],
   'jp-himeji-castle': [
-    { id: 'himeji-tenshu', label: '🏯 히메지성 순백 대전수·소천수', ox: 145, oy: 95, oz: 175, tx: 0, ty: 45, tz: 0, glow: { pick: [[0, 0]] } },
+    { id: 'himeji-tenshu', label: '🏯 히메지성 대천수·소천수', ox: 145, oy: 95, oz: 175, tx: 0, ty: 45, tz: 0, glow: { pick: [[0, 0]] } },
     { id: 'himeji-otemon', label: '⛩️ 오테몬(大手門)·해자 성벽길', ox: -290, oy: 75, oz: 195, tx: -120, ty: 20, tz: 30,
-      glow: { pick: [[-120, 30]], paths: [{ p: [[-120, 30], [0, 0]], w: 14, cap: 24 }] } },
-    { id: 'himeji-moat', label: '🏞️ 히메야마 산록·외곽 성곽', ox: 390, oy: 175, oz: -360, tx: 0, ty: 25, tz: 0 }
+      glow: { pick: [[-120, 30]], paths: [{ p: [[-120, 30], [0, 0]], w: 14, cap: 24 }] } }
   ],
   'jp-nara-todaiji': [
     { id: 'nara-daibutsuden', label: '🏯 도다이지 대불전(57m 목조건축)', ox: 135, oy: 85, oz: 165, tx: 0, ty: 38, tz: 0, glow: { pick: [[0, 0]] } },
@@ -4845,6 +4791,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   const EXTRA_SPOT_EXCLUSIONS = {
     'jp-osaka-castle': [[110, -80, 1100]],
     'jp-kyoto-kiyomizu': [[160, -275, 960]],
+    'kr-daejeon-expo': [[-515, 22, 165], [3, 480, 60], [3, 165, 42], [0, -120, 60], [-260, 420, 80], [-130, 420, 80], [130, 420, 80], [260, 420, 80], [390, 420, 80]],
     'jp-hiroshima-peace': [[-95, 110, 260], [-11, -115, 90], [498, -911, 220]],
     'jp-tokyo-shibuya': [[60, 20, 470]],
     'jp-tokyo-asakusa': [[-620, -240, 175], [-643, 97, 85], [651, 216, 130]],
@@ -4963,7 +4910,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=344`,
+      `./src/assets/models/${id}.glb?v=345`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -5033,7 +4980,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=344', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=345', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5054,7 +5001,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=344', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=345', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5128,7 +5075,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=344`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=345`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5306,8 +5253,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       camera.position.set(-460, 270, 380);
     } else if (currentLandmarkId === 'kr-daejeon-expo') {
       // 갑천 엑스포다리 쌍둥이 아치와 한빛탑(93m)·과학공원
-      controls.target.set(-5, 36, 35);
-      camera.position.set(330, 140, 390);
+      controls.target.set(-60, 30, 130);
+      camera.position.set(330, 150, 620);
     } else if (currentLandmarkId === 'kr-jeonju-hanok') {
       // 전주 한옥마을 기와 물결과 경기전·전동성당·전주천
       controls.target.set(-115, 18, -10);
@@ -5439,7 +5386,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=344`,
+        `./src/assets/models/${chunk.id}.glb?v=345`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
