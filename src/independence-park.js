@@ -3,10 +3,10 @@
 //  - 독립문 14.28 × 11.48 × 6.25m, 추념탑 22.3m 는 공개된 실측값. 나머지 높이는 사진을 보고 어림함
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, roofGeometry, boxAt, worldUV } from './gwanghwamun-gate.js?v=352';
-import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=352';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=352';
-import { RECTS, WALL, FENCES, PAVED, GRASS, PONDS, MEMORIAL, EXERCISE, CLEAR, TREES } from './data/independence-park.js?v=352';
+import { rng, canvasTex, stoneTex, tileTex, rafterTex, eaveTex, latticeTex, roofGeometry, boxAt, worldUV } from './gwanghwamun-gate.js?v=353';
+import { makeGroundSampler, bakseokTex, gravelTex, ensureIndexed } from './gyeongbokgung.js?v=353';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=353';
+import { RECTS, WALL, FENCES, PAVED, GRASS, PONDS, MEMORIAL, EXERCISE, CLEAR, TREES } from './data/independence-park.js?v=353';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 const inside = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > z) !== (P[j][1] > z) && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
