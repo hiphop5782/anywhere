@@ -1,28 +1,28 @@
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=345';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=346';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=345'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=345';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=345';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=345';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=345';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=345';
-import { retoneCityGround } from './seoul-ground-tone.js?v=345';
-import { addRoadDetail } from './seoul-road-detail.js?v=345';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=345';
-import { fadeTo } from './city-spot-fade.js?v=345';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=345';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=345';
-import { addChunkInfill } from './seoul-infill.js?v=345';
-import { tidyStreets } from './road-tidy.js?v=345';
-import { settleBuildings } from './city-blocks.js?v=345';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=345';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=345';
-import { createCityWeatherSystem } from './city-weather.js?v=345';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=346'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=346';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=346';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=346';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=346';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=346';
+import { retoneCityGround } from './seoul-ground-tone.js?v=346';
+import { addRoadDetail } from './seoul-road-detail.js?v=346';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=346';
+import { fadeTo } from './city-spot-fade.js?v=346';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=346';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=346';
+import { addChunkInfill } from './seoul-infill.js?v=346';
+import { tidyStreets } from './road-tidy.js?v=346';
+import { settleBuildings } from './city-blocks.js?v=346';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=346';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=346';
+import { createCityWeatherSystem } from './city-weather.js?v=346';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -240,7 +240,7 @@ const CITY_FAST_SPOTS = {
   ],
   'kr-gyeongju-bulguksa': [
     { id: 'bulguksa-main', label: '🏯 불국사 경내(청운교·다보탑·석가탑·극락전)', ox: 22, oy: 62, oz: 112, tx: -14, ty: 22, tz: -8 },
-    { id: 'bulguksa-iljumun', label: '🌲 일주문·천왕문·반야연지', ox: 96, oy: 46, oz: 318, tx: 28, ty: 10, tz: 215 }
+    { id: 'bulguksa-iljumun', label: '🌲 일주문·천왕문·반야연지', ox: 56, oy: 37, oz: 346, tx: 25, ty: 6, tz: 252 }
   ],
   'kr-andong-hahoe': [
     { id: 'hahoe-village', label: '🏘️ 하회마을·삼신당·양반고택', ox: -215, oy: 118, oz: 210, tx: -10, ty: 14, tz: -15 },
@@ -431,7 +431,9 @@ const CITY_FAST_SPOTS = {
     { id: 'giza-menkaure', label: '🔺 멘카우레 피라미드', ox: -410, oy: 145, oz: 960, tx: -619, ty: 47, tz: 746 }
   ],
   'rio-christ': [
-    { id: 'christ-summit', label: '✝️ 구세주 예수상·코르코바두', ox: -15, oy: 268, oz: 95, tx: -146, ty: 236, tz: -49 }
+    { id: 'christ-summit', label: '✝️ 구세주 예수상·코르코바두', ox: 72, oy: 734, oz: -46, tx: 4, ty: 711, tz: 2 },
+    { id: 'rio-sugarloaf', label: '🚡 슈거로프산·케이블카', ox: 4560, oy: 340, oz: 520, tx: 5260, ty: 225, tz: -200 },
+    { id: 'rio-maracana', label: '🏟️ 마라카낭 경기장', ox: -1790, oy: 235, oz: -4175, tx: -2030, ty: 10, tz: -4440 }
   ],
   'dubai-burj': [
     { id: 'burj-khalifa', label: '🇦🇪 부르즈 칼리파(828m)·분수 호수', ox: 730, oy: 475, oz: 940, tx: 0, ty: 385, tz: 0, glow: { pick: [[0, 0]] } }
@@ -4647,8 +4649,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     lampBulbMat.color.copy(_tmpColA.setHex(0x94a3b8)).lerp(_tmpColB.setHex(0xd9b36c), lightT);
 
     const fogDensity = THREE.MathUtils.lerp(
-      isSeoul ? 0.000085 : 0.000145,
-      isSeoul ? 0.000090 : 0.000150,
+      isSeoul ? 0.000085 : currentLandmarkId === 'rio-christ' ? 0.00008 : 0.000145,
+      isSeoul ? 0.000090 : currentLandmarkId === 'rio-christ' ? 0.00008 : 0.000150,
       b
     );
     if (!scene.fog || !scene.fog.isFogExp2) {
@@ -4784,10 +4786,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function isOceanDiorama(id) {
-    return id === 'kr-busan-haeundae' || id === 'kr-busan-nampodong' || id === 'kr-yeosu-expo' || id === 'kr-jeju-seongsan' || id === 'kr-gangneung-gyeongpo' || id === 'kr-pohang-yeongildae' || id === 'kr-incheon-songdo' || id === 'jp-yokohama-minato' || id === 'sydney-opera' || id === 'ny-liberty' || id === 'sg-marina-bay' || id === 'hk-victoria-harbour' || id === 'us-golden-gate';
+    return id === 'kr-busan-haeundae' || id === 'kr-busan-nampodong' || id === 'kr-yeosu-expo' || id === 'kr-jeju-seongsan' || id === 'kr-gangneung-gyeongpo' || id === 'kr-pohang-yeongildae' || id === 'kr-incheon-songdo' || id === 'jp-yokohama-minato' || id === 'sydney-opera' || id === 'ny-liberty' || id === 'sg-marina-bay' || id === 'hk-victoria-harbour' || id === 'us-golden-gate' || id === 'rio-christ';
   }
 
-  const NON_ROAD_DETAIL_IDS = new Set(['giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa', 'kr-andong-hahoe']);
+  const NON_ROAD_DETAIL_IDS = new Set(['rio-christ', 'giza-pyramid', 'kr-gyeongju-bulguksa', 'kr-hapcheon-haeinsa', 'kr-andong-hahoe']);
   const EXTRA_SPOT_EXCLUSIONS = {
     'jp-osaka-castle': [[110, -80, 1100]],
     'jp-kyoto-kiyomizu': [[160, -275, 960]],
@@ -4910,7 +4912,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=345`,
+      `./src/assets/models/${id}.glb?v=346`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4980,7 +4982,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=345', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=346', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5001,7 +5003,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=345', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=346', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5075,7 +5077,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=345`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=346`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5190,8 +5192,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       camera.position.set(780, 260, 910);
     } else if (currentLandmarkId === 'rio-christ') {
       // 코르코바두 산정 구세주 예수상 정면을 아래에서 올려다보며 양팔과 산맥을 함께 조망
-      controls.target.set(-146, 224, -49);
-      camera.position.set(-188, 252, 68);
+      controls.target.set(4, 716, 2);
+      camera.position.set(92, 742, -66);
     } else if (currentLandmarkId === 'tokyo-tower') {
       // 333m 도쿄 타워 첨탑 상공 여백과 시바공원·조조지를 함께 조망
       controls.target.set(0, 152, 0);
@@ -5297,12 +5299,12 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       camera.position.set(-295, 96, 395);
     } else {
       const d = isRealNamsan ? 480 : isBulguksa ? 76 : isKoreaArena ? 680 : isOverseasArena ? 460 : currentLandmarkMeters;
-      const tx = currentLandmarkId === 'rio-christ' ? -146 : isBulguksa ? -4 : 0;
-      const tz = currentLandmarkId === 'rio-christ' ? -49 : isBulguksa ? -8 : 0;
-      const ty = isRealNamsan ? 190 : isBulguksa ? 28 : isKoreaArena ? 55 : currentLandmarkId === 'rio-christ' ? 236 : isOverseasArena ? 68 : d * 0.28;
-      const camY = isRealNamsan ? 330 : isBulguksa ? 62 : isKoreaArena ? 240 : currentLandmarkId === 'rio-christ' ? 275 : isOverseasArena ? 195 : d * 0.52;
+      const tx = isBulguksa ? -4 : 0;
+      const tz = isBulguksa ? -8 : 0;
+      const ty = isRealNamsan ? 190 : isBulguksa ? 28 : isKoreaArena ? 55 : isOverseasArena ? 68 : d * 0.28;
+      const camY = isRealNamsan ? 330 : isBulguksa ? 62 : isKoreaArena ? 240 : isOverseasArena ? 195 : d * 0.52;
       controls.target.set(tx, ty, tz);
-      camera.position.set(tx + (currentLandmarkId === 'rio-christ' ? 140 : isBulguksa ? 52 : d * 0.85), camY, tz + (currentLandmarkId === 'rio-christ' ? 150 : isBulguksa ? 68 : d * 1.05));
+      camera.position.set(tx + (isBulguksa ? 52 : d * 0.85), camY, tz + (isBulguksa ? 68 : d * 1.05));
     }
     controls.minDistance = isTradFine ? 2 : isRealNamsan || isKoreaArena || isOverseasArena ? 4 : 8;
     controls.maxDistance = Math.max(480, currentLandmarkMeters * 3.2);
@@ -5386,7 +5388,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=345`,
+        `./src/assets/models/${chunk.id}.glb?v=346`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -5570,7 +5572,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     const dist = camera.position.distanceTo(controls.target);
     const desiredNear = currentLandmarkId === 'seoul-tower'
       ? THREE.MathUtils.clamp(Math.max(dist * 0.008, (camera.position.y - 350) * 0.015), 0.22, 18.0)
-      : 0.4;
+      : currentLandmarkId === 'rio-christ' ? THREE.MathUtils.clamp(dist * 0.012, 0.4, 14.0) : 0.4;
     if (Math.abs(camera.near - desiredNear) / Math.max(0.05, camera.near) > 0.1) {
       camera.near = desiredNear;
       camera.updateProjectionMatrix();
