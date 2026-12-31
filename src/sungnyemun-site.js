@@ -7,10 +7,11 @@
 //  · 숭례문광장 윤곽대로 땅에 붙은 잔디 + 문·성벽 둘레 박석 포장 + 산책길
 //  · 광장 안으로 들어온 도로·건물 조각은 지움
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+).
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const LITE = /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 
 const NEW_C = [-1141, -973]; // 실제 문 가운데 (OSM 767663127)
 const ANG = (42 * Math.PI) / 180; // 긴 축이 동쪽에서 남쪽으로 42°

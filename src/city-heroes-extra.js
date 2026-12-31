@@ -1,10 +1,11 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=354';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=354';
+import { envCube } from './landmark-models.js?v=355';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=355';
 
-const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 
 function makeRayGroundFinder(model) {
   const terrain = [];

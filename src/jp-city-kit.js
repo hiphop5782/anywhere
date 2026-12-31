@@ -1,9 +1,10 @@
 // 일본 도시를 실제 지도대로 짓는 공용 도구: 길 다루기, 외벽·가게·선로 무늬, 같은 재질끼리 묶는 조립기 (시부야·오사카가 같이 씀)
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex } from './gwanghwamun-gate.js?v=354';
+import { rng, canvasTex } from './gwanghwamun-gate.js?v=355';
 
-const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 export const SMALL = LITE || (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
 
 export const pts = (f) => { const o = []; for (let i = 0; i < f.length; i += 2) o.push([f[i] / 10, f[i + 1] / 10]); return o; };

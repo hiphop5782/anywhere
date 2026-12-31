@@ -6,9 +6,10 @@
 // 2km 칸마다 InstancedMesh 하나: 화면 밖 칸은 그리지 않고, 먼 칸은 키 큰 건물부터 일부만 그림.
 // 청크가 올라온 자리의 건물은 CPU에서 한 번 빼고 다시 채움 (꼭짓점 셰이더 반복 없음).
 // 창문·층 띠·밤 불빛은 조각 셰이더에서 건물 크기(m)에 맞춰 그림.
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
-import { SEOUL_FAR_ROADS } from './data/seoul-far-roads.js?v=354';
-import { getPerfLevel } from './perf-governor.js?v=354';
+import { SEOUL_FAR_ROADS } from './data/seoul-far-roads.js?v=355';
+import { getPerfLevel } from './perf-governor.js?v=355';
 
 const NEAR_BY_LEVEL = [3200, 3200, 2600, 1900, 1400];
 
@@ -151,7 +152,7 @@ for (let i = 0; i < SEOUL_FAR_ROADS.length; i += 3) {
 }
 
 export function createBackdropCity({ meta, cPx, cw, ch, demAt, parent, nightUniform }) {
-  const lite = /(?:\?|&)lite=1/.test(location.search);
+  const lite = TV_BROWSER;
   const density = lite ? 0.45 : 1;
   const cover = (x, yn) => {
     const ci = Math.min(cw - 1, Math.max(0, Math.round((x - meta.xMin) / meta.coverCell)));

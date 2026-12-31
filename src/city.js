@@ -1,28 +1,30 @@
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=354';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=355';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=355';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=354'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=354';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=354';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=354';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=354';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=354';
-import { retoneCityGround } from './seoul-ground-tone.js?v=354';
-import { addRoadDetail } from './seoul-road-detail.js?v=354';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=354';
-import { fadeTo } from './city-spot-fade.js?v=354';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=354';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=354';
-import { addChunkInfill } from './seoul-infill.js?v=354';
-import { tidyStreets } from './road-tidy.js?v=354';
-import { settleBuildings } from './city-blocks.js?v=354';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=354';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=354';
-import { createCityWeatherSystem } from './city-weather.js?v=354';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=355'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=355';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=355';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=355';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=355';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=355';
+import { retoneCityGround } from './seoul-ground-tone.js?v=355';
+import { addRoadDetail } from './seoul-road-detail.js?v=355';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=355';
+import { fadeTo } from './city-spot-fade.js?v=355';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=355';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=355';
+import { addChunkInfill } from './seoul-infill.js?v=355';
+import { tidyStreets } from './road-tidy.js?v=355';
+import { settleBuildings } from './city-blocks.js?v=355';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=355';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=355';
+import { createCityWeatherSystem } from './city-weather.js?v=355';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -647,6 +649,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       return xz.x < uTerrainMin.x + inset || xz.x > uTerrainMax.x - inset || xz.y < uTerrainMin.y + inset || xz.y > uTerrainMax.y - inset;
     }
     float _cHash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    ${TV_LITE ? `
+    ${LITE_NOISE_GLSL}
+    float _cNoise2(vec2 p) { return liteNoise2(p); }
+    float _cFbm2(vec2 p) { return liteFbm2(p); }
+    ` : `
     float _cNoise2(vec2 p) {
       vec2 i = floor(p), f = fract(p);
       vec2 u = f * f * (3.0 - 2.0 * f);
@@ -659,6 +666,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     float _cFbm2(vec2 p) {
       return _cNoise2(p) * 0.55 + _cNoise2(p * 2.13 + 7.3) * 0.30 + _cNoise2(p * 4.41 + 19.7) * 0.15;
     }
+    `}
     float _dioramaRad(vec2 xz, vec2 ctr, vec2 halfExt) {
       vec2 rel = (xz - ctr) / max(halfExt, vec2(1.0));
       float _ar = max(halfExt.x, halfExt.y) / max(1.0, min(halfExt.x, halfExt.y));
@@ -674,15 +682,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       // 비주기적 다중 옥타브 FBM 유한차분 → 해안선·원거리 해수면의 사선 줄무늬(moiré) 완전 제거
       vec2 p1 = vec2(wpN.x * 0.14 + wpN.y * 0.09, wpN.y * 0.14 - wpN.x * 0.09) + vec2(tN * 0.34, -tN * 0.21);
       vec2 p2 = vec2(wpN.x * 0.43 - wpN.y * 0.28, wpN.y * 0.41 + wpN.x * 0.27) + vec2(-tN * 0.52, tN * 0.39);
+      ${TV_LITE ? 'return -(liteGrad2(p1) * 0.65 + liteGrad2(p2) * 0.56) * 0.093;' : `
       float eps = 0.06;
       float w0 = _cFbm2(p1) * 0.65 + _cNoise2(p2) * 0.35;
       float wx = _cFbm2(p1 + vec2(eps, 0.0)) * 0.65 + _cNoise2(p2 + vec2(eps * 1.6, 0.0)) * 0.35;
       float wz = _cFbm2(p1 + vec2(0.0, eps)) * 0.65 + _cNoise2(p2 + vec2(0.0, eps * 1.6)) * 0.35;
-      return vec2((w0 - wx) * 1.55, (w0 - wz) * 1.55);
+      return vec2((w0 - wx) * 1.55, (w0 - wz) * 1.55);`}
     }
   `;
 
   function _attachWorldPosVertex(shader, swayMode = false, passNormal = false, edgeTaper = false) {
+    if (TV_LITE) shader.uniforms.uLiteNoise = liteNoise;
     shader.uniforms.uCityTime = envShaderUniforms.uCityTime;
     shader.uniforms.uCityNight = envShaderUniforms.uCityNight;
     shader.uniforms.uSunDir = envShaderUniforms.uSunDir;
@@ -894,9 +904,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           ${isHorizon ? `
             vec2 _hp = vCityWorldPos.xz;
             float _hEps = 35.0;
+            ${TV_LITE ? `
+            vec2 _hg = (liteGrad2(_hp * 0.00046) * 0.0003128 + liteGrad2(_hp * 0.0014 + 5.1) * 0.000448) * _hEps;
+            float _h0 = 0.0, _hx = _hg.x, _hz = _hg.y;
+            ` : `
             float _h0 = (_cFbm2(_hp * 0.00046) * 0.68 + _cFbm2(_hp * 0.0014 + 5.1) * 0.32);
             float _hx = (_cFbm2((_hp + vec2(_hEps, 0.0)) * 0.00046) * 0.68 + _cFbm2((_hp + vec2(_hEps, 0.0)) * 0.0014 + 5.1) * 0.32);
             float _hz = (_cFbm2((_hp + vec2(0.0, _hEps)) * 0.00046) * 0.68 + _cFbm2((_hp + vec2(0.0, _hEps)) * 0.0014 + 5.1) * 0.32);
+            `}
             float _hDistF = length(_hp - uDioramaCenter);
             float _hGain = smoothstep(uHorizonInnerR, uHorizonInnerR * 2.4, _hDistF) * (uHorizonHillAmp / _hEps);
             vec3 _hN = normalize(vec3((_h0 - _hx) * _hGain, 1.0, (_h0 - _hz) * _hGain));
@@ -905,9 +920,14 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             float _nNear = 1.0 - smoothstep(140.0, 1100.0, length(vCityWorldPos - cameraPosition));
             if (_nNear > 0.02) {
               vec2 _np = vCityWorldPos.xz * 0.42;
+              ${TV_LITE ? `
+              vec2 _ng = -(liteGrad2(_np * 0.35) * 0.0539 + liteGrad2(_np) * 0.126);
+              float _nA = 0.0, _nX = -_ng.x, _nZ = -_ng.y;
+              ` : `
               float _nA = _cFbm2(_np * 0.35) * 0.55 + _cNoise2(_np) * 0.45;
               float _nX = _cFbm2((_np + vec2(0.28, 0.0)) * 0.35) * 0.55 + _cNoise2(_np + vec2(0.28, 0.0)) * 0.45;
               float _nZ = _cFbm2((_np + vec2(0.0, 0.28)) * 0.35) * 0.55 + _cNoise2(_np + vec2(0.0, 0.28)) * 0.45;
+              `}
               vec3 _terBump = vec3((_nA - _nX) * 1.05, 0.0, (_nA - _nZ) * 1.05) * _nNear;
               normal = normalize(normal + (viewMatrix * vec4(_terBump, 0.0)).xyz);
             }
@@ -2671,12 +2691,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     function sampleRouteAt(route, dist) {
       const { pts, cum, totalLen } = route;
       const d = ((dist % totalLen) + totalLen) % totalLen;
+      // 지금 달리는 구간을 반씩 좁혀 찾음 (긴 노선에서 처음부터 훑지 않게)
       let seg = 0;
-      for (let i = 0; i < cum.length - 1; i++) {
-        if (d <= cum[i + 1] || i === cum.length - 2) {
-          seg = i;
-          break;
-        }
+      let hi = cum.length - 2;
+      while (seg < hi) {
+        const mid = (seg + hi) >> 1;
+        if (d <= cum[mid + 1]) hi = mid;
+        else seg = mid + 1;
       }
       const span = Math.max(0.01, cum[seg + 1] - cum[seg]);
       const f = THREE.MathUtils.clamp((d - cum[seg]) / span, 0, 1);
@@ -2696,13 +2717,40 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       };
     }
 
+    // 가벼운 모드: 화면에 보이는 가까운 차만 채워 그림. 안 보이는 차는 0.3초에 한 번만 자리를 확인함
+    const VEH_FAR = 1500;
+    const vehEye = new THREE.Vector3();
+    const vehLook = new THREE.Vector3();
+    let vehFrame = 0;
+    const vehPaint = TV_LITE ? vehicles.map((v) => new THREE.Color(v.colorHex)) : null;
+    function vehHidden(v, i, t) {
+      const k = group.scale.x || 1;
+      if (v.away && (i + vehFrame) % 9) return true;
+      const pose = sampleRouteAt(v.route, v.offset + t * v.speed);
+      const dx = pose.x * k + group.position.x - vehEye.x;
+      const dy = pose.y * k + group.position.y - vehEye.y;
+      const dz = pose.z * k + group.position.z - vehEye.z;
+      const d = Math.hypot(dx, dy, dz);
+      v.pose = pose;
+      v.away = d > VEH_FAR || (d > 40 && dx * vehLook.x + dy * vehLook.y + dz * vehLook.z < d * 0.55);
+      return v.away;
+    }
+
     function updateVehicles(t) {
       if (totalVeh > 0) {
         let sIdx = 0;
         let bIdx = 0;
-        for (let i = 0; i < vehicles.length; i++) {
-          const v = vehicles[i];
-          const pose = sampleRouteAt(v.route, v.offset + t * v.speed);
+        let shown = 0;
+        if (TV_LITE) {
+          vehFrame++;
+          vehEye.copy(camera.position);
+          camera.getWorldDirection(vehLook);
+        }
+        for (let n = 0; n < vehicles.length; n++) {
+          const v = vehicles[n];
+          if (TV_LITE && vehHidden(v, n, t)) continue;
+          const i = shown++;
+          const pose = TV_LITE ? v.pose : sampleRouteAt(v.route, v.offset + t * v.speed);
           const fadeDist = Math.min(pose.dist, v.route.totalLen - pose.dist);
           let fade = v.route.closed ? 1 : THREE.MathUtils.clamp(fadeDist / 25, 0, 1);
           fade = fade * fade * (3 - 2 * fade);
@@ -2715,6 +2763,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           dummy.rotation.set(pose.pitch, pose.yaw, 0);
           dummy.scale.set(fade, fade, fade);
           dummy.updateMatrix();
+          if (TV_LITE) v.isBus ? busMesh.setColorAt(bIdx, vehPaint[n]) : sedanMesh.setColorAt(sIdx, vehPaint[n]);
           if (v.isBus) {
             busWinMesh.setMatrixAt(bIdx, dummy.matrix);
             busMesh.setMatrixAt(bIdx++, dummy.matrix);
@@ -2742,6 +2791,19 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           );
           dummy.updateMatrix();
           beamMesh.setMatrixAt(i, dummy.matrix);
+        }
+        if (TV_LITE) {
+          for (const [im, n] of [[sedanMesh, sIdx], [sedanCabMesh, sIdx], [busMesh, bIdx], [busWinMesh, bIdx], [hlMesh, shown], [tlMesh, shown], [beamMesh, shown], [tailGlowMesh, shown]]) {
+            im.count = n;
+            im.visible = n > 0;
+            im.instanceMatrix.clearUpdateRanges();
+            im.instanceMatrix.addUpdateRange(0, n * 16);
+            if (im.instanceColor) {
+              im.instanceColor.clearUpdateRanges();
+              im.instanceColor.addUpdateRange(0, n * 3);
+              im.instanceColor.needsUpdate = true;
+            }
+          }
         }
         if (sedans.length > 0) {
           sedanMesh.instanceMatrix.needsUpdate = true;
@@ -3334,7 +3396,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       uniforms: {
         uCityTime: envShaderUniforms.uCityTime,
         uCityNight: envShaderUniforms.uCityNight,
-        uSunDir: envShaderUniforms.uSunDir
+        uSunDir: envShaderUniforms.uSunDir,
+        ...(TV_LITE ? { uLiteNoise: liteNoise } : {})
       },
       vertexShader: 'varying vec3 vSkyDir; void main(){ vSkyDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `
@@ -3406,6 +3469,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       `
     });
     skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    if (TV_LITE) skyMesh.renderOrder = 5; // 건물·땅에 가려진 하늘은 계산하지 않게 맨 뒤에 그림
     root.add(skyMesh);
 
     sunLight = new THREE.DirectionalLight(0xfffbeb, 1.95);
@@ -4813,7 +4877,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function applyNonSeoulDioramaDetails(id, model, primaryId = id) {
     if (!model) return;
-    const isLite = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
+    const isLite = TV_BROWSER;
     const style = /^(paris-eiffel|london-bigben|rome-colosseum|es-sagrada-familia)$/.test(id)
       ? 'europe'
       : (id === 'tokyo-tower' || id.startsWith('jp-'))
@@ -4884,7 +4948,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       const tData = generateDioramaTrafficData(id, model, {
         clipR: trafficClipR * 0.95,
         style,
-        lite: isLite
+        lite: false // 배·자동차는 가벼운 모드에서도 그대로 (안 보이는 차는 updateVehicles 가 건너뜀)
       });
       if (
         tData.streetlights.length ||
@@ -4912,7 +4976,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=354`,
+      `./src/assets/models/${id}.glb?v=355`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -4982,7 +5046,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=354', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=355', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5003,7 +5067,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=354', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=355', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5077,7 +5141,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=354`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=355`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5388,7 +5452,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=354`,
+        `./src/assets/models/${chunk.id}.glb?v=355`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {

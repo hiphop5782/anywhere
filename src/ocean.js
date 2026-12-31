@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=354';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=354';
-import { isOpenPlace } from './free-access.js?v=354';
-import { createReefLife } from './ocean-life.js?v=354';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=354';
-import * as DECOR from './ocean-decor.js?v=354';
-import { createOceanAudio } from './ocean-audio.js?v=354';
-import { LITE } from './ocean-textures.js?v=354';
-import { createBehavior } from './ocean-behavior.js?v=354';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=354';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=354';
-import { fitOneLine } from './tour-ui.js?v=354';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=354';
-import { createOceanDex } from './ocean-dex.js?v=354';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=355';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=355';
+import { isOpenPlace } from './free-access.js?v=355';
+import { createReefLife } from './ocean-life.js?v=355';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=355';
+import * as DECOR from './ocean-decor.js?v=355';
+import { createOceanAudio } from './ocean-audio.js?v=355';
+import { LITE } from './ocean-textures.js?v=355';
+import { updateLiteCaustic, fitShapes, dropShapes } from './tv-lite.js?v=355';
+import { createBehavior } from './ocean-behavior.js?v=355';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=355';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=355';
+import { fitOneLine } from './tour-ui.js?v=355';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=355';
+import { createOceanDex } from './ocean-dex.js?v=355';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -510,7 +511,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   const notifyChange = () => window.dispatchEvent(new Event('solar:state-change'));
-  const floorY = (x, z) => TERRAIN[site.terrain](x, z) - site.depth;
+  const trueFloor = (x, z) => TERRAIN[site.terrain](x, z) - site.depth;
+  // 가벼운 모드: 노이즈 식 대신 만들어 둔 바닥 격자에서 읽음 (매 프레임 수백 번 부름)
+  const floorY = LITE ? (x, z) => (sand ? sandY(x, z) : trueFloor(x, z)) : trueFloor;
   const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
   function slopeAt(x, z) {
@@ -529,6 +532,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // 🪨 바위·산호 높이 지도: 흩뿌린 단단한 장식의 꼭대기를 칸마다 적어 두고, 물고기는 그걸 바닥처럼 여겨 넘어감
   const SOLID_CELL = 0.5;
+  let sand = null; // 눈에 보이는 바닥 격자 (buildTerrain 이 채움)
   let solidN = 0;
   let solidX0 = 0;
   let solidZ0 = 0;
@@ -649,9 +653,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   }
 
   // 눈에 보이는 바닥(삼각형 면)의 정확한 높이. floorY 는 수식이라 칸 사이에서 몇 cm 씩 어긋나 발이 뜨거나 묻힘
-  let sand = null;
   function sandY(x, z) {
-    if (!sand) return floorY(x, z);
+    if (!sand) return trueFloor(x, z);
     const half = TERRAIN_SIZE / 2;
     const cell = (d) => {
       const a = Math.abs(d);
@@ -662,7 +665,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const v = cell(z - AREA.z);
     const i = Math.floor(u);
     const j = Math.floor(v);
-    if (i < 0 || j < 0 || i >= sand.seg || j >= sand.seg) return floorY(x, z);
+    if (i < 0 || j < 0 || i >= sand.seg || j >= sand.seg) return trueFloor(x, z);
     const at = (ii, jj) => sand.y[(jj * (sand.seg + 1) + ii) * 3 + 1];
     const fu = u - i;
     const fv = v - j;
@@ -1303,7 +1306,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     });
     parts.sky = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 20), skyMat);
     parts.sky.frustumCulled = false;
-    parts.sky.renderOrder = -10;
+    parts.sky.renderOrder = LITE ? 5 : -10; // 가벼운 모드: 가려진 배경은 계산하지 않게 맨 뒤에 그림
     root.add(parts.sky);
 
     // 아래에서 올려다본 수면: 머리 위 둥근 창(스넬의 창)으로 하늘이 보이고 바깥은 물속이 비침
@@ -1394,7 +1397,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         }`
     });
     parts.surface = new THREE.Mesh(new THREE.PlaneGeometry(500, 500).rotateX(-Math.PI / 2), parts.surfaceMat);
-    parts.surface.renderOrder = -5;
+    parts.surface.renderOrder = LITE ? 4 : -5;
     root.add(parts.surface);
 
     // 햇살 기둥
@@ -1543,6 +1546,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     obstacles = [];
     patches = [];
     resetSolid();
+    sand = null;
     buildWater();
     buildTerrain();
     buildDecor();
@@ -2509,6 +2513,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         if (!active || site !== entered) return;
         for (const c of creatures) {
           root.remove(c.model.group);
+          if (c.shapes) dropShapes(c.shapes);
           disposeObject(c.model.group);
         }
         const kept = watch?.pinned ? watch.c.id : '';
@@ -2549,6 +2554,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     hideFactCard();
     releaseInput();
     scene.remove(root);
+    for (const c of creatures) if (c.shapes) dropShapes(c.shapes);
     disposeObject(root);
     root = null;
     parts = null;
@@ -2667,6 +2673,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
     shared.uCaustic.value = 0.9 * (0.3 + 0.7 * wx.sun);
     shared.uTime.value = time;
+    if (LITE) updateLiteCaustic(time);
     // 바닷물은 붉은빛을, 흙·낙엽이 녹은 강물은 푸른빛을 먼저 삼킴. 물 밖에서는 끔
     shared.water.uWDense.value = above ? 0 : scene.fog.density;
     if (site.river) shared.water.uWEat.value.set(0.003, 0.004, 0.012);
@@ -3085,6 +3092,15 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   // 숨 쉬러 오르내리는 빠르기(m/s): 급하지 않게
   const breatheClimb = (pl) => Math.max(0.7, pl.speed * 0.8);
 
+  // 가벼운 모드: 등 뒤에 있거나 물빛에 묻힌 친구는 지느러미·무리 움직임을 계산하지 않음 (자리는 계속 움직임)
+  function offScreen(c) {
+    const r = c.model.school ? c.model.school.reach + 1 : Math.max(c.long || 0, c.wide || 0, c.foot || 0, 1) * 1.5;
+    if (c.dist < r + 3) return false;
+    tmp.copy(c.model.group.position).sub(camera.position);
+    const d = tmp.length();
+    return tmp.dot(lookDir) < d * 0.5 - r;
+  }
+
   function updateCreatures(frameDt) {
     behavior.update(frameDt, !!stage?.current);
     for (const c of creatures) {
@@ -3217,6 +3233,21 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         swimMotion(c, prevY === null ? 0 : Math.hypot(vh, vy), yawRate, frameDt);
       } else c.clock += frameDt;
       behavior.sense(c, frameDt);
+      if (LITE && c.model.group.visible !== !(c.away = offScreen(c))) c.model.group.visible = !c.away;
+      if (LITE && !c.away && (c.fitT = (c.fitT ?? Math.random()) - frameDt) < 0) {
+        c.fitT = 0.35;
+        if (!c.shapes) {
+          c.shapes = [];
+          c.model.group.traverse((o) => o.isMesh && !o.userData.tvPart && c.shapes.push(o));
+        }
+        const size = c.model.school ? c.model.school.len * 1.3 : Math.max(c.long || 0, c.wide || 0, 0.1) * 2;
+        fitShapes(c.shapes, (size * pxNow) / Math.max(0.3, c.dist - (c.model.school ? c.model.school.reach : 0)));
+      }
+      if (LITE && c.away) {
+        if (c.model.school) c.model.school.floor = null;
+        c.seen = 0;
+        continue;
+      }
       if (c.model.school && c.dist < 40) {
         // 무리의 한 마리 한 마리도 바위·산호·바닥을 뚫지 않게 (무리 기준 좌표 → 세상 좌표)
         const g = c.model.group;

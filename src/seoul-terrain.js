@@ -3,14 +3,15 @@
 // 좌표는 청크와 같음: 모델 로컬 x=동쪽, y=해발-37m, z=-북쪽.
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=355';
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=354';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=354';
-import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=354';
-import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=354';
-import { addRoadDetail } from './seoul-road-detail.js?v=354';
-import { addChunkInfill } from './seoul-infill.js?v=354';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=354';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=355';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=355';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=355';
+import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=355';
+import { addRoadDetail } from './seoul-road-detail.js?v=355';
+import { addChunkInfill } from './seoul-infill.js?v=355';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=355';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -81,11 +82,14 @@ const FRAG_HEAD = /* glsl */ `
   varying vec3 vWorldPos;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  ${TV_LITE ? `${LITE_NOISE_GLSL}
+  float noise(vec2 p) { return liteNoise2(p); }` : `
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
   }
+  `}
   float H(vec2 uv) { return texture2D(uHeight, uv).r; }
 `;
 
@@ -237,6 +241,7 @@ const FRAG_SURFACE = /* glsl */ `
 
 function patchShader(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
+  if (TV_LITE) shader.uniforms.uLiteNoise = liteNoise;
   shader.vertexShader = VERT_HEAD + shader.vertexShader.replace('#include <begin_vertex>', VERT_BODY);
   shader.fragmentShader = FRAG_HEAD + shader.fragmentShader
     .replace('void main() {', `void main() {\n${FRAG_SURFACE}`)
@@ -306,11 +311,11 @@ export function createSeoulBackdrop() {
   }
 
   async function load(gen) {
-    meta = await (await fetch(`${BASE}seoul-terrain.json?v=354`)).json();
+    meta = await (await fetch(`${BASE}seoul-terrain.json?v=355`)).json();
     if (gen !== loadGen) return;
     const [hBmp, cBmp] = await Promise.all([
-      loadBitmap(`${BASE}seoul-height.png?v=354`),
-      loadBitmap(`${BASE}seoul-cover.png?v=354`)
+      loadBitmap(`${BASE}seoul-height.png?v=355`),
+      loadBitmap(`${BASE}seoul-cover.png?v=355`)
     ]);
     if (gen !== loadGen) {
       hBmp.close?.();

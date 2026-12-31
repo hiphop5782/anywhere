@@ -2,6 +2,7 @@
 // - 덧씌운 모델(userData.highlightRoot: N서울타워·롯데타워·동상·도쿄타워·자유의 여신상)은 모델 전체에
 // - 그 밖엔 목표 지점 둘레 건물 삼각형 중 서로 붙은 덩어리(건물 하나)를 골라 외곽선용으로 복사
 // - 고를 게 없으면 false 를 돌려줘서 city.js 의 동그라미·화살표가 대신 뜸
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -108,7 +109,7 @@ function ribbonMaterial(shared = null) {
   return m;
 }
 
-const LITE = typeof location !== 'undefined' && /[?&]lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 
 export function createLandmarkHighlight(root) {
   const haloIn = haloMaterial(0.35, 1.1, 0); // 벽에 딱 붙은 밝은 띠

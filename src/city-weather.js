@@ -1,3 +1,4 @@
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=355';
 import * as THREE from 'three';
 
 export const CITY_WEATHER_MODES = ['auto', 'rain', 'snow', 'cloudy', 'fog', 'thunder', 'clear'];
@@ -283,6 +284,8 @@ export async function fetchCityWeather(lat, lon, { force = false } = {}) {
 }
 
 const WX_GLSL_NOISE = `
+${TV_LITE ? `${LITE_NOISE_GLSL}
+float _wxNoise2(vec2 p) { return liteNoise2(p); }` : `
 float _wxHash2(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -298,6 +301,7 @@ float _wxNoise2(vec2 p) {
   float d = _wxHash2(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+`}
 float _wxFbm2(vec2 p) {
   float s = 0.0;
   float a = 0.5;
@@ -559,6 +563,7 @@ export function createCityWeatherSystem({ scene, envUniforms, onVisualChange } =
     if (!mat || !mat.isShaderMaterial || patchedSkies.has(mat)) return;
     patchedSkies.add(mat);
     if (!mat.uniforms) mat.uniforms = {};
+    if (TV_LITE) mat.uniforms.uLiteNoise = liteNoise;
     for (const k of ['uCityTime', 'uCityNight', 'uCityCloud', 'uCityRain', 'uCitySnow', 'uCityFog', 'uCityLightning']) {
       if (envUniforms[k] && !mat.uniforms[k]) {
         mat.uniforms[k] = envUniforms[k];
@@ -655,6 +660,7 @@ export function createCityWeatherSystem({ scene, envUniforms, onVisualChange } =
         prevOnBeforeCompile.call(mat, shader, r);
       }
       Object.assign(shader.uniforms, envUniforms);
+      if (TV_LITE) shader.uniforms.uLiteNoise = liteNoise;
 
       // Vertex shader world position + normal (fog_vertex runs after project_vertex across standard/basic/lambert/phong)
       if (!/\bvWxWorldPos\b/.test(shader.vertexShader)) {

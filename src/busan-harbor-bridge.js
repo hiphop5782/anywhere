@@ -4,10 +4,11 @@
 //  · 주탑 둘: 다이아몬드(마름모)꼴, 해수면에서 190m. 세미팬 케이블, 상판 21m(왕복 4차로).
 //  · 밤: 케이블·주탑 조명 색이 천천히 바뀜.
 // 좌표 = 모형 로컬(m, x 동쪽+, z 남쪽+).
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const LITE = /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 
 // 중심선 (영도 청학동 → 사장교 → 감만) — OSM 왕복 일방 둘의 가운데
 const LINE = [

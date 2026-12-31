@@ -1,12 +1,13 @@
 // 포항 영일대 해상누각 + 영일교 + 해변 열차 철로 (모델 로컬 m, x 동 · z 남, 수면 y=0)
 // 누각·전망대·다리 자리와 크기는 OpenStreetMap 윤곽(© OpenStreetMap contributors, ODbL)을 따름.
 // 실제 영일대 바닷가에는 철도가 없음: 해변 열차는 모형에서 다니던 열차에 제대로 된 길을 놓아 준 것.
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng, canvasTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=354';
-import { makeGroundSampler } from './gyeongbokgung.js?v=354';
+import { rng, canvasTex, tileTex, rafterTex, eaveTex, dancheongTex, bracketTex, roofGeometry, boxAt, ringBand, worldUV } from './gwanghwamun-gate.js?v=355';
+import { makeGroundSampler } from './gyeongbokgung.js?v=355';
 
-const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 // 전망대 한가운데가 원점, +z 가 바닷가 쪽(영일교 방향)
 const CX = -46.5, CZ = -123.75, UX = -0.7475, UZ = -0.6643;
 const FRAME = new THREE.Matrix4().makeRotationY(Math.atan2(UX, UZ)).setPosition(CX, 0, CZ);

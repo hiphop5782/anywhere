@@ -2,10 +2,11 @@
 // 1) 월대 앞 사직로·율곡로, 세종대로 동측 차도, 종로·새문안로 남단 교차로의 겹친 도로 띠·비뚤어진 차선·턱을 걷어내고
 //    연속 부드러운 아스팔트·중앙분리 황색 실선·점선·정지선·횡단보도(중앙선 단절)·화강석 연석·월대 앞마당을 새로 깜.
 // 2) 세종문화회관 열주·광장 끝 Z-파이팅을 제거.
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
-import { paveMaterial } from './world-pave.js?v=354';
+import { paveMaterial } from './world-pave.js?v=355';
 
-const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 
 // 광화문·세종대로 재정비 구역 경계 (city-gwanghwamun 모델 로컬 좌표)
 const ZONE_EW = { x0: -1125, x1: -892, z0: -2756, z1: -2658 };
