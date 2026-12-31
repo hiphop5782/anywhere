@@ -13,7 +13,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_creatures as B  # noqa: E402
 from build_creatures import (  # noqa: E402
-    F, C, fbm, mix, smooth, clear_scene, tex, mt, up_of, cells_pattern, random_centers, loft, sphere, cone, fin, whiskers,
+    F, C, fbm, mix, smooth, clear_scene, tex, mt, up_of, cells_pattern, random_centers, loft, sphere, cone, fin, limb_fin, blend_root, whiskers,
     eye, join, pivot, export, finish, deform, planar_uv, ray_common)
 
 B.BUILDERS.clear()
@@ -181,14 +181,14 @@ def build_gentoo():
     beak = cone('beak', (0, 0.35, 0.012), (0, 0.45, -0.002), 0.017, 0.003, 10)
     finish(beak, orange)
     eyes = eye('eyeR', (0.045, 0.3, 0.03), 0.009, '#3a2010', (1, 0.3, 0.3)) + eye('eyeL', (-0.045, 0.3, 0.03), 0.009, '#3a2010', (-1, 0.3, 0.3))
-    feet = [fin(f'foot{s}', [(s * 0.025, -0.28, -0.05), (s * 0.085, -0.4, -0.065), (s * 0.04, -0.43, -0.065), (s * 0.0, -0.37, -0.06)], orange, 0.01, 0, 1) for s in (-1, 1)]
+    feet = [limb_fin(f'foot{s}', [(s * 0.045, -0.275, -0.035), (s * 0.085, -0.4, -0.06), (s * 0.042, -0.43, -0.06), (s * 0.008, -0.32, -0.04)], (s * 0.022, -0.22, -0.015), (0, 0, 0), orange, 0.01, 1) for s in (-1, 1)]
     tail = [cone(f'tail{i}', ((i - 1) * 0.015, -0.33, 0), ((i - 1) * 0.045, -0.5, 0.01), 0.018, 0.002, 6) for i in range(3)]
     for t in tail:
         finish(t, dark)
     parts = [join([body, beak, *eyes, *feet, *tail], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
-        f = fin(f'flip{nm}', [(s * 0.11, 0.17, 0.01), (s * 0.27, 0.09, 0.0), (s * 0.34, -0.05, -0.005), (s * 0.3, -0.07, -0.005), (s * 0.12, 0.03, 0.0)], dark, 0.014, 0, 2)
-        parts.append(pivot(f, (s * 0.115, 0.13, 0.01)))
+        f = limb_fin(f'flip{nm}', [(s * 0.11, 0.17, 0.01), (s * 0.27, 0.09, 0.0), (s * 0.34, -0.05, -0.005), (s * 0.3, -0.07, -0.005), (s * 0.12, 0.03, 0.0)], (s * 0.05, 0.1, 0.005), (s * 0.1, 0.115, 0.008), dark, 0.014, fat=0.2)
+        parts.append(f)
     export('gentoo', parts)
 
 
@@ -213,12 +213,12 @@ def build_weddellseal():
     finish(body, skin, sub=1)
     nose = sphere('nose', (0, 1.455, 0.03), (0.04, 0.02, 0.022), 10, 8)
     finish(nose, dark)
-    hind = [fin(f'hind{s}', [(s * 0.04, -1.32, 0.0), (s * 0.2, -1.72, 0.03), (s * 0.13, -1.8, 0.02), (s * 0.02, -1.5, 0.0)], flip, 0.04, 0, 2) for s in (-1, 1)]
+    hind = [limb_fin(f'hind{s}', [(s * 0.1, -1.3, 0.0), (s * 0.2, -1.72, 0.03), (s * 0.13, -1.8, 0.02), (s * 0.02, -1.45, 0.0)], (s * 0.04, -1.1, 0.02), (0, 0, 0), flip, 0.04) for s in (-1, 1)]
     eyes = eye('eyeR', (0.11, 1.3, 0.1), 0.036, '#0b0b0b', (1, 0.5, 0.3)) + eye('eyeL', (-0.11, 1.3, 0.1), 0.036, '#0b0b0b', (-1, 0.5, 0.3))
     parts = [join([body, nose, *hind, *eyes, *whiskers(0.05, 1.42, 0.0, 0.13)], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
-        f = fin(f'flip{nm}', [(s * 0.32, 0.68, -0.22), (s * 0.6, 0.45, -0.32), (s * 0.58, 0.34, -0.32), (s * 0.34, 0.46, -0.24)], flip, 0.045, 0, 2)
-        parts.append(pivot(f, (s * 0.34, 0.58, -0.22)))
+        f = limb_fin(f'flip{nm}', [(s * 0.32, 0.68, -0.22), (s * 0.6, 0.45, -0.32), (s * 0.58, 0.34, -0.32), (s * 0.34, 0.46, -0.24)], (s * 0.18, 0.58, -0.12), (s * 0.3, 0.58, -0.2), flip, 0.045, fat=0.27)
+        parts.append(blend_root(f, parts[0], 0.07))
     export('weddellseal', parts)
 
 
@@ -252,10 +252,16 @@ def build_orca():
 
 
 # ================================================================ 강
-def web_foot(name, s, hip, reach, back, mat, th=0.02):
+def web_foot(name, s, hip, reach, back, mat, leg_mat, r, th=0.02):
+    """몸속에서 나온 짧은 다리 + 물갈퀴 발. hip 이 회전 중심."""
     x, y, z = hip
-    return pivot(fin(name, [(x, y + 0.04, z), (x + s * reach, y - back * 0.3, z - 0.02), (x + s * reach * 1.05, y - back, z - 0.03),
-                            (x + s * reach * 0.5, y - back * 1.05, z - 0.02), (x, y - 0.06, z)], mat, th, 0, 2), hip)
+    wx, wy, wz = x + s * reach * 0.42, y - back * 0.38, z - 0.012
+    leg = loft(name + 'leg', [(x - s * r * 1.6, y + r * 0.3, z + r * 0.4), (x - s * r * 0.4, y, z), (x + s * reach * 0.2, y - back * 0.15, z - 0.006), (wx, wy, wz), (wx + s * reach * 0.12, wy - back * 0.12, wz)],
+               [(r * 1.15, r, r), (r * 1.1, r * 0.95, r * 0.95), (r * 0.85, r * 0.7, r * 0.7), (r * 0.7, r * 0.45, r * 0.45), (r * 0.55, th * 0.5, th * 0.5)], 12)
+    finish(leg, leg_mat, sub=1)
+    web = fin(name, [(wx - s * 0.004, wy + r * 0.55, wz), (x + s * reach, y - back * 0.3, z - 0.02), (x + s * reach * 1.08, y - back, z - 0.03),
+                     (x + s * reach * 0.5, y - back * 1.1, z - 0.02), (wx - s * r * 0.75, wy - r * 0.3, wz)], mat, th, 0, 2)
+    return pivot(join([leg, web], name), hip)
 
 
 @species
@@ -267,6 +273,7 @@ def build_riverotter():
         return mix(col, C('#c9b294'), smooth(-0.3, -0.75, up) * smooth(0.7, 0.45, K) * 0.85)
     fm = mt('riverotter_fur', tex('riverotter_fur', fur, 1024, seed=84), rough=0.8)
     dark = mt('riverotter_dark', col='#1d130c', rough=0.5)
+    limb = mt('riverotter_limb', col='#432d1c', rough=0.8)
     pale = mt('riverotter_pale', col='#cbb698', rough=0.85)
     pts = [(0.62, 0.0), (0.58, 0.01), (0.5, 0.02), (0.42, 0.02), (0.32, 0.0), (0.15, -0.01), (-0.1, 0.0), (-0.3, 0.0), (-0.44, 0.0), (-0.65, 0.0), (-0.88, 0.0)]
     sec = [(0.02, 0.018, 0.018), (0.05, 0.04, 0.036), (0.078, 0.06, 0.055), (0.076, 0.062, 0.06), (0.078, 0.07, 0.07), (0.105, 0.09, 0.095), (0.112, 0.092, 0.1),
@@ -283,8 +290,8 @@ def build_riverotter():
     eyes = eye('eyeR', (0.045, 0.572, 0.036), 0.011, '#0b0b0b', (0.7, 0.5, 0.4)) + eye('eyeL', (-0.045, 0.572, 0.036), 0.011, '#0b0b0b', (-0.7, 0.5, 0.4))
     parts = [join([body, muz, nose, *ears, *eyes, *whiskers(0.03, 0.605, -0.01, 0.06)], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
-        parts.append(web_foot(f'legF{nm}', s, (s * 0.075, 0.24, -0.05), 0.12, 0.12, dark))
-        parts.append(web_foot(f'legB{nm}', s, (s * 0.075, -0.3, -0.04), 0.13, 0.17, dark))
+        parts.append(blend_root(web_foot(f'legF{nm}', s, (s * 0.066, 0.24, -0.04), 0.13, 0.13, dark, limb, 0.036), parts[0], 0.025))
+        parts.append(blend_root(web_foot(f'legB{nm}', s, (s * 0.056, -0.3, -0.03), 0.14, 0.18, dark, limb, 0.042), parts[0], 0.025))
     export('riverotter', parts)
 
 
@@ -315,8 +322,8 @@ def build_softshell():
     finish(tail, skin)
     parts = [join([s0, neck, tail, *eyes], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
-        parts.append(web_foot(f'flipF{nm}', s, (s * 0.135, 0.14, -0.012), 0.13, 0.1, flip, 0.018))
-        parts.append(web_foot(f'flipB{nm}', s, (s * 0.125, -0.13, -0.012), 0.12, 0.12, flip, 0.018))
+        parts.append(web_foot(f'flipF{nm}', s, (s * 0.125, 0.135, -0.01), 0.14, 0.11, flip, skin, 0.034, 0.018))
+        parts.append(web_foot(f'flipB{nm}', s, (s * 0.115, -0.13, -0.01), 0.13, 0.13, flip, skin, 0.036, 0.018))
     export('softshell', parts)
 
 
@@ -349,7 +356,7 @@ def build_hippo():
     finish(head, hm, sub=1)
     bits = []
     for s in (-1, 1):
-        ear = sphere(f'ear{s}', (s * 0.22, 1.02, 0.41), (0.05, 0.025, 0.07), 12, 8, (0, s * 0.4, 0))
+        ear = sphere(f'ear{s}', (s * 0.215, 1.02, 0.372), (0.05, 0.028, 0.07), 12, 8, (0, s * 0.4, 0))
         finish(ear, pink)
         brow = sphere(f'brow{s}', (s * 0.18, 1.25, 0.3), (0.075, 0.09, 0.07), 14, 10)
         finish(brow, hm)
@@ -464,7 +471,7 @@ def build_manatee():
         return mix(col, C('#e6c2bb'), smooth(1.1, 0.7, patch + N * 0.2) * 0.9)
     skin = mt('manatee_skin', tex('manatee_skin', hide, 1024, seed=91), rough=0.6)
     dark = mt('manatee_dark', col='#2a2c2f', rough=0.5)
-    flip = mt('manatee_flip', col='#5c6064', rough=0.6)
+    flip = mt('manatee_flip', col='#676a6d', rough=0.6)
     L = 2.5
     ks = [0, 0.03, 0.08, 0.14, 0.2, 0.3, 0.42, 0.55, 0.68, 0.78, 0.86, 0.93, 1.0]
     sec = [(0.07, 0.06, 0.09), (0.13, 0.1, 0.13), (0.16, 0.14, 0.15), (0.17, 0.17, 0.16), (0.23, 0.22, 0.23), (0.37, 0.33, 0.35), (0.44, 0.38, 0.4), (0.4, 0.34, 0.35),
@@ -477,8 +484,8 @@ def build_manatee():
     eyes = eye('eyeR', (0.15, 1.05, 0.06), 0.016, '#15100c', (1, 0.3, 0.2)) + eye('eyeL', (-0.15, 1.05, 0.06), 0.016, '#15100c', (-1, 0.3, 0.2))
     parts = [join([body, *nos, *eyes], 'body')]
     for s, nm in ((1, 'R'), (-1, 'L')):
-        f = fin(f'flip{nm}', [(s * 0.24, 0.72, -0.16), (s * 0.44, 0.62, -0.3), (s * 0.55, 0.4, -0.38), (s * 0.46, 0.34, -0.37), (s * 0.28, 0.54, -0.22)], flip, 0.05, 0, 2)
-        parts.append(pivot(f, (s * 0.26, 0.64, -0.17)))
+        f = limb_fin(f'flip{nm}', [(s * 0.24, 0.72, -0.16), (s * 0.44, 0.62, -0.3), (s * 0.55, 0.4, -0.38), (s * 0.46, 0.34, -0.37), (s * 0.28, 0.54, -0.22)], (s * 0.12, 0.64, -0.08), (s * 0.22, 0.63, -0.15), flip, 0.05, fat=0.3, reach=0.75)
+        parts.append(blend_root(f, parts[0], 0.09))
     export('manatee', parts)
 
 
