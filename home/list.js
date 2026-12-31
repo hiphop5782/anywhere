@@ -1,8 +1,9 @@
 // 메인페이지에서 우주·바다·도시를 고르면 나오는 목록. 맨 위 '자동으로 여행하기'에 처음부터 초점이 가 있어 OK 만 눌러도 출발함
 // 새 도시·바다는 앱 데이터에서 저절로 들어옴. 그림은 home/list/<space|sea|cities>/<id>.webp (tools/home/thumbs.mjs 로 찍음)
-import { TOURIST_LANDMARKS } from '../src/data/landmarks.js?v=351';
-import { DIVE_SITES } from '../src/data/ocean.js?v=351';
-import { CELESTIAL_BODIES } from '../src/data/planets.js?v=351';
+import { TOURIST_LANDMARKS } from '../src/data/landmarks.js?v=352';
+import { DIVE_SITES } from '../src/data/ocean.js?v=352';
+import { FREE, LOCKING, LOCK_PREVIEW, isOpenPlace } from '../src/free-access.js?v=352';
+import { CELESTIAL_BODIES } from '../src/data/planets.js?v=352';
 
 const PLANETS = ['sun', 'mercury', 'venus', 'earth', 'moon', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'];
 const EVENTS = [
@@ -33,11 +34,6 @@ const LISTS = {
   }
 };
 
-// 🔒 나중에 유료로 열 때: 여기 적은 곳만 열어 두고 나머지는 자물쇠. 지금은 모두 열림(주소에 ?lock 을 붙이면 모습만 미리 봄)
-// 화면에서만 막는 것이라 실제 판매 때는 앱 쪽에서도 구매를 확인해야 함
-const FREE = { space: ['earth', 'solar-eclipse'], sea: ['jeju', 'reef'], cities: ['seoul-tower', 'paris-eiffel'] };
-const LOCKING = new URLSearchParams(location.search).has('lock');
-
 const make = (tag, cls, text) => {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -57,14 +53,13 @@ function picture(src) {
 }
 
 let root = null;
-let keepQuery = '';
 export const isOpen = () => !!root;
 
 export function openList(kind, keep = '') {
   closeList();
   const L = LISTS[kind];
   if (!L) return false;
-  keepQuery = keep;
+  if (LOCK_PREVIEW && !/(^|&)lock/.test(keep)) keep += `${keep ? '&' : ''}lock=1`; // 미리보기로 들어가면 자동 여행도 무료인 곳만 돌게
   root = make('main', `list ${kind}`);
   const top = make('div', 'list-top');
   const back = make('button', 'list-back', '← 처음으로');
@@ -75,7 +70,7 @@ export function openList(kind, keep = '') {
   const auto = make('a', 'list-auto');
   auto.href = L.auto + (keep ? `?${keep}` : '');
   const words = make('span', 'list-auto-words');
-  words.append(make('strong', '', '자동으로 여행하기'), make('span', '', L.autoSub));
+  words.append(make('strong', '', '자동으로 여행하기'), make('span', '', LOCKING ? `무료로 열린 ${FREE[kind].length}곳을 차례로 보여 줘요` : L.autoSub));
   const hero = picture(`/home/list/${kind}/auto.webp`);
   hero.loading = 'eager';
   hero.width = 1280;
@@ -88,7 +83,7 @@ export function openList(kind, keep = '') {
   for (const [name, items] of L.groups()) {
     const grid = make('div', 'list-grid');
     for (const it of items) {
-      const locked = LOCKING && !FREE[kind].includes(it.id);
+      const locked = !isOpenPlace(kind, it.id);
       const a = make(locked ? 'button' : 'a', locked ? 'tile locked' : 'tile');
       if (locked) {
         a.type = 'button';

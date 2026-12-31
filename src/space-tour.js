@@ -2,7 +2,8 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=351';
+import { isOpenPlace } from './free-access.js?v=352';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=352';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -239,18 +240,21 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
 
   // 한 바퀴에 태양계 천체(해·행성·명왕성·위성)를 모두 한 번씩 소개.
   // 해·행성 순서는 무작위, 위성은 자기 행성 바로 뒤에 이어서. 이벤트도 사이사이 아무 자리에나 무작위로.
+  // 잠금이 켜지면 무료로 연 천체·이벤트만
   function buildLoop() {
     const all = [...bodyEntries.values()].map((e) => e.data);
     const primaries = shuffle(all.filter((d) => d.type !== 'moon'));
-    const bodies = [];
+    let bodies = [];
     for (const d of primaries) {
       bodies.push({ kind: 'planet', id: d.id });
       for (const m of shuffle(all.filter((x) => x.type === 'moon' && x.parentId === d.id))) bodies.push({ kind: 'planet', id: m.id, moon: true });
     }
+    bodies = bodies.filter((b) => isOpenPlace('space', b.id));
     // 가까운 실제 현상(오늘~10일 뒤)이 있으면 그 이벤트는 '실제 소식' 판으로 넣음 (자리는 무작위)
     const soon = upcomingSkyEvents(new Date(), 10)[0];
-    const events = shuffle(EVENTS).map((ev) => (soon && ev === soon.event ? { kind: 'event', event: ev, real: soon } : { kind: 'event', event: ev }));
+    let events = shuffle(EVENTS).map((ev) => (soon && ev === soon.event ? { kind: 'event', event: ev, real: soon } : { kind: 'event', event: ev }));
     if (soon && !EVENTS.includes(soon.event)) events.push({ kind: 'event', event: soon.event, real: soon });
+    events = events.filter((e) => isOpenPlace('space', e.event));
     // 천체 사이 틈(맨 앞 포함) 중에서 이벤트 개수만큼 서로 다른 자리를 무작위로 고름. 위성 줄 한가운데는 피함
     const gaps = [];
     for (let i = 0; i <= bodies.length; i++) if (!(bodies[i] && bodies[i].moon)) gaps.push(i);

@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=351';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=351';
-import { createReefLife } from './ocean-life.js?v=351';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=351';
-import * as DECOR from './ocean-decor.js?v=351';
-import { createOceanAudio } from './ocean-audio.js?v=351';
-import { LITE } from './ocean-textures.js?v=351';
-import { createBehavior } from './ocean-behavior.js?v=351';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=351';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=351';
-import { fitOneLine } from './tour-ui.js?v=351';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=351';
-import { createOceanDex } from './ocean-dex.js?v=351';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=352';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=352';
+import { isOpenPlace } from './free-access.js?v=352';
+import { createReefLife } from './ocean-life.js?v=352';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=352';
+import * as DECOR from './ocean-decor.js?v=352';
+import { createOceanAudio } from './ocean-audio.js?v=352';
+import { LITE } from './ocean-textures.js?v=352';
+import { createBehavior } from './ocean-behavior.js?v=352';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=352';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=352';
+import { fitOneLine } from './tour-ui.js?v=352';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=352';
+import { createOceanDex } from './ocean-dex.js?v=352';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -2376,13 +2377,14 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
   }
   // 다음 바다는 무작위: 한 바퀴 안에서는 같은 곳이 다시 안 나오게 섞은 주머니에서 꺼냄
+  const tourSites = DIVE_SITES.filter((s) => isOpenPlace('sea', s.id)); // 잠금이 켜지면 무료로 연 바다만
   let siteBag = [];
   let plannedNext = null;
   const nextSite = () => {
     if (plannedNext && plannedNext !== site) return plannedNext;
-    if (!siteBag.length) siteBag = DIVE_SITES.filter((s) => s !== site).sort(() => Math.random() - 0.5);
+    if (!siteBag.length) siteBag = tourSites.filter((s) => s !== site).sort(() => Math.random() - 0.5);
     siteBag = siteBag.filter((s) => s !== site);
-    plannedNext = siteBag.shift() || DIVE_SITES[(DIVE_SITES.indexOf(site) + 1) % DIVE_SITES.length];
+    plannedNext = siteBag.shift() || tourSites[(tourSites.indexOf(site) + 1) % tourSites.length];
     return plannedNext;
   };
   function showSiteTitle() {
@@ -2461,7 +2463,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   // ---------- 들어가기 / 나가기 ----------
   function enter(siteId) {
     // 'random': 아무 바다나 (📺 순회 모드를 처음 켤 때 늘 같은 바다부터 나오지 않게)
-    const next = siteId === 'random' ? DIVE_SITES[Math.floor(Math.random() * DIVE_SITES.length)] : DIVE_SITES.find((s) => s.id === siteId);
+    const next = siteId === 'random' ? tourSites[Math.floor(Math.random() * tourSites.length)] : DIVE_SITES.find((s) => s.id === siteId);
     if (!next) return false;
     if (active) exit();
     site = next;
