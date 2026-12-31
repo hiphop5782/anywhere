@@ -2307,6 +2307,11 @@ body.space-show > :not(#canvas-container):not(#space-tour):not(.tv-menu) {
 body.space-show #canvas-container > div {
   display: none !important;
 }
+/* TV: 카드 뒤를 흐리게 하는 효과는 3D 화면이 바뀔 때마다 다시 계산돼서 끔 */
+body.tv-lite * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
 body.space-show .space-tour {
   display: block;
   position: fixed;
