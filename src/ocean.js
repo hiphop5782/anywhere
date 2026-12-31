@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=347';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=347';
-import { createReefLife } from './ocean-life.js?v=347';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=347';
-import * as DECOR from './ocean-decor.js?v=347';
-import { createOceanAudio } from './ocean-audio.js?v=347';
-import { LITE } from './ocean-textures.js?v=347';
-import { createBehavior } from './ocean-behavior.js?v=347';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=347';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=347';
-import { fitOneLine } from './tour-ui.js?v=347';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=347';
-import { createOceanDex } from './ocean-dex.js?v=347';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=348';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=348';
+import { createReefLife } from './ocean-life.js?v=348';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=348';
+import * as DECOR from './ocean-decor.js?v=348';
+import { createOceanAudio } from './ocean-audio.js?v=348';
+import { LITE } from './ocean-textures.js?v=348';
+import { createBehavior } from './ocean-behavior.js?v=348';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=348';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=348';
+import { fitOneLine } from './tour-ui.js?v=348';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=348';
+import { createOceanDex } from './ocean-dex.js?v=348';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1573,6 +1573,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   function buildEventStage() {
     stage = null;
+    guests = [];
     if (!SITE_EVENTS[site.id]) return;
     // 용암 불빛: 처음부터 장면에 넣어 둬야(밝기 0) 나중에 켤 때 셰이더를 다시 만들며 멈칫하지 않음
     const light = new THREE.PointLight(0xff6a20, 0, 18, 1.6);
@@ -1583,7 +1584,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       station: SITE_EVENTS[site.id].includes('cleaning') && CLEANING_CLIENT[site.id] ? { pos: pickStationSpot() } : null,
       floorY,
       light,
-      makeCreature: makeModel,
+      // 사건에 나온 큰 친구도 다이버가 비켜 가게 적어 둠
+      makeCreature(id) {
+        const model = makeModel(id);
+        if (!model.school) guests.push({ model });
+        return model;
+      },
       // 사건 무대에 놓을 산호·바위 하나
       decor(kind, color) {
         const make = { rock: () => DECOR.rockGeo(LITE ? 2 : 3), clump: () => DECOR.clumpGeo(LITE ? 3 : 5), finger: DECOR.fingerGeo, cabbage: DECOR.cabbageGeo, brain: DECOR.brainGeo, staghorn: DECOR.staghornGeo, fan: DECOR.fanGeo }[kind];
@@ -2122,7 +2128,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const p = subjectAt(c, watchAt);
       const seek = watch.pinned || watch.tour; // 멀리 있어도 찾아감
       const grounded = c.mode === 'crawl' && !c.mission; // 바닥에 붙은 친구: 조금 물러나 등 위를 겨눔
-      const keep = closeUp(c, grounded ? THREE.MathUtils.clamp(bodySpan(c) * 1.75, 1.6, 4) : seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9));
+      const roomy = c.model.school ? 0 : c.long > 4 ? c.long + 2.5 : 0; // 고래는 코앞에서도 몸에 닿지 않을 만큼
+      const keep = Math.max(roomy, closeUp(c, grounded ? THREE.MathUtils.clamp(bodySpan(c) * 1.75, 1.6, 4) : seek ? THREE.MathUtils.clamp(c.data.see * 0.26, 1.3, 8) : THREE.MathUtils.clamp(c.data.see * 0.38, 2.2, 9)));
       // 겨누는 점은 친구 자리를 살짝 고르게 따라감: 몸을 까딱이는 것까지 화면이 따라 떨지 않게
       if (!watch.aim) {
         watch.aim = p.clone();
@@ -2547,6 +2554,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     pellets = null;
     stage?.dispose();
     stage = null;
+    guests = [];
     creatures = [];
     ambientLight.color.setHex(saved.ambientColor);
     ambientLight.intensity = saved.ambientIntensity;
@@ -3304,6 +3312,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     eye.copy(pos);
     eyeV.set(0, 0, 0);
     wishLag.set(0, 0, 0);
+    dodge.set(0, 0, 0);
     turnV.yaw = turnV.pitch = turnV.ffYaw = turnV.ffPitch = drag.yaw = drag.pitch = keyTurn = travelV = 0;
     turnV.was = false;
   }
@@ -3378,6 +3387,93 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       camera.updateProjectionMatrix();
     }
   }
+  // 🐋 큰 친구가 다가오면 미리 옆으로 비켜남: 동물은 제 길로만 다녀서, 그냥 있으면 화면이 고래 몸속으로 들어감
+  let guests = []; // 사건에 나온 친구들
+  const dodge = new THREE.Vector3(); // 비켜나는 속도(m/s)
+  const dodgeWant = new THREE.Vector3();
+  const bodyBox = new THREE.Box3();
+  const bodyInv = new THREE.Matrix4();
+  const bodyRel = new THREE.Matrix4();
+  const bodyMid = new THREE.Vector3();
+  const bodyP = new THREE.Vector3();
+  const bodyOut = new THREE.Vector3();
+  // 몸통 상자(몸 기준 좌표). 한 번만 잼
+  function bodyOf(o) {
+    if (o.body) return o.body;
+    const box = new THREE.Box3();
+    bodyInv.copy(o.model.group.matrixWorld).invert();
+    o.model.group.traverse((m) => {
+      if (!m.isMesh || m.isInstancedMesh || !m.geometry?.attributes.position) return;
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      box.union(bodyBox.copy(m.geometry.boundingBox).applyMatrix4(bodyRel.multiplyMatrices(bodyInv, m.matrixWorld)));
+    });
+    const half = box.isEmpty() ? new THREE.Vector3() : box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    o.body = { mid: box.isEmpty() ? new THREE.Vector3() : box.getCenter(new THREE.Vector3()), half, size: Math.max(half.x, half.y, half.z), was: null, vel: new THREE.Vector3(), side: 0 };
+    return o.body;
+  }
+  function dodgeBody(o, dt) {
+    const g = o.model.group;
+    if (!g.visible) return;
+    g.updateWorldMatrix(true, true);
+    const b = bodyOf(o);
+    const k = g.scale.x || 1;
+    const size = b.size * k;
+    if (size < 0.35) return;
+    bodyMid.copy(b.mid).applyMatrix4(g.matrixWorld);
+    if (b.was) {
+      bodyP.copy(bodyMid).sub(b.was).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 5);
+      b.vel.lerp(bodyP, 1 - Math.exp(-4 * dt));
+      b.was.copy(bodyMid);
+    } else b.was = bodyMid.clone();
+    const soft = THREE.MathUtils.clamp(size * 0.35, 0.4, 2.5); // 이만큼 떨어진 데서부터 비켜나기 시작
+    if (bodyMid.distanceTo(pos) > size * 1.8 + soft + 9) {
+      b.side = 0;
+      return;
+    }
+    bodyInv.copy(g.matrixWorld).invert();
+    // 다이버 몸과 늦게 따라오는 화면, 그리고 조금 뒤에 부딪힐 자리까지 봄 (큰 몸일수록 더 미리)
+    let gap = Infinity;
+    const ahead = 1.8 * THREE.MathUtils.clamp(size / 5, 0.3, 1);
+    for (let q = 0; q < 6; q++) {
+      bodyP.copy(q % 2 ? eye : pos);
+      if (q > 1) bodyP.addScaledVector(b.vel, q > 3 ? -ahead : -ahead / 2);
+      bodyP.applyMatrix4(bodyInv).sub(b.mid);
+      const nx = bodyP.x / (b.half.x + 0.3 / k);
+      const ny = bodyP.y / (b.half.y + 0.3 / k);
+      const nz = bodyP.z / (b.half.z + 0.3 / k);
+      // 모서리가 둥근 상자: 1 이면 살갗에서 30cm
+      const f = Math.max(0.05, (nx ** 4 + ny ** 4 + nz ** 4) ** 0.25);
+      const d = bodyP.length() * k * (1 - 1 / f);
+      if (d >= gap) continue;
+      gap = d;
+      if (!b.side && d < soft) b.side = bodyP.x < 0 ? -1 : 1;
+      bodyOut.set(nx ** 3 / b.half.x, ny ** 3 / b.half.y, nz ** 3 / b.half.z);
+    }
+    if (gap >= soft) return;
+    // 위아래는 수면과 바닥에 막히니 주로 옆으로. 정면에서 오면 밀려나지 않고 옆구리 쪽으로 빠짐
+    bodyOut.normalize();
+    bodyOut.x += b.side;
+    bodyOut.transformDirection(g.matrixWorld);
+    bodyOut.y *= 0.35;
+    bodyOut.normalize();
+    const near = 1 - Math.max(0, gap) / soft;
+    const speed = near * (1 + Math.max(0, b.vel.dot(bodyOut)) + b.vel.length() * 0.6) + Math.max(0, -gap) * 3;
+    dodgeWant.addScaledVector(bodyOut, Math.min(speed, 4));
+    // 몸 쪽으로 헤엄쳐 들어가던 속도는 없앰
+    const into = -vel.dot(bodyOut);
+    if (into > 0) vel.addScaledVector(bodyOut, into * near);
+  }
+  function dodgeBodies(dt) {
+    dodgeWant.set(0, 0, 0);
+    for (const c of creatures) if (!c.model.school && c.mode !== 'still' && c.mode !== 'crawl') dodgeBody(c, dt);
+    if (guests.length) {
+      guests = guests.filter((o) => o.model.group.parent);
+      for (const o of guests) dodgeBody(o, dt);
+    }
+    dodgeWant.clampLength(0, 4);
+    for (const a of ['x', 'y', 'z']) dodge[a] = THREE.MathUtils.damp(dodge[a], dodgeWant[a], 3, dt);
+  }
+
   // 옆으로 천천히 도는 걸음: 앞이 바위로 막히면 반대로 돎
   function orbitStep(dx, dz, speed, dt) {
     orbitWait -= dt;
@@ -3460,7 +3556,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     vel.z = THREE.MathUtils.damp(vel.z, wishLag.z, slow, dt);
     const fromX = pos.x;
     const fromZ = pos.z;
-    pos.addScaledVector(vel, dt);
+    const fromY = pos.y;
+    dodgeBodies(dt);
+    pos.addScaledVector(vel, dt).addScaledVector(dodge, dt);
 
     const dx = pos.x - AREA.x;
     const dz = pos.z - AREA.z;
@@ -3473,6 +3571,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const mid = riverMid(pos.z);
       const lim = site.river.half + 11;
       pos.x = THREE.MathUtils.clamp(pos.x, mid - lim, mid + lim);
+    }
+    // 빙산 밑에 있을 땐 그 아래에 머묾 (떠오르다가 빙산 옆으로 순간 이동하지 않게)
+    for (const o of obstacles) {
+      if (fromY >= o.y0 || pos.y < o.y0 || Math.hypot(pos.x - o.x, pos.z - o.z) >= o.r + 0.7) continue;
+      pos.y = o.y0 - 0.01;
+      vel.y = Math.min(0, vel.y);
     }
     keepOut(pos, 0.7, pos.y);
     // 🪸 바위·산호는 뚫지 못함. 앞에 보이면 천천히 떠올라 넘어가고, 아직 덜 올라왔으면 그 앞에서 기다리거나 옆으로 미끄러짐
