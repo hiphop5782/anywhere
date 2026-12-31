@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=353';
+import { LITE, oceanTexture } from './ocean-textures.js?v=354';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -624,7 +624,7 @@ const GLB_CREATURES = [
   ...RIGGED
 ];
 const ALL_GLB_CREATURES = new Set([...GLB_CREATURES, ...WORLD2, ...EVENT_RIGGED]);
-const GLB_VERSION = 13;
+const GLB_VERSION = 14;
 const glbParts = {};
 const glbNodes = {};
 let glbPromise = null;
@@ -791,6 +791,35 @@ function setFx(obj, fx) {
   obj.traverse((o) => {
     if (o.isMesh) o.userData.fx = fx;
   });
+}
+
+// 몸통만 셰이더로 물결치고 휘므로, 따로 움직이는 지느러미·다리도 그 자리의 몸을 따라가게 함 (안 그러면 몸을 틀 때 떨어짐).
+// 식은 patchOceanMaterial 의 OCEAN_SWIM 과 같음. animate 끝에서 다른 회전을 다 준 다음에 부름
+function followBody(parts, fx) {
+  const L = fx.swimLen || 1;
+  const list = Object.values(parts).filter((p) => p !== parts.body).map((p) => [p, p.position.clone()]);
+  const amp = (k) => 0.07 - 0.32 * k + 0.95 * k * k;
+  return (motion) => {
+    if (!motion) return; // 사건 속 친구는 몸이 휘지 않고, 앞쪽 물결은 뿌리 깊이보다 작음
+    const bend = motion.bend.value;
+    const w = motion.beat.value * (fx.swimFreq || 8) * 0.78 + (fx.phase || 0);
+    for (const [p, at] of list) {
+      const k = THREE.MathUtils.clamp(at.z / L + 0.5, 0, 1.05);
+      const a = w - k * 4.8;
+      const wave = Math.sin(a) * fx.swim * amp(k) * motion.effort.value;
+      const slope = ((Math.sin(a) * (1.9 * k - 0.32) - Math.cos(a) * 4.8 * amp(k)) * fx.swim * motion.effort.value) / L;
+      p.position.copy(at);
+      p.position.x -= (0.5 * bend * at.z * at.z) / L;
+      p.rotation.y -= (bend * at.z) / L;
+      if (fx.swimAxis === 'y') {
+        p.position.y += wave;
+        p.rotation.x -= slope;
+      } else {
+        p.position.x += wave;
+        p.rotation.y += slope;
+      }
+    }
+  };
 }
 
 function meshMaterials(obj, skip = /iris|pupil/) {
@@ -1301,7 +1330,7 @@ function buildGiantClam() {
         const open = 0.22 + Math.sin(t * 0.35) * 0.06;
         p.shellR.rotation.z = -open;
         p.shellL.rotation.z = open;
-        p.mantle.scale.set(1 + Math.sin(t * 0.35) * 0.08, 1 + Math.sin(t * 0.35) * 0.25, 1);
+        p.mantle.scale.set(1 + Math.sin(t * 0.35) * 0.08, 1 - Math.sin(t * 0.35) * 0.02, 1); // 껍데기가 벌어지는 만큼 살도 같이 펴짐
       }
     };
   }
@@ -1519,16 +1548,18 @@ function buildMoonJelly() {
       jelly.rotation.y = j * 1.3;
       jelly.scale.setScalar(0.8 + (j % 3) * 0.3);
       group.add(jelly);
-      jellies.push([jelly, p.bell, p.tent, j * 1.3, jelly.position.y]);
+      jellies.push([jelly, p.bell, p.tent, p.arms, p.arms.position.y, j * 1.3, jelly.position.y]);
     }
     return {
       group,
       animate(t) {
-        for (const [jelly, bell, tent, ph, y0] of jellies) {
+        for (const [jelly, bell, tent, arms, top, ph, y0] of jellies) {
           const q = Math.sin(t * 1.6 + ph);
           bell.scale.set(1 + q * 0.12, 1 - q * 0.15, 1 + q * 0.12);
-          tent.scale.set(1 + q * 0.1, 1 - q * 0.06, 1 + q * 0.1);
-          tent.position.y = -q * 0.02;
+          // 촉수는 갓 테두리에, 입다리는 갓 천장에 붙은 채 같이 오므라듦
+          tent.scale.set(1 + q * 0.12, 1 - q * 0.06, 1 + q * 0.12);
+          arms.position.y = top * (1 - q * 0.15);
+          arms.scale.set(1 + q * 0.06, 1 - q * 0.06, 1 + q * 0.06);
           jelly.position.y = y0 + Math.sin(t * 0.4 + ph) * 0.3;
         }
       }
@@ -1765,7 +1796,9 @@ function buildMarineIguana() {
   const rig = glbRig('marineiguana');
   if (rig) {
     const { group, parts: p } = rig;
-    setFx(p.body, { swim: 0.16, swimLen: 1.25, swimFreq: 2.6 });
+    const fx = { swim: 0.16, swimLen: 1.25, swimFreq: 2.6 };
+    setFx(p.body, fx);
+    const follow = followBody(p, fx);
     const legs = [[p.legFR, 1, 0], [p.legFL, -1, 0], [p.legBR, 1, 1], [p.legBL, -1, 1]];
     return {
       group,
@@ -1773,8 +1806,10 @@ function buildMarineIguana() {
         for (const [l, s, k] of legs) {
           if (!l) continue;
           l.rotation.z = s * (0.5 + Math.sin(t * 2.6 + k * 2) * 0.12); // 몸쪽으로 접음
+          l.rotation.y = 0;
           l.rotation.x = 0.35;
         }
+        follow(this.motion);
       }
     };
   }
@@ -1808,12 +1843,15 @@ function buildSeaLion() {
   const rig = glbRig('sealion');
   if (rig) {
     const { group, parts: p } = rig;
-    setFx(p.body, { swim: 0.1, swimLen: 1.9, swimFreq: 3, swimAxis: 'y' });
+    const fx = { swim: 0.1, swimLen: 1.9, swimFreq: 3, swimAxis: 'y' };
+    setFx(p.body, fx);
+    const follow = followBody(p, fx);
     const flips = [[p.flipR, 1], [p.flipL, -1]];
     return {
       group,
       animate(t) {
-        for (const [f, s] of flips) f.rotation.z = s * Math.sin(t * 1.6) * 0.5;
+        for (const [f, s] of flips) f.rotation.set(0, 0, s * Math.sin(t * 1.6) * 0.5);
+        follow(this.motion);
         group.rotation.z = Math.sin(t * 0.45) * 0.3; // 몸을 갸웃갸웃
       }
     };
@@ -2303,12 +2341,15 @@ function buildHumpback() {
   const rig = glbRig('humpback');
   if (rig) {
     const { group, parts: p } = rig;
-    setFx(p.body, { swim: 0.55, swimLen: 12, swimFreq: 0.7, swimAxis: 'y' });
+    const fx = { swim: 0.55, swimLen: 12, swimFreq: 0.7, swimAxis: 'y' };
+    setFx(p.body, fx);
+    const follow = followBody(p, fx);
     const fins = [[p.finR, 1], [p.finL, -1]];
     return {
       group,
       animate(t) {
-        for (const [f, s] of fins) f.rotation.z = s * (-0.2 + Math.sin(t * 0.6) * 0.25);
+        for (const [f, s] of fins) f.rotation.set(0, 0, s * (-0.2 + Math.sin(t * 0.6) * 0.25));
+        follow(this.motion);
         p.body.rotation.z = Math.sin(t * 0.2) * 0.05;
       }
     };
@@ -2857,11 +2898,12 @@ function pod(id, spots, fx, move) {
   const group = new THREE.Group();
   const list = spots.map(([x, y, z, s = 1], i) => {
     const { group: m, parts } = glbRig(id);
-    setFx(parts.body, { ...fx, phase: i * 1.7 });
+    const bodyFx = { ...fx, phase: i * 1.7 };
+    setFx(parts.body, bodyFx);
     m.position.set(x, y, z);
     m.scale.setScalar(s);
     group.add(m);
-    return { m, parts, y, z, i };
+    return { m, parts, y, z, i, follow: followBody(parts, bodyFx) };
   });
   return {
     group,
@@ -2872,16 +2914,15 @@ function pod(id, spots, fx, move) {
         o.m.rotation.x = Math.cos(t * 0.5 + o.i * 2.1) * 0.1;
         o.m.rotation.z = Math.sin(t * 0.3 + o.i) * 0.1;
         move?.(o.parts, t + o.i * 1.1);
+        if (move) o.follow(this.motion);
       }
     }
   };
 }
 
 const flap = (p, a, b) => {
-  if (p.flipR) p.flipR.rotation.z = a;
-  if (p.flipL) p.flipL.rotation.z = -a;
-  if (p.flipR) p.flipR.rotation.y = b;
-  if (p.flipL) p.flipL.rotation.y = -b;
+  p.flipR?.rotation.set(0, b, a);
+  p.flipL?.rotation.set(0, -b, -a);
 };
 function buildGentoo() {
   if (!glbNodes.gentoo) return stub(0.75, 0.12, '#17191c', '#f2f4f5');
@@ -2896,11 +2937,14 @@ function buildOrca() {
 function buildWeddellSeal() {
   const rig = glbRig('weddellseal');
   if (!rig) return stub(2.9, 0.5, '#5a5e66', '#cfd0cc');
-  setFx(rig.parts.body, { swim: 0.17, swimLen: 2.9, swimFreq: 1.7 });
+  const fx = { swim: 0.17, swimLen: 2.9, swimFreq: 1.7 };
+  setFx(rig.parts.body, fx);
+  const follow = followBody(rig.parts, fx);
   return {
     group: rig.group,
     animate(t) {
       flap(rig.parts, -0.25 + Math.sin(t * 0.8) * 0.16, 0.2);
+      follow(this.motion);
       rig.group.rotation.z += Math.sin(t * 0.23) * 0.006; // 느긋하게 몸을 갸웃
     }
   };
@@ -2909,15 +2953,17 @@ function buildRiverOtter() {
   const rig = glbRig('riverotter');
   if (!rig) return stub(1.4, 0.1, '#4a3322', '#c9b294');
   const { group, parts: p } = rig;
-  setFx(p.body, { swim: 0.09, swimLen: 1.5, swimFreq: 3, swimAxis: 'y' });
+  const fx = { swim: 0.09, swimLen: 1.5, swimFreq: 3, swimAxis: 'y' };
+  setFx(p.body, fx);
+  const follow = followBody(p, fx);
   return {
     group,
     animate(t) {
       for (const [k, s, ph] of [['legFR', 1, 0], ['legFL', -1, 2], ['legBR', 1, 3], ['legBL', -1, 5]]) {
         if (!p[k]) continue;
-        p[k].rotation.y = s * Math.sin(t * 2.6 + ph) * 0.5;
-        p[k].rotation.z = -s * (0.35 + Math.cos(t * 2.6 + ph) * 0.25);
+        p[k].rotation.set(0, s * Math.sin(t * 2.6 + ph) * 0.5, -s * (0.35 + Math.cos(t * 2.6 + ph) * 0.25));
       }
+      follow(this.motion);
     }
   };
 }
@@ -2957,27 +3003,32 @@ function buildCrocodile() {
   const rig = glbRig('crocodile');
   if (!rig) return stub(3.4, 0.25, '#5f5d38', '#ddd3a4');
   const { group, parts: p } = rig;
-  setFx(p.body, { swim: 0.3, swimLen: 3.5, swimFreq: 1.4 });
+  const fx = { swim: 0.3, swimLen: 3.5, swimFreq: 1.4 };
+  setFx(p.body, fx);
+  const follow = followBody(p, fx);
   return {
     group,
     animate(t) {
       // 다리는 몸 옆에 붙이고 꼬리로만 나아감
       for (const [k, s, ph] of [['legFR', 1, 0], ['legFL', -1, 1], ['legBR', 1, 2], ['legBL', -1, 3]]) {
         if (!p[k]) continue;
-        p[k].rotation.y = -s * (0.75 + Math.sin(t * 0.7 + ph) * 0.12);
-        p[k].rotation.z = -s * 0.25;
+        p[k].rotation.set(0, -s * (0.75 + Math.sin(t * 0.7 + ph) * 0.12), -s * 0.25);
       }
+      follow(this.motion);
     }
   };
 }
 function buildManatee() {
   const rig = glbRig('manatee');
   if (!rig) return stub(2.5, 0.42, '#6a6d70', '#e6c2bb');
-  setFx(rig.parts.body, { swim: 0.17, swimLen: 2.5, swimFreq: 1.3, swimAxis: 'y' });
+  const fx = { swim: 0.17, swimLen: 2.5, swimFreq: 1.3, swimAxis: 'y' };
+  setFx(rig.parts.body, fx);
+  const follow = followBody(rig.parts, fx);
   return {
     group: rig.group,
     animate(t) {
       flap(rig.parts, -0.15 + Math.sin(t * 0.9) * 0.22, Math.cos(t * 0.9) * 0.25);
+      follow(this.motion);
     }
   };
 }
