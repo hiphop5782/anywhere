@@ -14,6 +14,14 @@ const LEVELS = [
   { pr: 0.7, bloom: false, shadowEvery: 30, fpsCap: 30 }
 ];
 
+// TV: 들쭉날쭉한 40~60fps 보다 고른 30fps 가 부드러워 보여서 늘 30fps 로 고정하고, 남는 힘은 해상도에 씀
+// 해상도 배율은 1080p 기준 (화면이 720p 로 잡히는 TV 브라우저도 실제 화소만큼 선명하게)
+const TV_LEVELS = [
+  { pr: 1, bloom: false, shadowEvery: 30, fpsCap: 30 },
+  { pr: 0.85, bloom: false, shadowEvery: 30, fpsCap: 30 },
+  { pr: 0.7, bloom: false, shadowEvery: 30, fpsCap: 30 }
+];
+
 // 지금 품질 단계 (0 최고 ~ 4 최저): 원경 시가지 등 다른 모듈이 그리는 양을 맞출 때 씀
 let sharedLevel = 0;
 export function getPerfLevel() {
@@ -21,14 +29,16 @@ export function getPerfLevel() {
 }
 
 export function createPerfGovernor({ renderer, onResolutionChange, lite = false }) {
+  const levels = lite ? TV_LEVELS : LEVELS;
+  const shared = (l) => (lite ? l + 2 : l); // 다른 모듈엔 TV 단계를 PC 의 2~4 단계로 알려 줌
   const params = new URLSearchParams(location.search);
-  const forced = params.has('q') ? Math.max(0, Math.min(LEVELS.length - 1, parseInt(params.get('q'), 10) || 0)) : null;
+  const forced = params.has('q') ? Math.max(0, Math.min(levels.length - 1, parseInt(params.get('q'), 10) || 0)) : null;
   const dpr = window.devicePixelRatio || 1;
   // 코어·메모리가 적은 기기는 중간 단계에서 시작
   const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
-  let level = forced ?? (lite ? 2 : weak ? 2 : 0);
-  sharedLevel = level;
-  const drops = new Array(LEVELS.length).fill(0);
+  let level = forced ?? (!lite && weak ? 2 : 0);
+  sharedLevel = shared(level);
+  const drops = new Array(levels.length).fill(0);
   let gaps = [];
   let windowStart = performance.now();
   let goodSince = 0;
@@ -40,11 +50,12 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
   renderer.shadowMap.needsUpdate = true;
 
   function cfg() {
-    return LEVELS[level];
+    return levels[level];
   }
   // 1보다 큰 단계는 화면 배율(dpr)까지만, 1보다 작은 단계는 화면보다 낮게 그려서 늘려 보여 줌
   function pixelRatio() {
     const c = cfg();
+    if (lite) return c.pr * Math.min(dpr, 1080 / Math.max(1, window.innerHeight));
     return c.pr < 1 ? c.pr : Math.min(dpr, c.pr);
   }
   // initial: 만드는 중엔 알림을 안 보냄 (부르는 쪽 변수가 아직 준비 전일 수 있음 — 고배율 폰에서 시작이 멈추던 문제)
@@ -58,10 +69,10 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
     renderer.shadowMap.needsUpdate = true;
   }
   function setLevel(next) {
-    next = Math.max(0, Math.min(LEVELS.length - 1, next));
+    next = Math.max(0, Math.min(levels.length - 1, next));
     if (next === level) return;
     level = next;
-    sharedLevel = level;
+    sharedLevel = shared(level);
     apply();
     gaps = [];
     goodSince = 0;
@@ -95,13 +106,13 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
       const capMs = c.fpsCap ? 1000 / c.fpsCap : 0;
       const slow = capMs ? med > capMs * 1.35 : med > 22; // 45fps 아래면 느림
       const good = capMs ? med < capMs * 1.05 && sorted[Math.floor(sorted.length * 0.9)] < capMs * 1.2 : sorted[Math.floor(sorted.length * 0.8)] < 17.8;
-      if (slow && level < LEVELS.length - 1) {
+      if (slow && level < levels.length - 1) {
         drops[level]++;
         setLevel(level + 1);
       } else if (good) {
         goodSince = goodSince || now;
-        // 30fps 고정 단계에선 여유가 있는지 알기 어려워서 올리지 않음
-        if (!c.fpsCap && level > 0 && now - goodSince > 10000 && drops[level - 1] < 2) setLevel(level - 1);
+        // 30fps 고정 단계에선 여유가 있는지 알기 어려워서 올리지 않음 (TV 는 모든 단계가 고정이라 올려 보되, 두 번 떨어진 단계로는 안 감)
+        if ((lite || !c.fpsCap) && level > 0 && now - goodSince > 10000 && drops[level - 1] < 2) setLevel(level - 1);
       } else {
         goodSince = 0;
       }

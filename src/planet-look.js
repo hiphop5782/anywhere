@@ -252,7 +252,7 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
     return rt.texture;
   }
 
-  const geoHi = new THREE.SphereGeometry(1, small ? 64 : 128, small ? 48 : 96);
+  const geoHi = new THREE.SphereGeometry(1, small && !lite ? 64 : 128, small && !lite ? 48 : 96);
   const baked = new Map();
   const updaters = [];
 
@@ -261,7 +261,7 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
     const entry = bodyEntries.get(id);
     if (!entry) continue;
     if (lite && !BIG.has(id)) continue; // TV: 작은 위성은 원래 그림 그대로(굽는 시간·메모리 아낌)
-    const w = BIG.has(id) ? (small ? 512 : 1024) : 512;
+    const w = BIG.has(id) ? (small && !lite ? 512 : 1024) : 512; // TV 는 화면이 커서 행성 그림은 PC 와 같은 크기로 (처음 한 번만 구움)
     const map = bake(look, w, false);
     baked.set(id, map);
     if (id === 'moon') continue; // 달은 사진을 먼저 써 보고, 실패하면 구운 것
@@ -270,7 +270,7 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
     mat.map = map;
     mat.color.set(0xffffff);
     if (look[5] > 0) {
-      mat.bumpMap = bake(look, Math.min(w, small ? 512 : 1024), true);
+      mat.bumpMap = bake(look, Math.min(w, small && !lite ? 512 : 1024), true);
       mat.bumpScale = look[5];
     }
     mat.roughness = id === 'venus' || look[0] >= 3 ? 0.95 : 0.9;

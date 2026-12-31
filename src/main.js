@@ -86,7 +86,10 @@ const camera = new THREE.PerspectiveCamera(
 camera.position.set(0, 62, 135);
 
 // TV 는 메모리·그래픽이 약함: 해상도 1배, 안티에일리어싱·그림자 끔 (몇 시간 틀어 둬도 버티게)
-const renderer = new THREE.WebGLRenderer({ antialias: !TV_BROWSER, powerPreference: 'high-performance' });
+// 우주 여행으로 바로 연 TV 는 그릴 것이 적어서 테두리를 매끈하게(안티에일리어싱) 켬. 끄려면 주소에 aa=0
+const openParams = new URLSearchParams(location.search);
+const tvSpace = openParams.get('tour') === 'space' && openParams.get('aa') !== '0';
+const renderer = new THREE.WebGLRenderer({ antialias: !TV_BROWSER || tvSpace, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(TV_BROWSER ? 1 : Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = !TV_BROWSER;
