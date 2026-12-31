@@ -3,7 +3,7 @@
 //    연속 부드러운 아스팔트·중앙분리 황색 실선·점선·정지선·횡단보도(중앙선 단절)·화강석 연석·월대 앞마당을 새로 깜.
 // 2) 세종문화회관 열주·광장 끝 Z-파이팅을 제거.
 import * as THREE from 'three';
-import { paveMaterial } from './world-pave.js?v=353';
+import { paveMaterial } from './world-pave.js?v=354';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
