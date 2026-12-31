@@ -2,8 +2,9 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=351';
-import { routeUrl } from './page-meta.js?v=351';
+import { isOpenPlace } from './free-access.js?v=352';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=352';
+import { routeUrl } from './page-meta.js?v=352';
 import {
   detectTourLocale,
   setTourLocale,
@@ -11,8 +12,8 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=351';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=351';
+} from './data/tour-i18n.js?v=352';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=352';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -1076,7 +1077,7 @@ export function createLandmarkTour({
 
   // 대표 도시를 우선 진입시키고 나머지 도시는 매회 순서를 섞음
   function shuffledPlaylist(groupId) {
-    const a = buildPlaylist(groupId).slice();
+    const a = buildPlaylist(groupId).filter((lm) => isOpenPlace('cities', lm.id)); // 잠금이 켜지면 무료로 연 도시만
     // 첫 도시도 섞음: 매번 서울에서 시작하지 않게 (클로드)
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1331,6 +1332,7 @@ export function createLandmarkTour({
     const validGroup = LANDMARK_TOUR_COLLECTIONS.some((c) => c.id === initialGroup) ? initialGroup : 'all';
     group = validGroup;
     playlist = shuffledPlaylist(group);
+    if (!playlist.length) playlist = shuffledPlaylist((group = 'all')); // 이 묶음에 열린 도시가 없으면 전체로
     if (!playlist.length) return;
 
     if (!active) {
@@ -1436,6 +1438,7 @@ export function createLandmarkTour({
   }
 
   for (const col of str.ui.collections) {
+    if (!shuffledPlaylist(col.id).length) continue; // 열린 도시가 하나도 없는 묶음
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'lt-btn lt-group-btn';

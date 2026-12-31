@@ -18,7 +18,7 @@
 
 ## 2. 파일 구성
 - **주소 구조**: `/`([index.html](index.html), 메인페이지) → `/space`·`/sea`·`/cities`. 각 폴더의 `index.html`은 미리보기 태그만 담고 앱([app.html](app.html))으로 넘기며, 앱은 화면이 바뀔 때마다 주소창을 해당 경로로 바꿈(`src/page-meta.js` `routeUrl`). `/landmarks`와 `/s/*.html`, `/?m=…` 같은 옛 주소도 계속 열림
-- **메인페이지 목록**: 우주·바다·도시를 고르면 목록(`home/list.js`·`home/list.css`, 주소 `/#space`·`/#sea`·`/#cities`). 맨 위 자동 여행에 초점이 가 있어 OK 만 누르면 출발. 도시·바다는 앱 데이터에서 저절로 채워지고, 썸네일은 `home/list/<종류>/<id>.webp`(`tools/home/thumbs.mjs`로 찍음). 자물쇠 모습은 `/?lock`
+- **메인페이지 목록**: 우주·바다·도시를 고르면 목록(`home/list.js`·`home/list.css`, 주소 `/#space`·`/#sea`·`/#cities`). 맨 위 자동 여행에 초점이 가 있어 OK 만 누르면 출발. 도시·바다는 앱 데이터에서 저절로 채워지고, 썸네일은 `home/list/<종류>/<id>.webp`(`tools/home/thumbs.mjs`로 찍음). 유료 전환: 무료로 열 곳과 켜고 끄기는 `src/free-access.js` 한곳(목록과 세 자동 여행이 같이 씀, 지금은 꺼짐), 미리보기는 `/?lock`
 - **메인페이지 그림**: `home/*.webp` 는 앱의 3D 모델을 구운 것. 섬·건물 배치는 `tools/home/render.js` 에서 고치고 `node tools/home/render.mjs` 로 다시 구움. 그림 모양대로 누르는 영역은 `index.html` 의 `.hit` clip-path
 - [app.html](app.html) — 상단 HUD, 우측 설명 카드, 지구 하늘 별자리 패널, 우주 체험 배너, 하단 행성 도크
 - [styles.css](styles.css) — `Jua` + `Noto Sans KR` 폰트, 유리 질감 UI, 반응형 레이아웃 (`--hud-bottom` 동적 계산)
