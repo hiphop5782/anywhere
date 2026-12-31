@@ -3,27 +3,27 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=349';
+import { createPerfGovernor } from './perf-governor.js?v=350';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=349';
-import { CONSTELLATIONS } from './data/constellations.js?v=349';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=349';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=349';
-import { createSpaceEventsController } from './events.js?v=349';
-import { createCityDioramaController } from './city.js?v=349';
-import { createOceanController } from './ocean.js?v=349';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=349';
-import { DIVE_SITES } from './data/ocean.js?v=349';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=349';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=349';
-import { setPageMode, routeUrl } from './page-meta.js?v=349';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=349';
-import { createSpaceTour } from './space-tour.js?v=349';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=349';
-import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=349';
+import { CELESTIAL_BODIES } from './data/planets.js?v=350';
+import { CONSTELLATIONS } from './data/constellations.js?v=350';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=350';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=350';
+import { createSpaceEventsController } from './events.js?v=350';
+import { createCityDioramaController } from './city.js?v=350';
+import { createOceanController } from './ocean.js?v=350';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=350';
+import { DIVE_SITES } from './data/ocean.js?v=350';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=350';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=350';
+import { setPageMode, routeUrl } from './page-meta.js?v=350';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=350';
+import { createSpaceTour } from './space-tour.js?v=350';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=350';
+import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=350';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -36,7 +36,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=349';
+} from './textures.js?v=350';
 
 // --- State ---
 const state = {
@@ -211,7 +211,7 @@ function createStarfield() {
   const stars = new THREE.Points(geo, mat);
   scene.add(stars);
 }
-const skyLook = createSky(scene, TV_BROWSER); // 은하수 + 둥근 별 (예전 점 별 대신)
+const skyLook = createSky(scene, TV_BROWSER, renderer); // 은하수 + 둥근 별 (예전 점 별 대신)
 
 // --- Helper: Radial Ring Geometry for Saturn ---
 function createRadialRingGeometry(innerR, outerR, segments = 96) {
@@ -545,7 +545,7 @@ buildConstellations();
 // --- Asteroid Belt (between Mars and Jupiter) ---
 const ASTEROID_COUNT = 550;
 const asteroidData = [];
-const asteroidGeo = createRockGeometry();
+const asteroidGeo = createRockGeometry(TV_BROWSER);
 const asteroidMat = new THREE.MeshStandardMaterial({
   color: 0x8c8277,
   roughness: 0.95,
@@ -568,7 +568,16 @@ for (let i = 0; i < ASTEROID_COUNT; i++) {
 }
 
 const dummy = new THREE.Object3D();
+let asteroidWait = 0;
+let asteroidFrame = 0;
 function updateAsteroids(dt) {
+  // TV: 안 보일 땐 건너뛰고, 보일 때도 3프레임에 한 번만 (아주 천천히 움직여서 티가 안 남)
+  if (TV_BROWSER) {
+    asteroidWait += dt;
+    if (state.cityMode || state.oceanMode || !asteroidMat.visible || asteroidFrame++ % 3) return;
+    dt = asteroidWait;
+    asteroidWait = 0;
+  }
   // 아이 크기에선 화성(해에서 가장 멀 때 표면 40.3)과 목성(가장 가까울 때 표면 46.2) 사이에만 놓아 행성과 안 겹치게
   const inner = state.scaleMode === 'kid' ? 41.2 : 140 * 2.2;
   const outer = state.scaleMode === 'kid' ? 45.2 : 140 * 3.4;
@@ -868,7 +877,7 @@ const btnGlobeDive = document.getElementById('btn-globe-dive');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
-const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=349';
+const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=350';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -3300,7 +3309,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=349`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=350`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
@@ -5912,7 +5921,7 @@ function animate() {
   } else {
     renderer.render(scene, camera);
   }
-  labelRenderer.render(scene, camera);
+  if (!spaceTour.isActive()) labelRenderer.render(scene, camera); // 우주 순회 중엔 이름표가 숨겨져 있어 위치 계산도 안 함
 }
 
 function syncCityWeatherButtonEl(btn, loc = detectTourLocale()) {
