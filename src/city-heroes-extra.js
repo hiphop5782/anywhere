@@ -1,8 +1,8 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=345';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=345';
+import { envCube } from './landmark-models.js?v=346';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=346';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -1488,7 +1488,7 @@ export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
         const r = Math.sqrt(rnd());
         const px = g.cx + Math.cos(a) * g.rx * r;
         const pz = g.cz + Math.sin(a) * g.rz * r;
-        if (Math.hypot(px - g.cx, pz - g.cz) < g.avoidR) continue;
+        if (Math.hypot(px - g.cx, pz - g.cz) < g.avoidR || model.userData.noTree?.(px, pz)) continue;
         let gy = groundAt(px, pz, -99);
         if (id === 'kr-gangneung-gyeongpo' && Math.hypot((px + 485) / 140, (pz - 305) / 100) < 0.92) {
           const promY = -2.55 + 3.1 * Math.sqrt(Math.max(0, 1 - ((px + 485) / 155) ** 2 - ((pz - 305) / 115) ** 2));

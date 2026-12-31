@@ -6,9 +6,9 @@
 //      rio-christ (코르코바두 전망대·8m 기단·30m 아르데코 구세주 예수상).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube, setEnvNight } from './landmark-models.js?v=345';
-import { attachLocalReflection } from './local-reflection.js?v=345';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=345';
+import { envCube, setEnvNight } from './landmark-models.js?v=346';
+import { attachLocalReflection } from './local-reflection.js?v=346';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=346';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -1215,84 +1215,6 @@ export function buildAgraTajHero(model, hideNodes, cutTriangles = null) {
     goldMat.emissiveIntensity = 0.65 * lit;
     cypressMat.color.setHex(0x2e4a27).lerp(new THREE.Color(0x161f1d), b * 0.8);
     gardenMat.color.setHex(0x425f31).lerp(new THREE.Color(0x1b2321), b * 0.78);
-  }
-  setNight(0);
-  return { root, setNight };
-}
-
-// =========================================================================
-// 6. 리우 코르코바두 구세주 예수상 정밀 고증 (정교한 아르데코 동석 조각상·코르코바두 능선 착지 기단)
-// =========================================================================
-export function buildRioChristHero(model, hideNodes) {
-  hideNodes(model, /^(SummitDeck|Pedestal|Robe|OutstretchedArms|Head)/);
-  const groundAt = makeRayGroundFinder(model);
-  const px = -146.1;
-  const pz = -48.7;
-  const gz = groundAt(px, pz, 208.0);
-  const root = new THREE.Group();
-  root.name = 'RioChristHero';
-  root.position.set(px, gz - 1.8, pz);
-  root.rotation.y = (-18 * Math.PI) / 180;
-
-  const B = {};
-  // 산정 바위에 밀착된 테라스 전망대 + 깊은 석축 하단 스커트(떠 보이지 않게 -8m까지 내림)
-  const deck = new THREE.CylinderGeometry(17.5, 20.5, 9.5, 24);
-  deck.translate(0, -1.2, 0);
-  addPartUV(B, 'granite', deck, 0.08);
-  const deckTop = new THREE.CylinderGeometry(16.8, 17.5, 0.8, 24);
-  deckTop.translate(0, 3.8, 0);
-  addPartUV(B, 'granite', deckTop, 0.08);
-
-  // 8m 아르데코 예배당 계단식 화강암 기단
-  addBoxUV(B, 'pedestal', 11.2, 4.0, 11.2, 0, 5.8, 0, 0, 0, 0, 0.09);
-  addBoxUV(B, 'pedestal', 8.8, 4.2, 8.8, 0, 9.9, 0, 0, 0, 0, 0.09);
-
-  // 30m 동석(Soapstone) 아르데코 구세주 예수상 (아르데코 주름 성의·소매 드레이프·조각된 두상과 성심)
-  const robe = new THREE.CylinderGeometry(3.0, 4.4, 16.0, 14);
-  robe.translate(0, 19.8, 0);
-  addPartUV(B, 'soapstone', robe, 0.14);
-  const chest = new THREE.CylinderGeometry(3.4, 3.0, 9.8, 14);
-  chest.translate(0, 32.5, 0);
-  addPartUV(B, 'soapstone', chest, 0.14);
-  // 세로 아르데코 성의 주름 리브 + 성심(Sacred Heart) 돋을새김
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    addBoxUV(B, 'soapstone', 0.65, 22.0, 0.9, Math.sin(a) * 3.4, 24.5, Math.cos(a) * 3.4, a, 0, 0, 0.14);
-  }
-  addBoxUV(B, 'soapstone', 1.5, 2.0, 1.0, 0, 32.2, 3.2, 0, 0, 0, 0.15);
-
-  // 가늘어지는 28m 양팔·넓은 소매 드레이프·양손
-  for (const s of [-1, 1]) {
-    const arm = new THREE.CylinderGeometry(0.95, 1.45, 13.5, 10);
-    arm.rotateZ(s * (Math.PI / 2));
-    arm.translate(s * 7.2, 35.8, 0);
-    addPartUV(B, 'soapstone', arm, 0.14);
-    addBoxUV(B, 'soapstone', 2.4, 1.5, 0.85, s * 14.6, 35.7, 0.1, 0, 0, 0, 0.18);
-    // 늘어지는 삼각 소매 자락
-    const drape = new THREE.CylinderGeometry(0.4, 2.6, 9.2, 8);
-    drape.rotateZ(s * 1.15);
-    drape.translate(s * 7.8, 33.6, 0);
-    addPartUV(B, 'soapstone', drape, 0.14);
-  }
-  const neck = new THREE.CylinderGeometry(1.15, 1.65, 1.8, 12);
-  neck.translate(0, 38.0, 0.1);
-  addPartUV(B, 'soapstone', neck, 0.14);
-  const head = new THREE.SphereGeometry(2.05, 16, 12);
-  head.scale(0.88, 1.24, 0.96);
-  head.rotateX(0.18);
-  head.translate(0, 40.3, 0.45);
-  addPartUV(B, 'soapstone', head, 0.14);
-
-  const stoneTex = makeTravertineTex();
-  const graniteMat = new THREE.MeshStandardMaterial({ name: 'RioGraniteDeck', color: 0x767067, map: stoneTex, roughness: 0.90 });
-  const pedMat = new THREE.MeshStandardMaterial({ name: 'RioPedestal', color: 0x9e9588, map: stoneTex, roughness: 0.82, emissive: 0xd97706, emissiveIntensity: 0 });
-  const soapMat = new THREE.MeshStandardMaterial({ name: 'Soapstone', color: 0xc9d1db, map: stoneTex, roughness: 0.62, metalness: 0.06, emissive: 0xfde68a, emissiveIntensity: 0 });
-  flushBucketsUV(root, B, { granite: graniteMat, pedestal: pedMat, soapstone: soapMat }, 'Christ');
-
-  function setNight(b) {
-    const lit = THREE.MathUtils.smoothstep(b, 0.25, 0.88);
-    soapMat.emissiveIntensity = 0.36 * lit;
-    pedMat.emissiveIntensity = 0.22 * lit;
   }
   setNight(0);
   return { root, setNight };
