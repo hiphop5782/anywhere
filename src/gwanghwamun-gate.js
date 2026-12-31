@@ -1,6 +1,7 @@
 // 🏯 광화문 정밀 모델 (클로드): 홍예문 3개 석축 + 중층 문루 + 휘어 오른 우진각 기와지붕 + 단청 + 현판
 // 원점 = 석축 바닥 가운데, 정면 = +z. 크기 단위는 서울 청크와 같음(약 1.1m).
 // 텍스처는 모두 캔버스로 그려서 따로 받을 파일이 없음.
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -361,7 +362,7 @@ function worldUV(geo, scaleU, scaleV) {
 export function buildGwanghwamunGate() {
   const root = new THREE.Group();
   root.name = 'GwanghwamunGateHero';
-  const lite = /(?:\?|&)lite=1/.test(location.search);
+  const lite = TV_BROWSER;
 
   const stoneMap = stoneTex();
   stoneMap.repeat.set(1 / 8, 1 / 8);
@@ -670,7 +671,7 @@ function buildLamp(metal, glass) {
 export function buildGwanghwamunProps(model) {
   const root = new THREE.Group();
   root.name = 'GwanghwamunPlazaProps';
-  const lite = /(?:\?|&)lite=1/.test(location.search);
+  const lite = TV_BROWSER;
   const stone = new THREE.MeshStandardMaterial({ name: 'GhmHaetaeStone', color: '#b7ae9f', roughness: 0.9, emissive: '#ffb066', emissiveIntensity: 0 });
   const dark = new THREE.MeshStandardMaterial({ name: 'GhmHaetaeEye', color: '#1d1b19', roughness: 0.6 });
   const metal = new THREE.MeshStandardMaterial({ name: 'GhmLampMetal', color: '#26282b', roughness: 0.45, metalness: 0.6 });

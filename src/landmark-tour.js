@@ -2,9 +2,9 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { isOpenPlace } from './free-access.js?v=354';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=354';
-import { routeUrl } from './page-meta.js?v=354';
+import { isOpenPlace } from './free-access.js?v=355';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=355';
+import { routeUrl } from './page-meta.js?v=355';
 import {
   detectTourLocale,
   setTourLocale,
@@ -12,8 +12,8 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=354';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=354';
+} from './data/tour-i18n.js?v=355';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=355';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);

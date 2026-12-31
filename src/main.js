@@ -3,27 +3,28 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=354';
+import { createPerfGovernor } from './perf-governor.js?v=355';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=354';
-import { CONSTELLATIONS } from './data/constellations.js?v=354';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=354';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=354';
-import { createSpaceEventsController } from './events.js?v=354';
-import { createCityDioramaController } from './city.js?v=354';
-import { createOceanController } from './ocean.js?v=354';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=354';
-import { DIVE_SITES } from './data/ocean.js?v=354';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=354';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=354';
-import { setPageMode, routeUrl } from './page-meta.js?v=354';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=354';
-import { createSpaceTour } from './space-tour.js?v=354';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=354';
-import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=354';
+import { CELESTIAL_BODIES } from './data/planets.js?v=355';
+import { CONSTELLATIONS } from './data/constellations.js?v=355';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=355';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=355';
+import { createSpaceEventsController } from './events.js?v=355';
+import { createCityDioramaController } from './city.js?v=355';
+import { createOceanController } from './ocean.js?v=355';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=355';
+import { installLite, createDetailManager, skipHiddenMatrices } from './tv-lite.js?v=355';
+import { DIVE_SITES } from './data/ocean.js?v=355';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=355';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=355';
+import { setPageMode, routeUrl } from './page-meta.js?v=355';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=355';
+import { createSpaceTour } from './space-tour.js?v=355';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=355';
+import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=355';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -36,7 +37,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=354';
+} from './textures.js?v=355';
 
 // --- State ---
 const state = {
@@ -93,6 +94,10 @@ const renderer = new THREE.WebGLRenderer({ antialias: !TV_BROWSER || tvSpace, po
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(TV_BROWSER ? 1 : Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = !TV_BROWSER;
+if (TV_BROWSER) installLite(renderer); // 가벼운 조명·노이즈 (tv-lite.js)
+const tvDetail = TV_BROWSER ? createDetailManager({ camera }) : null; // 화면 밖·먼 물체 덜 그리기
+const tvLazyMatrices = TV_BROWSER ? skipHiddenMatrices(scene) : null;
+let tvFlatView = 0; // 도시·바다에 들어온 뒤 지난 프레임
 // 자동 화질 조절: 느린 PC에선 해상도·빛 번짐·그림자 갱신을 낮춤 (perf-governor.js, 클로드)
 const perf = createPerfGovernor({
   renderer,
@@ -880,7 +885,7 @@ const btnGlobeDive = document.getElementById('btn-globe-dive');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
-const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=354';
+const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=355';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -3312,7 +3317,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=354`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=355`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
@@ -5237,6 +5242,7 @@ function buildShareUrl() {
   if (spaceTour.isActive()) return routeUrl('space', `tour=space${new URLSearchParams(location.search).get('lite') === '1' ? '&lite=1' : ''}`);
   if (landmarkTour.isActive()) return landmarkTour.buildShareUrl();
   const params = new URLSearchParams();
+  if (new URLSearchParams(location.search).get('lite') === '1') params.set('lite', '1'); // 새로고침해도 가벼운 모드 그대로
   const curLang = detectTourLocale();
   if (curLang && curLang !== 'ko') params.set('lang', curLang);
   if (state.scaleMode !== 'kid') params.set('sc', state.scaleMode === 'real' ? 'r' : state.scaleMode);
@@ -5919,12 +5925,19 @@ function animate() {
 
   // 다이버·순회 재생 시점은 카메라를 직접 움직이므로 OrbitControls 가 덮어쓰지 않게 함
   if (!state.oceanMode && !(landmarkTour.isActive() && !landmarkTour.isPaused())) controls.update();
+  const flat = state.cityMode || state.oceanMode;
+  tvFlatView = flat ? tvFlatView + 1 : 0;
+  if (tvDetail) {
+    if (flat) tvDetail.update(scene, renderer.domElement.height);
+    if (tvFlatView % 60 === 1 || !flat) tvLazyMatrices();
+  }
   if (state.cityMode && !TV_BROWSER && perf.bloom()) {
     ensureCityComposer().render();
   } else {
     renderer.render(scene, camera);
   }
-  if (!spaceTour.isActive()) labelRenderer.render(scene, camera); // 우주 순회 중엔 이름표가 숨겨져 있어 위치 계산도 안 함
+  // 우주 순회 중엔 이름표가 숨겨져 있어 위치 계산도 안 함. TV 는 이름표가 없는 도시·바다에서도 (들어온 직후 한 번 숨긴 뒤로) 건너뜀
+  if (!spaceTour.isActive() && !(TV_BROWSER && tvFlatView > 3)) labelRenderer.render(scene, camera);
 }
 
 function syncCityWeatherButtonEl(btn, loc = detectTourLocale()) {

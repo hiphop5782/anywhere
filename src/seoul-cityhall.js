@@ -5,11 +5,12 @@
 //  · 옛 청사(1926, 지금 서울도서관): 새 청사 바로 앞, 화강석 4층 + 가운데 앞으로 나온 현관부 + 시계탑 + 팔각 드럼 + 청동 돔.
 //  · GLB(Gemini)의 계단식 파란 판·흰 상자 모형은 감춤 (파일은 그대로).
 // 좌표 = 청크 좌표(m, N서울타워 원점, x 동쪽+, z 남쪽+). OSM 좌표를 그대로 씀.
+import { TV_BROWSER } from './tv-remote.js?v=355';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { attachLocalReflection } from './local-reflection.js?v=354';
+import { attachLocalReflection } from './local-reflection.js?v=355';
 
-const LITE = /(?:\?|&)lite=1/.test(location.search);
+const LITE = TV_BROWSER;
 
 // 새 청사
 const NX0 = -919;

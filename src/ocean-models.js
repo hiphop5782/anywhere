@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=354';
+import { LITE, oceanTexture } from './ocean-textures.js?v=355';
+import { liteCaustic, CAUSTIC_TILE } from './tv-lite.js?v=355';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -207,6 +208,7 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = shared.uTime;
     shader.uniforms.uCaustic = shared.uCaustic;
+    if (LITE) shader.uniforms.uCausticTex = liteCaustic;
     if (shared.water) Object.assign(shader.uniforms, shared.water);
     shader.uniforms.uSway = { value: sway };
     shader.uniforms.uSwayH = { value: fx.swayH || 1 };
@@ -262,7 +264,11 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
             oId = float(gl_InstanceID);
           #endif
           oBase = modelMatrix * oBase;
-          float oPh = oBase.x * 0.37 + oBase.z * 0.29 + oId * 2.39;
+          #if OCEAN_LITE && OCEAN_SWAY
+            float oPh = oBase.x * 3.7 + oBase.z * 2.9; // 화면 밖을 빼면 번호가 바뀌므로 자리로만 박자를 정함
+          #else
+            float oPh = oBase.x * 0.37 + oBase.z * 0.29 + oId * 2.39;
+          #endif
           #if OCEAN_DETAIL >= 4
             vLeaf = position;
           #endif
@@ -373,6 +379,10 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
         #endif
         ${DETAIL_FRAG}
         ${shared.water ? WATER_FOG : ''}
+        #if OCEAN_LITE
+        uniform sampler2D uCausticTex;
+        float oceanCaustic(vec2 p) { return texture2D(uCausticTex, p / ${CAUSTIC_TILE}).r; }
+        #else
         float oceanCaustic(vec2 p) {
           float v = 0.0;
           for (int i = 0; i < 3; i++) {
@@ -381,7 +391,8 @@ export function patchOceanMaterial(mat, shared, fx = {}) {
             v += 1.0 - abs(sin(p.x) * cos(p.y * 0.9));
           }
           return pow(v / 3.0, 5.0);
-        }`
+        }
+        #endif`
       )
       .replace('#include <fog_fragment>', shared.water ? `if (uWDense > 0.0) gl_FragColor.rgb = waterFog(gl_FragColor.rgb, vOceanW);
 #ifdef USE_FOG
@@ -837,7 +848,9 @@ function wingFlap(obj, fn, tail = Infinity) {
   obj.traverse((o) => {
     if (o.isMesh) list.push([o.geometry, o.geometry.attributes.position, o.geometry.attributes.position.array.slice()]);
   });
+  let frame = 0;
   return function flap(t) {
+    frame++;
     const bend = this?.motion?.bend.value ?? this?.trail ?? 0;
     for (const [geo, pos, rest] of list) {
       const a = pos.array;
@@ -852,7 +865,7 @@ function wingFlap(obj, fn, tail = Infinity) {
         }
       }
       pos.needsUpdate = true;
-      geo.computeVertexNormals();
+      if (!LITE || frame % 4 === 1) geo.computeVertexNormals(); // 가벼운 모드: 빛 받는 방향은 네 번에 한 번만
     }
   };
 }
