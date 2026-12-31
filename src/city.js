@@ -239,7 +239,7 @@ const CITY_FAST_SPOTS = {
     { id: 'woljeonggyo', label: '🌉 경주 월정교·남천 누각', ox: 150, oy: 82, oz: 690, tx: -135, ty: 19, tz: 472 }
   ],
   'kr-gyeongju-bulguksa': [
-    { id: 'bulguksa-main', label: '🏯 불국사 경내(청운교·다보탑·석가탑·극락전)', ox: 22, oy: 62, oz: 112, tx: -14, ty: 22, tz: -8 },
+    { id: 'bulguksa-main', label: '🏯 불국사 경내(청운교·다보탑·석가탑·극락전)', ox: 34, oy: 50, oz: 82, tx: -9, ty: 21, tz: -12 },
     { id: 'bulguksa-iljumun', label: '🌲 일주문·천왕문·반야연지', ox: 56, oy: 37, oz: 346, tx: 25, ty: 6, tz: 252 }
   ],
   'kr-andong-hahoe': [

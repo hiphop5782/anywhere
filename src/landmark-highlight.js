@@ -344,7 +344,7 @@ export function createLandmarkHighlight(root) {
     });
     if (!attached.length) return null;
     const bb = best.userData.hlBox;
-    return { attached, own: null, size: Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) };
+    return { attached, own: null, size: best.userData.hlSize || Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z) }; // hlSize: 여러 채를 한꺼번에 비출 때 빛 두께를 한 채 기준으로
   }
 
   // GLB 건물: 목표 둘레 삼각형 → 맞닿은 꼭짓점끼리 묶어 덩어리 → 목표에 걸친 덩어리만 복사

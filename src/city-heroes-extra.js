@@ -1319,7 +1319,7 @@ export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
   const lampGlowMat = new THREE.MeshStandardMaterial({ name: 'KrBridgeLantern', color: 0xffe4b5, emissive: 0xffb74d, emissiveIntensity: 0 });
   const deckWoodMat = new THREE.MeshStandardMaterial({ name: 'KrBoardwalk', color: 0x705136, map: granTex, roughness: 0.90 });
 
-  if (id === 'kr-gyeongju-bulguksa' || id === 'kr-buyeo-gungnamji' || id === 'kr-suwon-hwaseong') {
+  if (id === 'kr-buyeo-gungnamji' || id === 'kr-suwon-hwaseong') {
     const cx = id === 'kr-buyeo-gungnamji' ? 185 : id === 'kr-suwon-hwaseong' ? -6 : -1;
     const cz = id === 'kr-buyeo-gungnamji' ? 160 : id === 'kr-suwon-hwaseong' ? -1 : -14;
     const gy = groundAt(cx, cz, 12.0);
