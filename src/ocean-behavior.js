@@ -45,7 +45,7 @@ const damp = THREE.MathUtils.damp;
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // pos: 다이버 위치(살아 있는 Vector3), floorY(x, z), say(제목, 설명), spotlight(생물, 초): 자동 구경 중이면 카메라가 봐 줌
-export function createBehavior({ pos, floorY, say, spotlight }) {
+export function createBehavior({ pos, floorY, say, spotlight, steerClear }) {
   let creatures = [];
   let spots = [];
   let told = new Set();
@@ -64,7 +64,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
   }
 
   const at = (c) => c.model.group.position;
-  const free = (c) => c.place.r > 0 && !c.mission && !c.off;
+  const free = (c) => c.place.r > 0 && !c.mission;
   function tellOnce(key, [title, text]) {
     if (told.has(key)) return false;
     told.add(key);
@@ -74,8 +74,7 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
 
   function begin(c, mission) {
     const p = at(c);
-    c.off = null;
-    c.mission = { t: 0, x: p.x, z: p.z, y: p.y, heading: c.model.group.rotation.y, turn: c.yawV || 0, speed: Math.max(c.place.speed || 0.5, 0.3), phase: 0, ...mission };
+    c.mission = { t: 0, x: p.x, z: p.z, y: p.y, heading: c.model.group.rotation.y, turn: c.yawV || 0, speed: c.spd || 0.3, phase: 0, turnMax: c.turnMax, pad: Math.min(c.foot, 2.5) * 0.8 + 0.3, ...mission };
     return c.mission;
   }
 
@@ -184,26 +183,17 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     }
   }
 
-  // 임무를 마치고 평소 길로 헤엄쳐 돌아감 (c.home: 멈춰서 기다리는 평소 자리)
-  function goHome(c, dt) {
-    const m = c.mission;
-    const d = Math.hypot(c.home.x - m.x, c.home.z - m.z);
-    const cruise = Math.max(0.7, c.place.speed);
-    m.t += dt;
-    if (d < Math.max(1.2, cruise * 0.7) || m.t > 60) return false;
-    m.y = undefined; // 높이는 평소대로
-    m.pitch = undefined;
-    move(m, c.home.x, c.home.z, cruise, 1.9, dt);
-    return true;
-  }
-
   function move(m, gx, gz, speed, turnRate, dt) {
     if (speed > 0.02) {
-      const goal = Math.atan2(-(gx - m.x), -(gz - m.z));
-      // 회전도 서서히 시작해서 서서히 멈춤 (하던 회전을 이어받음)
-      m.turn = THREE.MathUtils.damp(m.turn, THREE.MathUtils.clamp(wrap(goal - m.heading) * 4, -turnRate, turnRate), 9, dt);
+      const want = Math.atan2(-(gx - m.x), -(gz - m.z));
+      const goal = steerClear(m.x, m.z, want, Math.hypot(gx - m.x, gz - m.z), m.pad, Math.max(m.y ?? -3, -1.5), m.heading);
+      const left = wrap(goal - m.heading);
+      // 회전도 서서히 시작해서 서서히 멈춤 (하던 회전을 이어받음). 몸이 클수록 크게 돌고, 많이 돌아야 하면 속도를 줄임
+      const max = Math.min(turnRate, m.turnMax * 1.25);
+      m.turn = damp(m.turn, THREE.MathUtils.clamp(left * 1.5, -max, max), 5, dt);
       m.heading += m.turn * dt;
-    }
+      speed *= 0.4 + 0.6 * Math.max(0, Math.cos(left));
+    } else m.turn = damp(m.turn, 0, 5, dt);
     m.speed = damp(m.speed, speed, 2.2, dt);
     // brake: 앞이 바위로 막혀 아직 덜 올라왔으면 느려짐 (ocean.js 가 채움)
     const v = m.speed * (m.brake ?? 1);
@@ -214,7 +204,6 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
   // 임무 중인 생물 한 프레임. m.x·m.z 는 새 자리, m.y 는 가고 싶은 높이, m.pitch 는 고개. 끝나면 false
   function step(c, dt) {
     const m = c.mission;
-    if (m.kind === 'home') return goHome(c, dt);
     m.t += dt;
     let gx;
     let gz;
@@ -335,19 +324,6 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     return true;
   }
 
-  // 임무가 끝난 뒤 평소 길과 벌어진 거리(c.off)를 헤엄치는 빠르기로 서서히 줄임
-  function settle(c, dt) {
-    const len = Math.hypot(c.off.x, c.off.z);
-    const cut = Math.max(0.5, c.place.speed * 0.8) * dt;
-    if (len <= cut) {
-      c.off = null;
-      return;
-    }
-    const k = (len - cut) / len;
-    c.off.x *= k;
-    c.off.z *= k;
-  }
-
   // 위치가 정해진 뒤: 떼에는 피할 것들을, 겁쟁이에게는 겁난 정도를 알려 줌
   function sense(c, dt) {
     const g = c.model.group;
@@ -391,5 +367,5 @@ export function createBehavior({ pos, floorY, say, spotlight }) {
     if (tellOnce(`breath-${c.id}`, ['🐢 거북이 숨 쉬러 올라왔어요!', '거북은 물고기와 달리 허파로 숨을 쉬어요. 물 위로 코를 내밀고 숨을 들이쉰 다음, 거품을 뽀글뽀글 뿜으며 다시 내려가요.'])) spotlight(c, 9, true);
   }
 
-  return { breath, reset, update, step, settle, sense, poke, startFeed, startGreet, startHunt, startGraze };
+  return { breath, reset, update, step, sense, poke, startFeed, startGreet, startHunt, startGraze };
 }

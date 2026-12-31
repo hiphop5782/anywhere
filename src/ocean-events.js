@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=346';
+import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=347';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -715,11 +715,12 @@ export function createEventStage(ctx) {
     const dz = z - g.position.z;
     g.position.set(x, y, z);
     const horiz = Math.hypot(dx, dz);
-    if (horiz + Math.abs(dy) > 1e-4) {
+    if (horiz < 1.5 && horiz + Math.abs(dy) > 1e-4) {
+      // (처음 나타나며 자리를 옮긴 프레임은 헤엄친 방향이 아니라서 뺌)
       const yawGoal = Math.atan2(-dx, -dz);
       const pitchGoal = Math.atan2(dy, Math.max(horiz, 1e-4));
       const k = 1 - Math.exp(-3 * dt);
-      if (horiz > 1e-3) g.rotation.y += Math.atan2(Math.sin(yawGoal - g.rotation.y), Math.cos(yawGoal - g.rotation.y)) * k;
+      if (horiz > 1e-3) turnTo(g, yawGoal, 0.9, dt);
       g.rotation.x += (THREE.MathUtils.clamp(pitchGoal, -1.45, 1.45) - g.rotation.x) * k;
     }
   }
@@ -881,14 +882,37 @@ export function createEventStage(ctx) {
     return g;
   }
 
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // 몸을 goal 쪽으로 돌림: 서서히 돌기 시작해서 서서히 멈추고 max(라디안/초)보다 빨리 돌지 않음
+  function turnTo(o, goal, max, dt) {
+    const u = o.userData;
+    if (u.turn === undefined) {
+      u.turn = 0;
+      o.rotation.y = goal; // 처음 나타날 땐 바로 그쪽을 봄
+      return;
+    }
+    u.turn = THREE.MathUtils.damp(u.turn, THREE.MathUtils.clamp(wrap(goal - o.rotation.y) * 3, -max, max), 9, dt);
+    o.rotation.y += u.turn * dt;
+  }
+  // 속도를 want 로 바꾸되 앞을 보고 헤엄치며 크게 돌아감 (뒤로 가거나 제자리에서 휙 돌지 않게)
+  function swimVel(o, vel, want, ease, max, dt) {
+    const k = 1 - Math.exp(-ease * dt);
+    const w = Math.hypot(want.x, want.z);
+    let left = 0;
+    if (w > 0.03) {
+      turnTo(o, Math.atan2(-want.x, -want.z), max, dt);
+      left = wrap(Math.atan2(-want.x, -want.z) - o.rotation.y);
+    }
+    const s = THREE.MathUtils.lerp(Math.hypot(vel.x, vel.z), w * (0.25 + 0.75 * Math.max(0, Math.cos(left))), k);
+    vel.set(-Math.sin(o.rotation.y) * s, vel.y + (want.y - vel.y) * k, -Math.cos(o.rotation.y) * s);
+    o.rotation.x += (THREE.MathUtils.clamp(Math.atan2(vel.y, Math.max(s, 0.25)), -0.9, 0.9) - o.rotation.x) * (1 - Math.exp(-3 * dt));
+  }
+
   function orient(o, vx, vy, vz, dt, rate = 4) {
     const horiz = Math.hypot(vx, vz);
     if (horiz + Math.abs(vy) < 1e-4) return;
     const k = 1 - Math.exp(-rate * dt);
-    if (horiz > 1e-3) {
-      const yawGoal = Math.atan2(-vx, -vz);
-      o.rotation.y += Math.atan2(Math.sin(yawGoal - o.rotation.y), Math.cos(yawGoal - o.rotation.y)) * k;
-    }
+    if (horiz > 0.03) turnTo(o, Math.atan2(-vx, -vz), 0.2 + rate * 0.22, dt); // 거의 멈췄을 땐 보던 쪽을 그대로 봄
     o.rotation.x += (THREE.MathUtils.clamp(Math.atan2(vy, Math.max(horiz, 1e-4)), -1.5, 1.5) - o.rotation.x) * k;
   }
 
@@ -1006,13 +1030,15 @@ export function createEventStage(ctx) {
         if (hunting && h.timer < 0) {
           // 한가운데로 돌진: 지금 자리에서 떼를 꿰뚫고 반대편까지
           h.mode = 'dash';
+          h.dash = 0;
           h.dashTo.copy(c).sub(p).setY(0).normalize().multiplyScalar(e.R + 5).add(c);
           h.dashTo.y = c.y + rand(-1, 1);
           ctx.sound(e.cfg.hunters === 'sealion' ? 'sealion' : e.cfg.hunters === 'dolphin' ? 'dolphin' : 'whoosh', p);
         }
       } else {
         want.copy(h.dashTo);
-        if (p.distanceTo(h.dashTo) < 1.5) {
+        h.dash += dt;
+        if (p.distanceTo(h.dashTo) < 2.5 || h.dash > 5) {
           h.mode = 'circle';
           h.alpha = Math.atan2(p.z - c.z, p.x - c.x);
           h.timer = rand(2.5, 5);
@@ -1022,12 +1048,11 @@ export function createEventStage(ctx) {
       want.sub(p);
       const dl = want.length();
       if (dl > 0.01) want.multiplyScalar(Math.min(sp, dl * 2) / dl);
-      h.vel.lerp(want, 1 - Math.exp(-2.5 * dt));
+      swimVel(h.obj, h.vel, want, 2.5, 1.05, dt);
       p.addScaledVector(h.vel, dt);
       p.y = Math.max(p.y, ctx.floorY(p.x, p.z) + 1);
       p.y = Math.min(p.y, -0.6);
       h.anim?.animate(t);
-      orient(h.obj, h.vel.x, h.vel.y, h.vel.z, dt, 5);
       h.obj.rotation.z = h.mode === 'circle' ? -h.dir * 0.4 : 0;
     }
     // 전갱이 떼(몰디브): 큰 무리로 떼 둘레를 돌다 한 번씩 훑고 지나감
@@ -1214,7 +1239,7 @@ export function createEventStage(ctx) {
     for (const c of station.cleaners) {
       c.timer -= dt;
       if (c.timer < 0) {
-        c.timer = client ? rand(0.6, 1.6) : rand(1, 2.5);
+        c.timer = client ? rand(1.6, 3.2) : rand(2.5, 5);
         c.onClient = !!client && Math.random() < 0.85;
         if (c.onClient) {
           const L = client.len;
@@ -1229,11 +1254,10 @@ export function createEventStage(ctx) {
       const p = c.f.position;
       v.copy(c.goal).sub(p);
       const dl = v.length();
-      const sp = c.onClient ? 3.2 : 1.2;
-      if (dl > 0.001) v.multiplyScalar(Math.min(sp, dl * 5) / dl);
-      c.vel.lerp(v, 1 - Math.exp(-8 * dt));
+      const sp = c.onClient ? (dl > 2.5 ? 2.4 : 0.9) : 0.45;
+      if (dl > 0.001) v.multiplyScalar(dl < 0.08 ? 0 : Math.min(sp, dl * 1.5) / dl);
+      swimVel(c.f, c.vel, v, 5, 1.2, dt);
       p.addScaledVector(c.vel, dt);
-      orient(c.f, c.vel.x, c.vel.y, c.vel.z, dt, 10);
       c.f.rotation.z = Math.sin(t * 14 + c.timer) * 0.15;
     }
   }
@@ -1265,11 +1289,11 @@ export function createEventStage(ctx) {
     const d = want.length();
     const sp = T < 36 ? Math.min(1.6, d * 0.45) : 1.8 * smooth(T, 36, 40) + 0.2;
     if (d > 0.001) want.multiplyScalar(sp / d);
-    e.vel.lerp(want, 1 - Math.exp(-1.2 * dt));
-    p.addScaledVector(e.vel, dt);
     const still = smooth(T, 9, 13) * (1 - smooth(T, 35, 38));
+    if (still < 0.5) swimVel(o, e.vel, want, 1.2, 0.6, dt);
+    else e.vel.lerp(want, 1 - Math.exp(-1.2 * dt));
+    p.addScaledVector(e.vel, dt);
     // 멈춰 있는 동안은 몸을 살짝 비스듬히 하고 입·아가미를 벌린 채 가만히 (지느러미만 천천히)
-    if (still < 0.5) orient(o, e.vel.x, e.vel.y, e.vel.z, dt, 2);
     o.rotation.x += (-0.12 * still - o.rotation.x * still) * dt * 2;
     o.rotation.z = Math.sin(t * 0.6) * 0.05 + still * 0.06;
     p.y += Math.sin(t * 0.8) * 0.002 * still;

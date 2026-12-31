@@ -1,8 +1,8 @@
 // 🐟 산호 위를 맴도는 작은 물고기 떼 (배경). 도감 친구가 아니라 바다가 살아 있어 보이게 하는 엑스트라.
 //   자리·헤엄은 모두 그래픽카드가 계산하므로 수백 마리라도 가벼움. 다이버나 큰 동물이 다가오면 스르륵 비켜남.
 import * as THREE from 'three';
-import { LITE } from './ocean-textures.js?v=346';
-import { OCEAN_NEAR, WATER_FOG } from './ocean-models.js?v=346';
+import { LITE } from './ocean-textures.js?v=347';
+import { OCEAN_NEAR, WATER_FOG } from './ocean-models.js?v=347';
 
 // 바다마다 산호·바위 둘레에 흔한 작은 물고기: [등 색, 배 색, 몸길이 m, 비율]
 const LOCALS = {
@@ -84,11 +84,14 @@ export function createReefLife({ kind, spots, floor, shared }) {
       uniform float uTime; uniform vec4 uPush[${OCEAN_NEAR}];
       attribute vec4 aHome; attribute vec4 aSeed; attribute vec3 aBack; attribute vec3 aBelly; attribute float aPart;
       varying vec3 vW; varying vec3 vCol; varying vec3 vN;
-      // 무리 전체가 함께 흐르고(aSeed.w), 저마다 조금씩 다른 길로 돎
+      // 무리 전체가 함께 흐르며 크게 원을 그리고(aSeed.w), 저마다 조금씩 어긋남.
+      // 원을 도는 빠르기가 나머지 흔들림보다 늘 커서, 멈칫하다 뒤로 휙 돌아서는 일이 없음
       vec3 path(float t) {
         vec3 s = aSeed.xyz * 6.283;
-        vec3 g = vec3(sin(t * 0.23 + aSeed.w), sin(t * 0.17 + aSeed.w * 2.0) * 0.3, cos(t * 0.19 + aSeed.w * 1.3)) * 0.55;
-        return g + vec3(sin(t * 0.61 + s.x) * 0.42 + sin(t * 0.27 + s.y) * 0.3, sin(t * 0.47 + s.z) * 0.16, cos(t * 0.53 + s.y) * 0.42 + cos(t * 0.31 + s.x) * 0.3);
+        float w = (0.3 + 0.06 * sin(aSeed.w * 3.0)) * (sin(aSeed.w * 5.0) < 0.0 ? -1.0 : 1.0);
+        float a = t * w + aSeed.w * 2.0 + (aSeed.x - 0.5) * 1.8;
+        vec3 g = vec3(sin(t * 0.13 + aSeed.w) * 0.35, sin(t * 0.17 + aSeed.w * 2.0) * 0.17, cos(t * 0.11 + aSeed.w * 1.3) * 0.35);
+        return g + vec3(cos(a) * 0.75 + sin(t * 0.27 + s.y) * 0.12, sin(t * 0.47 + s.z) * 0.12, sin(a) * 0.75 + cos(t * 0.31 + s.x) * 0.12);
       }
       void main() {
         float len = aHome.w;
