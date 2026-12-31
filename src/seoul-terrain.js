@@ -4,13 +4,13 @@
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=345';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=345';
-import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=345';
-import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=345';
-import { addRoadDetail } from './seoul-road-detail.js?v=345';
-import { addChunkInfill } from './seoul-infill.js?v=345';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=345';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=346';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=346';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=346';
+import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=346';
+import { addRoadDetail } from './seoul-road-detail.js?v=346';
+import { addChunkInfill } from './seoul-infill.js?v=346';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=346';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -306,11 +306,11 @@ export function createSeoulBackdrop() {
   }
 
   async function load(gen) {
-    meta = await (await fetch(`${BASE}seoul-terrain.json?v=345`)).json();
+    meta = await (await fetch(`${BASE}seoul-terrain.json?v=346`)).json();
     if (gen !== loadGen) return;
     const [hBmp, cBmp] = await Promise.all([
-      loadBitmap(`${BASE}seoul-height.png?v=345`),
-      loadBitmap(`${BASE}seoul-cover.png?v=345`)
+      loadBitmap(`${BASE}seoul-height.png?v=346`),
+      loadBitmap(`${BASE}seoul-cover.png?v=346`)
     ]);
     if (gen !== loadGen) {
       hBmp.close?.();
