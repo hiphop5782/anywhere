@@ -1517,6 +1517,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         clock: 0,
         burstTimer: 2 + Math.random() * 3
       };
+      // 가장 빨리 돌 때의 빠르기(라디안/초): 큰 동물일수록 크게 돌고, 무리는 다 같이 천천히 돎
+      c.turnMax = model.school ? THREE.MathUtils.clamp((0.6 * place.speed) / c.foot, Math.min(0.4, (1.5 * place.speed) / Math.max(place.r, 1)), 0.4) : THREE.MathUtils.clamp(1.05 / (1 + c.foot * 0.45), 0.2, 1);
       if (place.r === 0) {
         const ground = BURROW.has(place.id) ? floorY(place.x, place.z) : groundUnder(place.x, place.z, c.foot * 0.8);
         model.group.position.set(place.x, ground + place.h, place.z);
@@ -2834,26 +2836,113 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     return g;
   }
 
+  // 가는 길을 바위·빙산이 막으면 미리 그 옆으로 방향을 틂 (부딪히고 나서 꺾지 않게)
+  function steerClear(x, z, goal, dist, pad, y, heading) {
+    let near = Infinity;
+    let out = goal;
+    for (const o of obstacles) {
+      if (y < o.y0) continue;
+      const dx = o.x - x;
+      const dz = o.z - z;
+      const d = Math.hypot(dx, dz);
+      const R = o.r + pad;
+      if (d - R > 7 || d - R > dist || d - R > near) continue;
+      const to = Math.atan2(-dx, -dz);
+      const half = d > R ? Math.asin(R / d) : Math.PI / 2 + 0.25;
+      if (Math.abs(wrapAngle(goal - to)) > half) continue;
+      near = d - R;
+      out = to + (wrapAngle(heading - to) < 0 ? -1 : 1) * (half + 0.05); // 지금 향한 쪽에서 가까운 옆으로
+    }
+    return out;
+  }
+
+  // 방향을 틂: 서서히 돌기 시작해서 서서히 멈추고, 몸이 클수록 천천히 돎. 돌아본 정도(남은 각도)를 돌려줌
+  function turnToward(c, goal, max, dt) {
+    const left = wrapAngle(goal - c.heading);
+    c.turnV = THREE.MathUtils.damp(c.turnV, THREE.MathUtils.clamp(left * 1.2, -max, max), 4, dt);
+    c.heading += c.turnV * dt;
+    return left;
+  }
+
+  const padOf = (c) => Math.min(c.foot, 2.5) * 0.8 + 0.3;
+  const levelOf = (c) => Math.max(c.y ?? c.place.y ?? -3, -1.5);
+
+  // 정해진 길(원·8자·타원) 위의 한 점
+  function pathPoint(c, angle, out) {
+    const r = c.place.r;
+    let lx = Math.cos(angle) * r;
+    let lz = Math.sin(angle) * r;
+    if (c.mode === 'patrol') {
+      lx = r * Math.sin(angle);
+      lz = r * 1.4 * Math.sin(angle) * Math.cos(angle);
+    } else if (c.mode === 'cruise') lz *= 0.6;
+    else {
+      // circle · breathe: 둥글게 돌되 반지름이 천천히 커졌다 작아졌다
+      const k = 1 + 0.15 * Math.sin(time * 0.13 + c.seed);
+      return out.set(c.center.x + lx * k, 0, c.center.z + lz * k);
+    }
+    const ca = Math.cos(c.seed);
+    const sa = Math.sin(c.seed);
+    return out.set(c.center.x + lx * ca - lz * sa, 0, c.center.z + lx * sa + lz * ca);
+  }
+
+  // 길 위를 앞서가는 점을 따라 헤엄침. 길에서 벗어나 있어도 제자리로 휙 돌지 않고 크게 돌아 돌아감
+  function followPath(c, pace, dt) {
+    const pl = c.place;
+    if (c.y === null) {
+      pathPoint(c, c.angle, tmp);
+      c.px = tmp.x;
+      c.pz = tmp.z;
+      pathPoint(c, c.angle + c.dir * 0.05, tmp);
+      c.heading = Math.atan2(-(tmp.x - c.px), -(tmp.z - c.pz));
+      c.spd = pl.speed;
+    }
+    const lead = Math.min((1.3 * pl.speed) / c.turnMax + 0.5, pl.r * 0.8);
+    pathPoint(c, c.angle, tmp);
+    let d = Math.hypot(tmp.x - c.px, tmp.z - c.pz);
+    c.angle += ((c.dir * pl.speed * pace * dt) / (pl.r * (c.mode === 'patrol' ? 1.25 : 1))) * THREE.MathUtils.clamp((lead * 1.6 - d) / (lead * 0.6), 0.1, 1.6);
+    pathPoint(c, c.angle, tmp);
+    d = Math.hypot(tmp.x - c.px, tmp.z - c.pz);
+    const goal = steerClear(c.px, c.pz, Math.atan2(-(tmp.x - c.px), -(tmp.z - c.pz)), d, padOf(c), levelOf(c), c.heading);
+    const left = turnToward(c, goal, c.turnMax, dt);
+    const want = pl.speed * pace * THREE.MathUtils.clamp(d / lead, 0.6, 1.5) * (0.55 + 0.45 * Math.max(0, Math.cos(left)));
+    c.spd = THREE.MathUtils.damp(c.spd, want, 1.8, dt);
+    c.px -= Math.sin(c.heading) * c.spd * dt;
+    c.pz -= Math.cos(c.heading) * c.spd * dt;
+    return dt > 0 ? c.turnV : 0;
+  }
+
   // 목표 지점을 골라 방향을 천천히 틀며 헤엄 (wander·dart·bottom·drift·crawl)
   function steerAgent(c, dt, radius, speed) {
-    const [turnRate, speedK] = AGENT[c.mode];
+    const [rate, speedK] = AGENT[c.mode];
+    const turnRate = Math.min(rate, c.turnMax);
     c.tgtTimer -= dt;
-    const near = c.tgt && Math.hypot(c.tgt.x - c.px, c.tgt.z - c.pz) < Math.max(0.25, radius * 0.12);
+    const near = c.tgt && Math.hypot(c.tgt.x - c.px, c.tgt.z - c.pz) < Math.max(0.25, radius * 0.12, (c.spd / turnRate) * 0.8);
     if (!c.tgt || c.tgtTimer < 0 || near) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * radius;
-      c.tgt = { x: c.center.x + Math.cos(a) * d, z: c.center.z + Math.sin(a) * d };
+      // 되도록 앞쪽에서 고름: 등 뒤로 휙 돌아서지 않게
+      let best = Infinity;
+      for (let k = 0; k < 7; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * radius;
+        const tx = c.center.x + Math.cos(a) * d;
+        const tz = c.center.z + Math.sin(a) * d;
+        const off = Math.abs(wrapAngle(Math.atan2(-(tx - c.px), -(tz - c.pz)) - c.heading)) + (Math.hypot(tx - c.px, tz - c.pz) < radius * 0.35 ? 1 : 0);
+        if (off < best) {
+          best = off;
+          c.tgt = { x: tx, z: tz };
+        }
+        if (off < 1.2) break;
+      }
       c.rise = (Math.random() - 0.4) * Math.min(1.4, (c.place.h || 0) * 0.9); // 갈 곳마다 높이도 다르게
       c.tgtTimer = 5 + Math.random() * 8;
       const pauseChance = c.mode === 'crawl' ? 0.5 : c.mode === 'wander' ? 0.3 : c.mode === 'bottom' ? 0.25 : 0;
       if (Math.random() < pauseChance) c.pause = 1.5 + Math.random() * 3.5; // 멈춰서 둘러보기
     }
-    const goal = Math.atan2(-(c.tgt.x - c.px), -(c.tgt.z - c.pz));
-    // 핸들을 확 꺾지 않고 서서히 틀었다가 서서히 풂
-    c.turnV = THREE.MathUtils.damp(c.turnV, THREE.MathUtils.clamp(wrapAngle(goal - c.heading) * 1.8, -turnRate, turnRate), c.mode === 'dart' ? 8 : 3, dt);
-    const turn = c.turnV * dt;
-    c.heading += turn;
-    let want = speed * speedK;
+    const dist = Math.hypot(c.tgt.x - c.px, c.tgt.z - c.pz);
+    const goal = steerClear(c.px, c.pz, Math.atan2(-(c.tgt.x - c.px), -(c.tgt.z - c.pz)), dist, padOf(c), levelOf(c), c.heading);
+    const left = turnToward(c, goal, turnRate, dt);
+    const away = Math.hypot(c.px - c.center.x, c.pz - c.center.z);
+    let want = speed * speedK * (away > radius * 1.6 ? 2 : 1); // 먹이를 먹으러 멀리 왔으면 조금 서둘러 돌아감
     if (c.pause > 0) {
       c.pause -= dt;
       want = speed * 0.08;
@@ -2861,7 +2950,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (c.mode === 'dart') {
       // 가만히 있다가 휙! 하고 짧게 튀어 나감
       c.burstTimer -= dt;
-      if (c.burstTimer < 0) {
+      if (c.burstTimer < 0 && Math.abs(left) < 0.5) {
+        // 갈 쪽을 보고 있을 때만 튀어 나감
         c.burst = 0.6;
         c.burstTimer = 2.5 + Math.random() * 3.5;
       }
@@ -2872,17 +2962,17 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
     c.spd = THREE.MathUtils.damp(c.spd, want, c.mode === 'dart' ? 6 : 1.8, dt);
     // 직선으로 너무 멀리 가지 않게: 집에서 멀어지면 집 쪽으로 돌림
-    const away = Math.hypot(c.px - c.center.x, c.pz - c.center.z);
     if (away > radius * 1.3) c.tgt = { x: c.center.x, z: c.center.z };
     c.px += -Math.sin(c.heading) * c.spd * dt;
     c.pz += -Math.cos(c.heading) * c.spd * dt;
-    return turn / Math.max(dt, 1e-3);
+    return dt > 0 ? c.turnV : 0;
   }
 
   // 🐟 살아있는 행동 (ocean-behavior.js). 자동 구경 중이면 재미있는 순간에 카메라를 그쪽으로 돌림
   const behavior = createBehavior({
     pos,
     floorY: (x, z) => floorY(x, z),
+    steerClear,
     say: showInfo,
     spotlight(c, secs, told) {
       if (!autoSwim || stage?.current || watch?.pinned) return;
@@ -2895,28 +2985,31 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     }
   });
 
-  // 임무 한 프레임. 끝나면 평소 길과 벌어진 만큼(c.off)을 다음부터 헤엄쳐 돌아감
-  function moveMission(c, pathX, pathZ, dt) {
+  // 임무 한 프레임. 끝나면 그 자리에서 그대로 이어 헤엄쳐 평소 길로 돌아감
+  function moveMission(c, dt) {
     const m = c.mission;
-    if (!m) {
-      if (c.off) behavior.settle(c, dt);
-      return null;
-    }
-    c.home = { x: pathX, z: pathZ };
-    if (behavior.step(c, dt)) return m;
-    if (m.kind !== 'home' && !(c.mode in AGENT)) {
-      Object.assign(m, { kind: 'home', t: 0, y: undefined, pitch: undefined });
-      return m;
-    }
+    if (!m || behavior.step(c, dt)) return m;
     c.mission = null;
-    if (c.mode in AGENT) {
-      // 스스로 길을 찾는 친구는 지금 자리에서 이어서 헤엄침
-      c.px = m.x;
-      c.pz = m.z;
-      c.heading = m.heading;
-      c.spd = m.speed;
-      c.tgt = null;
-    } else c.off = { x: m.x - pathX, z: m.z - pathZ };
+    c.px = m.x;
+    c.pz = m.z;
+    c.heading = m.heading;
+    c.turnV = m.turn;
+    c.spd = m.speed * (m.brake ?? 1);
+    c.tgt = null;
+    if (!(c.mode in AGENT)) {
+      // 평소 길에서 가장 가까운 곳으로
+      let best = Infinity;
+      const from = c.angle;
+      for (let k = 0; k < 24; k++) {
+        const a = from + (k * Math.PI) / 12;
+        pathPoint(c, a, tmp);
+        const d = Math.hypot(tmp.x - m.x, tmp.z - m.z);
+        if (d < best) {
+          best = d;
+          c.angle = a;
+        }
+      }
+    }
     return m;
   }
 
@@ -2935,7 +3028,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     let s = 0;
     // 다리로 선 친구의 발밑 그림자 (길이·너비를 음수로 넘기면 셰이더가 바닥에 딱 붙은 그림자로 그림)
     for (const c of creatures) {
-      if (s > 0 || c.dist > 12 || c.mission || c.off || !(ON_SAND.has(c.id) || c.id === 'octopus')) continue;
+      if (s > 0 || c.dist > 12 || c.mission || !(ON_SAND.has(c.id) || c.id === 'octopus')) continue;
       const g = c.model.group;
       shared.uShadeB.value[s].set(-Math.sin(g.rotation.y), -Math.cos(g.rotation.y), -c.long * 0.95, -c.wide * 0.95);
       shared.uShadeA.value[s++].set(g.position.x, g.position.y, g.position.z, 1.1);
@@ -2993,53 +3086,23 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           c.center.x = THREE.MathUtils.damp(c.center.x, pos.x, 0.6, dt);
           c.center.z = THREE.MathUtils.damp(c.center.z, pos.z, 0.6, dt);
         }
-        let x;
-        let z;
         let yawRate = 0;
         const bob = Math.sin(time * 0.3 + c.seed);
         // 힘차게 젓다가 미끄러지듯 쉬어 감
         const pace = 1 + 0.2 * Math.sin(time * 0.23 + c.seed) + 0.08 * Math.sin(time * 0.51 + c.seed * 2.3);
-        if (c.mode === 'patrol') {
-          // 8자로 순찰
-          c.angle += (c.dir * pl.speed * pace * dt) / (pl.r * 1.25);
-          const lx = pl.r * Math.sin(c.angle);
-          const lz = pl.r * 0.7 * Math.sin(c.angle) * Math.cos(c.angle) * 2;
-          const ca = Math.cos(c.seed);
-          const sa = Math.sin(c.seed);
-          x = c.center.x + lx * ca - lz * sa;
-          z = c.center.z + lx * sa + lz * ca;
-        } else if (c.mode === 'cruise') {
-          // 넓은 타원으로 느긋하게
-          c.angle += (c.dir * pl.speed * pace * dt) / pl.r;
-          const lx = Math.cos(c.angle) * pl.r;
-          const lz = Math.sin(c.angle) * pl.r * 0.6;
-          const ca = Math.cos(c.seed);
-          const sa = Math.sin(c.seed);
-          x = c.center.x + lx * ca - lz * sa;
-          z = c.center.z + lx * sa + lz * ca;
-        } else if (c.mode in AGENT) {
+        if (c.mode in AGENT) {
           const radius = c.mode === 'crawl' ? 0.9 : pl.r;
           const speed = c.mode === 'crawl' ? CRAWL_SPEED[pl.id] ?? 0.05 : pl.speed;
           yawRate = steerAgent(c, dt, radius, speed);
-          x = c.px;
-          z = c.pz;
-        } else {
-          // circle · breathe: 둥글게 돌되 반지름이 천천히 커졌다 작아졌다
-          c.angle += (c.dir * pl.speed * pace * dt) / pl.r;
-          const rr = pl.r * (1 + 0.15 * Math.sin(time * 0.13 + c.seed));
-          x = c.center.x + Math.cos(c.angle) * rr;
-          z = c.center.z + Math.sin(c.angle) * rr;
-        }
-        const m = moveMission(c, x, z, frameDt);
-        if (m || c.off) {
-          x = m ? m.x : x + c.off.x;
-          z = m ? m.z : z + c.off.z;
-        }
+        } else yawRate = followPath(c, pace, dt);
+        const m = moveMission(c, frameDt);
+        let x = m ? m.x : c.px;
+        let z = m ? m.z : c.pz;
         if (obstacles.length) {
           // 제 속도로 길을 따라가다가 부딪히면 옆으로 미끄러지듯 돌아감 (반대편으로 휙 건너뛰지 않게)
-          const step = ((m ? m.speed : pl.speed) || 0.3) * 1.7 * frameDt; // 기어다니는 친구는 speed 가 없음
-          const pad = Math.min(c.foot, 2.5) * 0.8 + 0.3;
-          const y = Math.max(c.y ?? pl.y ?? -3, -1.5);
+          const step = (Math.max(m ? m.speed : c.spd, pl.speed || 0) || 0.3) * 1.7 * frameDt; // 기어다니는 친구는 speed 가 없음
+          const pad = padOf(c);
+          const y = levelOf(c);
           if (c.y === null) {
             tmp.set(x, 0, z);
             keepOut(tmp, pad, y);
@@ -3059,7 +3122,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           if (m) {
             m.x = x;
             m.z = z;
-          } else if (c.mode in AGENT && !c.off) {
+          } else {
             c.px = x;
             c.pz = z;
           }
@@ -3067,7 +3130,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         const ground = BURROW.has(pl.id) ? floorY(x, z) : solidY(x, z); // 바위·산호 위로는 넘어감
         const floorTop = BURROW.has(pl.id) ? ground : groundUnder(x, z, c.foot);
         const walk = c.mode === 'walk';
-        const sits = c.mode === 'crawl' && !m && !c.off;
+        const sits = c.mode === 'crawl' && !m;
         if (sits) seatOn(x, z, g.rotation.y, Math.min(0.4, c.foot * 0.6));
         const low = sits ? seat[0] + c.below - 0.01 : walk ? ground + (floorTop - ground) * 0.3 + c.below - 0.05 : Math.max(floorTop + c.below + 0.12, ground + (CLEARANCE[pl.id] ?? 0.3));
         let top = pl.id === 'otter' ? -0.12 : pl.id === 'crocodile' ? -0.24 : -0.8;
@@ -3096,7 +3159,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         }
         if (m && m.y !== undefined) want = m.y;
         let hill = 0;
-        if (!m && !c.off && (c.mode === 'circle' || c.mode === 'patrol' || c.mode === 'cruise' || c.mode === 'breathe' || c.mode === 'wander') && c.y !== null) {
+        if (!m && (c.mode === 'circle' || c.mode === 'patrol' || c.mode === 'cruise' || c.mode === 'breathe' || c.mode === 'wander') && c.y !== null) {
           // 앞에 언덕이 있으면 미리 천천히 올라감
           const fx = -Math.sin(g.rotation.y) * Math.max(0.5, pl.speed);
           const fz = -Math.cos(g.rotation.y) * Math.max(0.5, pl.speed);
@@ -3105,21 +3168,21 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           hill = Math.min(crest, top) - c.y;
           want = Math.max(want, crest);
         }
-        if (m || c.off) {
+        if (m) {
           // 길을 벗어나 있으니 앞의 바위 언덕을 미리 보고 넘어감
           const fx = -Math.sin(g.rotation.y);
           const fz = -Math.cos(g.rotation.y);
-          const v = m ? m.speed : pl.speed;
+          const v = m.speed;
           let crest = -Infinity;
           for (const s of [0.4, 1, 1.8]) crest = Math.max(crest, groundUnder(x + fx * (v * s + 0.3), z + fz * (v * s + 0.3), c.foot) + c.below + 0.2);
           want = Math.max(want, crest);
-          if (m) m.brake = c.y === null ? 1 : THREE.MathUtils.clamp(1 - (crest - c.y - 0.1) / 1.2, 0.04, 1);
+          m.brake = c.y === null ? 1 : THREE.MathUtils.clamp(1 - (crest - c.y - 0.1) / 1.2, 0.04, 1);
         }
         want = THREE.MathUtils.clamp(want, low, Math.max(top, low));
         const prevY = c.y;
-        if (c.y !== null && (m || c.off)) {
+        if (c.y !== null && m) {
           // 오르내리는 빠르기도 헤엄치는 빠르기만큼만
-          const v = Math.max(1.6, (m ? m.speed : pl.speed) * 0.9) * frameDt;
+          const v = Math.max(1.6, m.speed * 0.9) * frameDt;
           want = THREE.MathUtils.clamp(THREE.MathUtils.damp(c.y, want, 2.4, frameDt), c.y - v, c.y + v);
           c.y = Math.max(low, want);
         } else if (c.y === null) c.y = want;
@@ -3133,20 +3196,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         const vz = (z - g.position.z) / Math.max(frameDt, 1e-3);
         const vh = Math.hypot(vx, vz);
         const vy = prevY === null ? 0 : (c.y - prevY) / Math.max(frameDt, 1e-3);
-        if (prevY === null) {
-          g.rotation.y = c.mode in AGENT ? c.heading : Math.atan2(c.dir * Math.sin(c.angle), -c.dir * Math.cos(c.angle));
-        } else if (m) {
-          const before = g.rotation.y;
-          g.rotation.y = m.heading; // 임무 중 방향은 이미 부드럽게 도는 값
-          yawRate = wrapAngle(g.rotation.y - before) / Math.max(frameDt, 1e-3);
-          c.yawV = yawRate;
-        } else if (vh > 0.01 || (c.mode in AGENT && !c.off)) {
-          // 쉬는 동안에도 몸이 갈 쪽을 따라 돌고, 회전은 서서히 시작해서 서서히 멈춤
-          const yawGoal = c.mode in AGENT && !c.off ? c.heading : Math.atan2(-vx, -vz);
-          c.yawV = THREE.MathUtils.damp(c.yawV, THREE.MathUtils.clamp(wrapAngle(yawGoal - g.rotation.y) * 4, -2.2, 2.2), 10, frameDt);
-          g.rotation.y += c.yawV * frameDt;
-          yawRate = c.yawV;
-        }
+        // 방향은 늘 서서히 도는 값이라 그대로 따름
+        if (m) yawRate = m.turn;
+        c.yawV = yawRate;
+        g.rotation.y = m ? m.heading : c.heading;
         const flat = c.mode === 'crawl' || walk;
         g.rotation.x = THREE.MathUtils.damp(g.rotation.x, sits ? seat[1] : flat ? 0 : m?.pitch !== undefined ? m.pitch : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, frameDt);
         g.rotation.z = THREE.MathUtils.damp(g.rotation.z, sits ? seat[2] : flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, frameDt);

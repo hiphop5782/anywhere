@@ -881,6 +881,9 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
       oy: 0,
       oz: 0,
       w: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
       yaw: 0,
       calm: 0.7 + Math.random() * 0.7
     };
@@ -911,25 +914,21 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
     }
     const scared = px || py || pz;
     if (!scared && !f.ox && !f.oy && !f.oz) {
-      if (f.w > 0) f.w = Math.max(0, f.w - dt);
+      f.w = Math.max(0, f.w - dt);
+      f.vx = f.vy = f.vz = 0;
       return;
     }
-    if (scared) {
-      const v = 9 * dt;
-      f.ox += px * v;
-      f.oy += py * v;
-      f.oz += pz * v;
-      const goal = Math.atan2(-px, -pz);
-      f.yaw = f.w < 0.05 ? goal : f.yaw + Math.atan2(Math.sin(goal - f.yaw), Math.cos(goal - f.yaw)) * Math.min(1, dt * 8);
-      f.w = Math.min(1, f.w + dt * 7);
-    } else {
-      const k = Math.exp(-0.9 * f.calm * dt);
-      f.ox *= k;
-      f.oy *= k;
-      f.oz *= k;
-      if (Math.abs(f.ox) + Math.abs(f.oy) + Math.abs(f.oz) < 0.02) f.ox = f.oy = f.oz = 0;
-      f.w = Math.max(0, f.w - dt * 0.9);
-    }
+    // 밀려날 때도 돌아올 때도 속도가 서서히 바뀜
+    const back = -0.45 * f.calm;
+    const ease = 1 - Math.exp(-5 * dt);
+    f.vx += ((scared ? px * 5 : f.ox * back) - f.vx) * ease;
+    f.vy += ((scared ? py * 5 : f.oy * back) - f.vy) * ease;
+    f.vz += ((scared ? pz * 5 : f.oz * back) - f.vz) * ease;
+    f.ox += f.vx * dt;
+    f.oy += f.vy * dt;
+    f.oz += f.vz * dt;
+    f.w = scared ? Math.min(1, f.w + dt * 3) : Math.max(0, f.w - dt * 0.9);
+    if (!scared && Math.abs(f.ox) + Math.abs(f.oy) + Math.abs(f.oz) < 0.02) f.ox = f.oy = f.oz = 0;
     p.x += f.ox;
     p.y = Math.min(school.maxY, Math.max(school.minY, p.y + f.oy));
     p.z += f.oz;
@@ -944,6 +943,7 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
       const long = 1 + 0.16 * Math.sin(t * 0.23);
       const wide = 1 - 0.13 * Math.sin(t * 0.23) + 0.08 * Math.sin(t * 0.41);
       const speed = Math.max(0.3, school.speed);
+      const sway = Math.min(0.5, (0.4 * Math.max(0.1, school.speed)) / swirl); // 느린 무리는 좌우로도 조금만 움직임 (게걸음하지 않게)
       let fear = 0;
       for (let i = 0; i < count; i++) {
         const f = seeds[i];
@@ -951,7 +951,7 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
         const w2 = t * swirl * 0.8 + f.a;
         const w3 = t * 0.7 + f.a * 3;
         const fz = f.z * long;
-        d.position.set(f.x * wide + Math.sin(w1) * 0.5 - 0.5 * school.curve * fz * fz, f.y * wide + Math.sin(w3) * 0.25, fz + Math.cos(w2) * 0.5);
+        d.position.set(f.x * wide + Math.sin(w1) * sway - 0.5 * school.curve * fz * fz, f.y * wide + Math.sin(w3) * 0.25, fz + Math.cos(w2) * sway);
         dodge(f, dt);
         if (school.floor) {
           // 바위·산호를 만나면 그 위로 떠올랐다가 지나가면 천천히 제 높이로
@@ -961,10 +961,13 @@ function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9
         }
         fear = Math.max(fear, f.w);
         // 저마다 실제로 움직이는 쪽을 봄
-        const vx = Math.cos(w1) * 0.5 * swirl - school.curve * fz * speed;
-        const vz = -speed - Math.sin(w2) * 0.4 * swirl;
-        const yaw = THREE.MathUtils.clamp(Math.atan2(-vx, -vz) * 0.6, -0.45, 0.45); // 무리답게 거의 같은 쪽을 봄
-        d.rotation.set(THREE.MathUtils.clamp((Math.cos(w3) * 0.175) / speed, -0.3, 0.3), f.w > 0 ? yaw + Math.atan2(Math.sin(f.yaw - yaw), Math.cos(f.yaw - yaw)) * f.w : yaw, 0);
+        const vx = Math.cos(w1) * sway * swirl - school.curve * fz * speed + f.vx;
+        const vz = -speed - Math.sin(w2) * 0.8 * sway * swirl + Math.min(0, f.vz);
+        // 무리답게 거의 같은 쪽을 보고, 놀라서 비켜날 때만 조금 더, 그것도 서서히 틂
+        const lim = 0.45 + f.w * 0.75;
+        const goal = THREE.MathUtils.clamp(Math.atan2(-vx, -vz) * 0.8, -lim, lim);
+        f.yaw += THREE.MathUtils.clamp((goal - f.yaw) * 3, -0.65, 0.65) * dt;
+        d.rotation.set(THREE.MathUtils.clamp((Math.cos(w3) * 0.175) / speed, -0.3, 0.3), f.yaw, 0);
         d.scale.setScalar(f.s);
         d.updateMatrix();
         if (i === 0) school.lead.copy(d.position);
