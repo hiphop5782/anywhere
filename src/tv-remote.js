@@ -11,6 +11,7 @@ export const remote = {
   on: TV_UA.test(navigator.userAgent) || new URLSearchParams(location.search).get('remote') === '1'
 };
 if (remote.on) document.body.classList.add('tv-remote');
+if (TV_BROWSER) document.body.classList.add('tv-lite'); // styles.css: 움직이는 3D 화면 위 흐림 효과 끔
 
 const ARROW_BY_CODE = { 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown' };
 const ARROW_BY_KEY = { Left: 'ArrowLeft', Up: 'ArrowUp', Right: 'ArrowRight', Down: 'ArrowDown' };

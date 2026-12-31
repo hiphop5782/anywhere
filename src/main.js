@@ -211,7 +211,7 @@ function createStarfield() {
   const stars = new THREE.Points(geo, mat);
   scene.add(stars);
 }
-const skyLook = createSky(scene, TV_BROWSER); // 은하수 + 둥근 별 (예전 점 별 대신)
+const skyLook = createSky(scene, TV_BROWSER, renderer); // 은하수 + 둥근 별 (예전 점 별 대신)
 
 // --- Helper: Radial Ring Geometry for Saturn ---
 function createRadialRingGeometry(innerR, outerR, segments = 96) {
@@ -545,7 +545,7 @@ buildConstellations();
 // --- Asteroid Belt (between Mars and Jupiter) ---
 const ASTEROID_COUNT = 550;
 const asteroidData = [];
-const asteroidGeo = createRockGeometry();
+const asteroidGeo = createRockGeometry(TV_BROWSER);
 const asteroidMat = new THREE.MeshStandardMaterial({
   color: 0x8c8277,
   roughness: 0.95,
@@ -568,7 +568,16 @@ for (let i = 0; i < ASTEROID_COUNT; i++) {
 }
 
 const dummy = new THREE.Object3D();
+let asteroidWait = 0;
+let asteroidFrame = 0;
 function updateAsteroids(dt) {
+  // TV: 안 보일 땐 건너뛰고, 보일 때도 3프레임에 한 번만 (아주 천천히 움직여서 티가 안 남)
+  if (TV_BROWSER) {
+    asteroidWait += dt;
+    if (state.cityMode || state.oceanMode || !asteroidMat.visible || asteroidFrame++ % 3) return;
+    dt = asteroidWait;
+    asteroidWait = 0;
+  }
   // 아이 크기에선 화성(해에서 가장 멀 때 표면 40.3)과 목성(가장 가까울 때 표면 46.2) 사이에만 놓아 행성과 안 겹치게
   const inner = state.scaleMode === 'kid' ? 41.2 : 140 * 2.2;
   const outer = state.scaleMode === 'kid' ? 45.2 : 140 * 3.4;
@@ -5912,7 +5921,7 @@ function animate() {
   } else {
     renderer.render(scene, camera);
   }
-  labelRenderer.render(scene, camera);
+  if (!spaceTour.isActive()) labelRenderer.render(scene, camera); // 우주 순회 중엔 이름표가 숨겨져 있어 위치 계산도 안 함
 }
 
 function syncCityWeatherButtonEl(btn, loc = detectTourLocale()) {

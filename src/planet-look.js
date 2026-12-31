@@ -200,6 +200,20 @@ float ringDensity(float r){
   return clamp(d,0.0,1.0);
 }`;
 
+// TV용: 무거운 노이즈 계산(셰이더)을 큐브 그림에 한 번만 구워 둠. 매 프레임·매 픽셀 다시 계산하지 않아도 됨
+function bakeCube(renderer, material, size) {
+  const rt = new THREE.WebGLCubeRenderTarget(size, { depthBuffer: false });
+  const cam = new THREE.CubeCamera(0.1, 10, rt);
+  const bakeScene = new THREE.Scene();
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), material);
+  ball.frustumCulled = false;
+  bakeScene.add(ball);
+  cam.update(renderer, bakeScene);
+  ball.geometry.dispose();
+  return rt.texture;
+}
+const DIR_VERT = 'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
+
 export function createPlanetLook({ renderer, bodyEntries, lite }) {
   const small = lite || matchMedia('(pointer: coarse)').matches;
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -445,6 +459,41 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
           col*=0.42+0.58*pow(mu,0.45);
           gl_FragColor=vec4(col,1.0); }`
     });
+    // TV: 태양은 화면을 크게 차지해서 노이즈를 픽셀마다 계산하면 뚝뚝 끊김 → 무늬를 한 번 구워 두고,
+    // 서로 다른 방향으로 천천히 도는 두 겹을 섞어 끓는 느낌만 남김
+    if (lite) {
+      const sunBake = new THREE.ShaderMaterial({
+        vertexShader: DIR_VERT,
+        fragmentShader: `varying vec3 vD;
+          ${NOISE}
+          void main(){ vec3 p=normalize(vD);
+            float g=fbm(p*9.0,3); float c=fbm(p*2.2,3);
+            float cell=pow(1.0-abs(snoise(p*26.0)),3.0);
+            float spot=smoothstep(0.62,0.72,fbm(p*3.0+11.0,3));
+            gl_FragColor=vec4(g*0.5+0.5,c*0.5+0.5,cell,1.0-spot); }`,
+        side: THREE.BackSide,
+        depthTest: false,
+        depthWrite: false
+      });
+      sun.mesh.material.dispose();
+      sun.mesh.material = new THREE.ShaderMaterial({
+        uniforms: { time: sunU.time, map: { value: bakeCube(renderer, sunBake, 512) } },
+        vertexShader: `uniform float time; varying vec3 vA; varying vec3 vB; varying vec3 vP; varying vec3 vN; varying vec3 vW;
+          vec3 turn(vec3 p,float a){ float s=sin(a); float c=cos(a); return vec3(c*p.x+s*p.z,p.y,c*p.z-s*p.x); }
+          void main(){ vP=position; vA=turn(position,time*0.004); vB=turn(position.yxz,1.7-time*0.005); vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
+        fragmentShader: `uniform samplerCube map; varying vec3 vA; varying vec3 vB; varying vec3 vP; varying vec3 vN; varying vec3 vW;
+          void main(){ vec4 a=textureCube(map,vA); vec4 b=textureCube(map,vB);
+            float g=(a.r+b.r-1.0)*1.4; // 두 겹을 섞으면 흐려지는 만큼 대비를 되살림
+            float c=a.g*2.0-1.0; float cell=(a.b+b.b)*0.5;
+            float mu=max(dot(normalize(vN),normalize(cameraPosition-vW)),0.0);
+            vec3 col=mix(vec3(1.0,0.55,0.12),vec3(1.0,0.86,0.45),0.55+0.35*g+0.15*cell);
+            col=mix(col,vec3(1.0,0.97,0.8),smoothstep(0.35,0.8,g+0.2*c)*0.6);
+            col*=1.0-(1.0-textureCube(map,vP).a)*0.55;
+            col*=0.42+0.58*pow(mu,0.45);
+            gl_FragColor=vec4(col,1.0); }`
+      });
+      sunBake.dispose();
+    }
     // 평면 빛 스프라이트는 화면 가장자리에서 원이 두 겹으로 보여서, 구 모양 빛 껍질(코로나)로 바꿈
     for (const c of sun.mesh.children) if (c.isSprite) c.visible = false;
     const CORONA = 1.6;
@@ -480,8 +529,8 @@ export function createPlanetLook({ renderer, bodyEntries, lite }) {
 }
 
 // 소행성: 각진 12면체 대신 울퉁불퉁한 감자 모양 바위
-export function createRockGeometry() {
-  const base = new THREE.IcosahedronGeometry(1, 2);
+export function createRockGeometry(lite = false) {
+  const base = new THREE.IcosahedronGeometry(1, lite ? 1 : 2); // TV: 수백 개라 삼각형을 4분의 1로
   base.deleteAttribute('normal');
   base.deleteAttribute('uv');
   const g = mergeVertices(base); // 꼭짓점을 합쳐야 부드럽게 음영이 짐
@@ -500,7 +549,7 @@ export function createRockGeometry() {
 }
 
 // 밤하늘: 은하수 띠(먼지 띠·은하 중심 밝음) + 크기·색이 다른 둥근 별. 카메라를 따라다녀서 끝이 안 보임
-export function createSky(scene, lite) {
+export function createSky(scene, lite, renderer) {
   const group = new THREE.Group();
   group.renderOrder = -10;
   // 은하면은 황도면과 약 60도 기울어 있음
@@ -529,7 +578,19 @@ export function createSky(scene, lite) {
     side: THREE.BackSide,
     depthWrite: false
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 64, 32), skyMat);
+  // TV: 하늘은 늘 화면 전체를 덮는데 움직이지 않으니, 한 번 구운 그림을 붙이기만 함
+  let mat = skyMat;
+  if (lite && renderer) {
+    mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: bakeCube(renderer, skyMat, 512) } },
+      vertexShader: skyMat.vertexShader,
+      fragmentShader: 'uniform samplerCube map; varying vec3 vD; void main(){ gl_FragColor=vec4(textureCube(map,vD).rgb,1.0); }',
+      side: THREE.BackSide,
+      depthWrite: false
+    });
+    skyMat.dispose();
+  }
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 64, 32), mat);
   sky.renderOrder = -10;
   sky.frustumCulled = false;
   group.add(sky);
