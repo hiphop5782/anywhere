@@ -1,8 +1,8 @@
 // 추가 정밀 랜드마크 히어로 빌더 (싱가포르 마리나 베이 샌즈·아트사이언스·슈퍼트리 / 경주 첨성대·대릉원·계림 숲)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { envCube } from './landmark-models.js?v=348';
-import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=348';
+import { envCube } from './landmark-models.js?v=349';
+import { getBotanicalDepthMaterial, getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=349';
 
 const LITE = typeof location !== 'undefined' && /(?:\?|&)lite=1/.test(location.search);
 
@@ -1319,7 +1319,7 @@ export function buildKoreaRegionalHero(id, model, cutTriangles = null) {
   const lampGlowMat = new THREE.MeshStandardMaterial({ name: 'KrBridgeLantern', color: 0xffe4b5, emissive: 0xffb74d, emissiveIntensity: 0 });
   const deckWoodMat = new THREE.MeshStandardMaterial({ name: 'KrBoardwalk', color: 0x705136, map: granTex, roughness: 0.90 });
 
-  if (id === 'kr-gyeongju-bulguksa' || id === 'kr-buyeo-gungnamji' || id === 'kr-suwon-hwaseong') {
+  if (id === 'kr-buyeo-gungnamji' || id === 'kr-suwon-hwaseong') {
     const cx = id === 'kr-buyeo-gungnamji' ? 185 : id === 'kr-suwon-hwaseong' ? -6 : -1;
     const cz = id === 'kr-buyeo-gungnamji' ? 160 : id === 'kr-suwon-hwaseong' ? -1 : -14;
     const gy = groundAt(cx, cz, 12.0);

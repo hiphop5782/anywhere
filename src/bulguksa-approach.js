@@ -1,10 +1,11 @@
 // 불국사 진입로: 일주문 → 반야연지·해탈교 → 천왕문, 서쪽 연못의 찻길 다리
 //  · 땅을 1.5m 격자로 다시 깔아 연못 둑·길·다리 높이를 서로 맞춤. 좌표는 지도(© OpenStreetMap contributors) 그대로: x 동, z 남
 import * as THREE from 'three';
-import { rng, stoneTex, tileTex, dancheongTex, bracketTex, rafterTex, boxAt } from './gwanghwamun-gate.js?v=348';
-import { SMALL, createKit, resample, inPoly, labelTex } from './jp-city-kit.js?v=348';
-import { personGeo, CLOTHES } from './jp-city-life.js?v=348';
-import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=348';
+import { rng, stoneTex, tileTex, dancheongTex, bracketTex, rafterTex, boxAt } from './gwanghwamun-gate.js?v=349';
+import { SMALL, createKit, resample, inPoly, labelTex } from './jp-city-kit.js?v=349';
+import { personGeo, CLOTHES } from './jp-city-life.js?v=349';
+import { getBotanicalMaterials, getBotanicalTreeTemplates } from './tree-upgrade.js?v=349';
+import { createPrecinct } from './bulguksa-precinct.js?v=349';
 
 const P2 = (s) => s.trim().split(' ').map((p) => p.split(',').map(Number));
 const POND = P2('43,207 49,206 53,207 55,209 55,214 51,218 43,222 30,227 23,232 27,241 20,257 18,261 11,262 5,259 -4,226 0,222 7,222 12,221 18,218 25,212'); // 반야연지
@@ -62,7 +63,8 @@ export function buildBulguksaApproach(model, cut) {
   // ── 옛 땅·연못·다리·길·문·나무를 걷어 냄
   cut(model, /Terrain/, (x, y, z) => inR(x, z)); cut(model, /_Water\b|HanRiverWater/, (x, y, z) => inR(x, z)); cut(model, /Halls/, (x, y, z) => x > RX0 && x < 80 && z > 69 && z < 325); cut(model, /Trails/, (x, y, z) => inR(x, z));
   cut(model, /Roads|Bridges/, (x, y, z) => x > -112 && x < 6 && z > 22 && z < 318);
-  model.userData.noTree = (x, z) => inR(x, z) || lineAt(x, z, rq, ry)[0] < 6;
+  const pre = createPrecinct({ model, cut, ter, bil, H, COL, N, X0, ST }); // 경내 (석축·전각·탑)
+  model.userData.noTree = (x, z) => inR(x, z) || pre.inR(x, z) || lineAt(x, z, rq, ry)[0] < 6;
 
   const SEG = SMALL ? 4 : 7, nx = (A1 - A0) * SEG, nz = (B1 - B0) * SEG, s = ST / SEG, P = new Float32Array((nx + 1) * (nz + 1) * 3), C = new Float32Array(P.length), I = [], Y = new Float32Array((nx + 1) * (nz + 1)), t3 = new THREE.Color('#6e6248'), t4 = new THREE.Color('#39482a');
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -81,7 +83,7 @@ export function buildBulguksaApproach(model, cut) {
     water: M('PondSurface', '#24463f', 0.12, { metalness: 0.35, transparent: true, opacity: 0.88 }), walk: M('Walk', '#a99c86', 0.95, { map: st }), road: M('Road', '#8d8a84', 0.95, { map: st }), stone: M('Stone', '#c9c1b2', 0.9, { map: st }), rock: M('Rock', '#a39c8f', 0.95), curb: M('Curb', '#8f887a', 0.9), red: M('Pillar', '#7d2c1f', 0.65), green: M('Green', '#2c5f50', 0.75), dan: M('Dancheong', '#ffffff', 0.8, { map: dan }), brk: M('Bracket', '#ffffff', 0.85, { map: brk }), tile: M('Tile', '#a8adb3', 0.85, { map: tile, side: THREE.DoubleSide }), raf: M('Rafter', '#c9c2b2', 0.9, { map: raf, side: THREE.DoubleSide }), ridge: M('Ridge', '#54585d', 0.9), plaster: M('Plaster', '#e3dcc9', 0.9), wood: M('Wood', '#5b3a28', 0.85), sign: M('Sign', '#ffffff', 0.7, { map: labelTex(512, 128, '#14181a', '#e8d9a8', '吐含山佛國寺', '700 76px serif') }), blue: M('KingBlue', '#3f6fa0', 0.7), skin: M('KingSkin', '#d8b08c', 0.7), gold: M('KingGold', '#c79a3d', 0.45, { metalness: 0.5 }), lamp: M('Lamp', '#fff2d6', 0.6, { emissive: '#ffcf8a', emissiveIntensity: 0 }), pad: M('LotusPad', '#4d7a3c', 0.8, { side: THREE.DoubleSide })
   };
   for (const m of Object.values(mats)) m.userData.curtainWall = true; // 재질마다 셰이더를 따로 만들지 않게(첫 방문 때 멈칫함) 공용 하나로
-  const K = createKit({ mats, noShadow: /water|walk|road|pad|lamp/ }), { overlays, scope, cap } = K, E = scope('BulguksaWalk', false), G0 = scope('BulguksaGates', false), B = scope('BulguksaBridges', false), J = scope('BulguksaIljumun', true); // 강조 빛은 일주문에만
+  const K = createKit({ mats, noShadow: /water|walk|road|pad|lamp|dark/ }), { overlays, scope, cap } = K, E = scope('BulguksaWalk', false), G0 = scope('BulguksaGates', false), B = scope('BulguksaBridges', false), J = scope('BulguksaIljumun', true); // 강조 빛은 일주문에만
   let G = G0;
   const yawM = (x, y, z, yaw) => new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
 
@@ -141,6 +143,7 @@ export function buildBulguksaApproach(model, cut) {
     for (const s of [-1, 1]) for (const e of [-1, 1]) { const q = m.clone().multiply(yawM(s * 4.6, 0.38, e * 2.05, -s * Math.PI / 2)), b = e * s > 0 ? 'blue' : 'green'; G.put('stone', boxAt(2.2, 0.5, 1.7, 0, 0.25, 0), q); G.put(b, new THREE.CylinderGeometry(0.55, 0.95, 1.5, 12).translate(0, 1.2, 0), q); G.put('gold', new THREE.CylinderGeometry(0.62, 0.56, 0.95, 12).translate(0, 2.2, 0), q); G.put('skin', new THREE.SphereGeometry(0.36, 14, 10).translate(0, 3.02, 0.04), q); G.put('gold', new THREE.CylinderGeometry(0.42, 0.34, 0.34, 8).translate(0, 3.34, 0), q); for (const k of [-1, 1]) { G.put(b, new THREE.CapsuleGeometry(0.17, 0.85, 3, 8).rotateZ(k * 0.7).translate(k * 0.82, 2.25, 0.12), q); } G.put('gold', boxAt(0.08, 2.4, 0.1, 1.05, 2.2, 0.35), q); }
     gable(m, 15.6, 12.4, 5.0, 3.5, 0.5);
   }
+  pre.build({ M, mats, K, gable, setG: (q) => { G = q; } }); G = G0;
   // 길가 석등 모양 등
   for (let i = 4; i < wq.length - 6; i += 5) { if (i > w0 - 3 && i < w1 + 3) continue; const [x, z] = wq[i], s = ((i - 4) / 5) % 2 < 1 ? 1 : -1, n = wq[i + 1], L = Math.hypot(n[0] - x, n[1] - z), px = x - ((n[1] - z) / L) * s * 3.2, pz = z + ((n[0] - x) / L) * s * 3.2, y = gy(px, pz); if (Math.hypot(px - ILJU[0], pz - ILJU[1]) < 8 || Math.hypot(px - CHEON[0], pz - CHEON[1]) < 10) continue; E.put('stone', new THREE.CylinderGeometry(0.17, 0.24, 1.1, 8).translate(px, y + 0.5, pz)); E.put('lamp', boxAt(0.42, 0.45, 0.42, px, y + 1.28, pz)); E.put('stone', new THREE.ConeGeometry(0.5, 0.38, 6).translate(px, y + 1.7, pz)); }
   for (const o of overlays) o.flush();
@@ -157,8 +160,8 @@ export function buildBulguksaApproach(model, cut) {
     for (let i = 0; i < n; i++) { const k = 1 + Math.floor(r() * (wq.length - 3)), [x, z] = wq[k], q = wq[k + 1], L = Math.hypot(q[0] - x, q[1] - z), d = (r() - 0.5) * 3, t = k > w0 && k < w1 ? Math.sin(Math.PI * (k - w0) / (w1 - w0)) * 0.75 : 0; o3.position.set(x - ((q[1] - z) / L) * d, wy[k] + 0.06 + t, z + ((q[0] - x) / L) * d); o3.rotation.set(0, Math.atan2(q[0] - x, q[1] - z) + (r() < 0.6 ? 0 : Math.PI), 0); o3.scale.setScalar(0.92 + r() * 0.14); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); m.setColorAt(i, c.set(CLOTHES[Math.floor(r() * CLOTHES.length)])); }
     m.castShadow = !SMALL; m.computeBoundingSphere(); E.root.add(m); }
 
-  const GLOW = [['dan', 0.62], ['brk', 0.5], ['red', 0.3], ['green', 0.3], ['blue', 0.4], ['skin', 0.4], ['gold', 0.4], ['sign', 0.6], ['plaster', 0.32], ['raf', 0.3], ['tile', 0.07], ['curb', 0.2], ['walk', 0.16], ['stone', 0.12]]; // 밤: 처마 밑과 다리를 은은하게 비춤
+  const GLOW = [['dan', 0.62], ['brk', 0.5], ['red', 0.3], ['green', 0.3], ['blue', 0.4], ['skin', 0.4], ['gold', 0.4], ['sign', 0.6], ['plaster', 0.32], ['raf', 0.3], ['tile', 0.07], ['curb', 0.2], ['walk', 0.16], ['stone', 0.12], ['door', 0.7], ['granite', 0.2], ['yardwalk', 0.1], ['rubble', 0.12], ['rock', 0.14]]; // 밤: 처마 밑과 다리를 은은하게 비춤
   for (const [k] of GLOW) { const m = mats[k]; m.emissive.copy(m.color).multiply(c.set('#ffd9a0')); m.emissiveMap = m.map; m.emissiveIntensity = 0; }
-  overlays[0].setNight = (b) => { const u = ss(b, 0.25, 0.85); mats.lamp.emissiveIntensity = 2.2 * u; for (const [k, a] of GLOW) mats[k].emissiveIntensity = a * u; };
+  overlays[0].setNight = (b) => { const u = ss(b, 0.25, 0.85); mats.lamp.emissiveIntensity = mats.lampp.emissiveIntensity = 2.2 * u; for (const [k, a] of GLOW) mats[k].emissiveIntensity = a * u; };
   return overlays.map((q) => ({ root: q.root, setNight: q.setNight || (() => {}), highlight: q.highlight }));
 }
