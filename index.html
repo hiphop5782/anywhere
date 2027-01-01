@@ -163,13 +163,16 @@
     </svg>
   </div>
   <div id="veil"></div>
+  <script src="/src/tv-detect.js?v=358"></script>
   <script>
     const scene = document.getElementById('scene');
     const veil = document.getElementById('veil');
     const places = ['space', 'cities', 'sea'].map((c) => document.querySelector('.' + c)); // 위에서 아래로
     const here = new URLSearchParams(location.search);
-    const still = here.has('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (here.has('lite')) document.body.classList.add('lite');
+    const tv = window.__TV || { lite: here.has('lite') }; // TV 면 주소에 아무것도 없어도 가벼운 모드
+    const still = tv.lite || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (tv.lite) document.body.classList.add('lite');
+    tv.onFound = () => document.body.classList.add('lite');
 
     // TV·가벼운 모드·언어 설정은 다음 화면까지 이어 줌
     const keep = new URLSearchParams();

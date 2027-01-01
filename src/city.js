@@ -5404,7 +5404,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           seoulRefModel = model;
           seoulBackdrop.attach(model);
           seoulBackdrop.addChunk(id, model);
-          upgradeGlbTrees(model, 'seoul-tower', { envUniforms: envShaderUniforms, lite: new URLSearchParams(location.search).get('lite') === '1' });
+          upgradeGlbTrees(model, 'seoul-tower', { envUniforms: envShaderUniforms, lite: TV_BROWSER });
           tidyStreets(model); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
           loadSeoulTrafficData().then((data) => {
             if (!active || seq !== loadSeq || seoulRefModel !== model) return;
@@ -5434,7 +5434,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             });
             enhanceCityBuildingMaterials(bModel, 'seoul-hanriver-bridges');
             landmarkGroup.add(bModel);
-            buildHanBridgeSupports(landmarkGroup, { lite: new URLSearchParams(location.search).get('lite') === '1' }); // 클로드: 3D 모델에 없는 한강 다리에 교각·거더
+            buildHanBridgeSupports(landmarkGroup, { lite: TV_BROWSER }); // 클로드: 3D 모델에 없는 한강 다리에 교각·거더
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
@@ -5914,7 +5914,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           landmarkGroup.add(cModel);
           invalidateObstacleCache();
           seoulBackdrop.addChunk(chunk.id, cModel);
-          upgradeGlbTrees(cModel, chunk.id, { envUniforms: envShaderUniforms, lite: new URLSearchParams(location.search).get('lite') === '1' });
+          upgradeGlbTrees(cModel, chunk.id, { envUniforms: envShaderUniforms, lite: TV_BROWSER });
           tidyStreets(cModel); // 산책로 띠·도로 위 나무·멈춘 차 정리 (road-tidy.js)
           batchStaticMeshes(cModel); // 건물 조각 합치기 (그리기 횟수 줄임, perf-governor.js)
           setTimeout(() => {
