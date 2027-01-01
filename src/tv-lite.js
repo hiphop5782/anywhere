@@ -4,7 +4,7 @@
 //  3) 화면 밖은 빼고, 멀어서 작게 보이는 나무·다리는 단순한 모양으로 그림 → createDetailManager()
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TV_BROWSER } from './tv-remote.js?v=359';
+import { TV_BROWSER } from './tv-remote.js?v=360';
 
 export const LITE = TV_BROWSER;
 
@@ -90,6 +90,8 @@ export function installLite(renderer) {
   if (!LITE) return;
   gpu = renderer;
   installLiteShading();
+  // 반투명한 양면(지느러미·유리)은 앞뒤를 따로 두 번 그리고 그때마다 재질을 새로 맞추는데, 한 번에 그림
+  Object.defineProperty(THREE.Material.prototype, 'forceSinglePass', { configurable: true, get: () => true, set() {} });
   const rt = tile(1024);
   const mat = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, toneMapped: false,
@@ -336,7 +338,9 @@ function lowShapes(g) {
   const best = far || mid || g;
   // 산호·바위처럼 무늬 없는 것은 콩알만 하게 보일 때 한 단계 더 단순하게
   const dot = g.attributes.uv || n < 60 ? null : cluster(g, (r * 2) / 4);
-  const out = [g, mid || g, best, dot && triCount(dot) >= 8 && triCount(dot) < triCount(best) * 0.7 ? dot : best];
+  let last = dot && triCount(dot) >= 8 && triCount(dot) < triCount(best) * 0.7 ? dot : best;
+  if (last === best && !g.attributes.uv && triCount(best) > 100) last = thin(g, 0.2, 1.4) || best; // 가는 가지·풀: 콩알만 할 땐 다섯에 하나만
+  const out = [g, mid || g, best, last];
   lowCache.set(g, out);
   return out;
 }
@@ -394,7 +398,7 @@ const jobs = new Map();
 function send(msg, done) {
   try {
     if (!worker) {
-      const src = `${clusterIndex}\n${chopJob}\nonmessage = (e) => { const r = chopJob(e.data); postMessage(r, r.parts.flatMap((p) => p.index.filter(Boolean).map((a) => a.buffer))); };`;
+      const src = `${clusterIndex}\n${chopJob}\n${fitJob}\nonmessage = (e) => { if (e.data.fit) { const f = fitJob(e.data); return postMessage(f, [f.parts.buffer]); } const r = chopJob(e.data); postMessage(r, r.parts.flatMap((p) => p.index.filter(Boolean).map((a) => a.buffer))); };`;
       worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
       worker.onmessage = ({ data }) => {
         jobs.get(data.id)?.(data.parts);
@@ -419,6 +423,8 @@ export function createDetailManager({ camera }) {
   let frame = 0;
   let turn = 0;
   let pxK = 1;
+  let haze = Infinity; // 이보다 멀면 안개(물빛)에 다 묻힘
+  let pxL = 1; // 심은 것의 모양을 고를 때 쓰는 크기 (바다는 삼각형이 너무 많아 일찍 단순하게)
 
   // 원래 물체는 화면 카메라에만 안 보이게 함: 충돌·높이 계산(레이캐스트)은 원래 모양으로 그대로
   const conceal = (o) => {
@@ -555,22 +561,23 @@ export function createDetailManager({ camera }) {
     };
     const tier = (px) => (px > FULL_PX ? 0 : px > MID_PX ? 1 : px > DOT_PX ? 2 : 3);
     const P = _frustum.planes;
+    const small = pxL < pxK ? 4.4 : MIN_PX; // 바다: 몇 픽셀짜리 잔돌·풀은 물빛에 묻혀 안 보임
     for (const c of cells) {
       const d = c.c.distanceTo(eye);
       const pad = c.r + d * 0.07 + 0.4; // 다음에 다시 셀 때까지 고개를 돌려도 비지 않게 여유를 둠
       let out = false;
       for (let i = 0; i < 6 && !out; i++) out = i !== 4 && i !== 5 && P[i].distanceToPoint(c.c) < -pad;
       if (out) continue;
-      const near = (2 * c.big * pxK) / Math.max(0.1, d - c.r);
-      const far = (2 * c.little * pxK) / (d + c.r);
-      if (near < MIN_PX) continue;
+      const near = (2 * c.big * pxL) / Math.max(0.1, d - c.r);
+      const far = (2 * c.little * pxL) / (d + c.r);
+      if (near < small || d - c.r > haze) continue;
       const t = tier(near);
       if (d > c.r && (t === tier(far) || e.parts[t] === e.parts[3])) put(e.parts[t], c.a, c.b);
       else {
         for (let i = c.a; i < c.b; i++) {
           const j = i * 4;
           const dd = Math.hypot(at[j] - eye.x, at[j + 1] - eye.y, at[j + 2] - eye.z);
-          put(e.parts[tier((2 * at[j + 3] * pxK) / Math.max(0.1, dd - at[j + 3]))], i, i + 1);
+          put(e.parts[tier((2 * at[j + 3] * pxL) / Math.max(0.1, dd - at[j + 3]))], i, i + 1);
         }
       }
     }
@@ -774,7 +781,7 @@ export function createDetailManager({ camera }) {
 
   return {
     stats: () => ({ batches: batches.length, joined: batches.reduce((n, e) => n + e.list.length, 0), planted: planted.length, split: split.length, queue: queue.length }),
-    update(root, height) {
+    update(root, height, lod = 1) {
       frame++;
       if (frame % 45 === 1) {
         if (root) {
@@ -807,6 +814,8 @@ export function createDetailManager({ camera }) {
       }
       camera.updateMatrixWorld();
       pxK = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      pxL = pxK * lod;
+      haze = lod < 1 && root.fog?.density ? 1.8 / root.fog.density : Infinity;
       _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, _m.copy(camera.matrixWorld).invert()));
       const eye = _s.setFromMatrixPosition(camera.matrixWorld);
       const look = camera.getWorldDirection(new THREE.Vector3());
@@ -832,10 +841,17 @@ export function createDetailManager({ camera }) {
   };
 }
 
-// 생물처럼 촘촘한 모양 하나: 화면에서 작게 보이면 그만큼 성긴 모양으로 바꿔 끼움 (한 칸이 1픽셀 남짓이라 티가 안 남)
-const FIT = [[80, 60], [200, 150]]; // [이보다 작게 보이면(px), 몸길이를 나눌 칸 수]
+// 생물처럼 촘촘한 모양 하나: 화면에서 작게 보이면 그만큼 성긴 모양으로 바꿔 끼움 (한 칸이 2~3픽셀. 계산은 별도 스레드에서 해서 멈칫하지 않음)
+const FIT = [[70, 28], [170, 64], [420, 130]]; // [이보다 작게 보이면(px), 몸길이를 나눌 칸 수]
+const EYE = /^eye.*|_(iris|pupil)$/;
 export function fitShapes(meshes, px) {
   for (const m of meshes) {
+    // 몇 픽셀 안 되는 눈동자는 안 그림 (그리기 명령이 물고기 한 종류에 네 번 → 두 번)
+    const eye = EYE.exec(m.material.name || '')?.[0];
+    if (eye) {
+      m.visible = px > (eye === '_iris' ? 75 : 130);
+      if (!m.visible) continue;
+    }
     const s = (m.userData.fit ||= { full: m.geometry, low: [], version: m.geometry.attributes.position.version, tris: triCount(m.geometry) });
     if (s.tris < 900 || s.full.attributes.position.version !== s.version) continue; // 꼭짓점을 직접 움직이는 모양(가오리 등)은 그대로
     let geo = s.full;
@@ -843,11 +859,21 @@ export function fitShapes(meshes, px) {
     if (k >= 0) {
       if (s.low[k] === undefined) {
         if (!s.full.boundingSphere) s.full.computeBoundingSphere();
-        const low = cluster(s.full, (s.full.boundingSphere.radius * 2) / FIT[k][1]);
-        s.low[k] = low && triCount(low) < s.tris * 0.8 ? low : null;
-        if (s.low[k]) {
-          s.low[k].boundingSphere = s.full.boundingSphere;
-          s.low[k].userData = s.full.userData;
+        s.low[k] = null; // 다 만들어질 때까지는 원래 모양
+        const g = s.full;
+        const p = g.attributes.position;
+        const nrm = g.attributes.normal?.array;
+        if (!p.isInterleavedBufferAttribute && p.array instanceof Float32Array) {
+          const id = ++jobId;
+          send({ fit: true, id, pos: p.array, nrm: nrm instanceof Float32Array ? nrm : null, index: g.index ? g.index.array : null, cell: (g.boundingSphere.radius * 2) / FIT[k][1] }, (index) => {
+            if (m.userData.fit !== s || !index.length || index.length / 3 > s.tris * 0.8) return;
+            const low = new THREE.BufferGeometry(); // 꼭짓점은 원래 것을 같이 쓰고 삼각형 목록만 새로
+            for (const [name, a] of Object.entries(g.attributes)) low.setAttribute(name, a);
+            low.setIndex(new THREE.BufferAttribute(index, 1));
+            low.boundingSphere = g.boundingSphere;
+            low.userData = g.userData;
+            s.low[k] = low;
+          });
         }
       }
       geo = s.low[k] || geo;
@@ -855,12 +881,23 @@ export function fitShapes(meshes, px) {
     if (m.geometry !== geo) m.geometry = geo;
   }
 }
+// 별도 스레드: 생물 하나를 단순하게
+function fitJob({ id, pos, nrm, index, cell }) {
+  const n = index ? index.length : pos.length / 3;
+  const out = clusterIndex(pos, nrm, index || Uint32Array.from({ length: n }, (_, i) => i), cell);
+  return { id, parts: pos.length / 3 < 65536 ? new Uint16Array(out) : new Uint32Array(out) };
+}
 export function dropShapes(meshes) {
   for (const m of meshes) {
+    if (EYE.test(m.material.name || '')) m.visible = true;
     const s = m.userData.fit;
     if (!s) continue;
     m.geometry = s.full;
-    for (const g of s.low) g?.dispose();
+    for (const g of s.low) {
+      if (!g) continue;
+      for (const name of Object.keys(g.attributes)) g.deleteAttribute(name); // 꼭짓점은 원래 모양과 같이 쓰므로 지우지 않음
+      g.dispose();
+    }
     delete m.userData.fit;
   }
 }
@@ -877,4 +914,46 @@ export function skipHiddenMatrices(scene) {
       };
     }
   };
+}
+
+// 아직 한 번도 안 그린 것(일식·탐사선 등)의 셰이더를 쉬는 동안 하나씩 미리 만들어 둠: 처음 나타날 때 화면이 멈칫하지 않게
+export function warmPrograms(renderer, scene, camera, going) {
+  const list = [];
+  const seen = new Set();
+  scene.traverse((o) => {
+    const m = o.material;
+    if (!m || Array.isArray(m) || seen.has(m) || renderer.properties.get(m).programs) return;
+    seen.add(m);
+    list.push(o);
+  });
+  const next = () => {
+    if (!list.length || !going()) return;
+    const o = list.shift();
+    const one = Object.create(o, { traverse: { value: (f) => f(o) }, traverseVisible: { value: (f) => f(o) } }); // 자식은 빼고 이것만
+    renderer.compile(one, camera, scene);
+    setTimeout(next, 120);
+  };
+  setTimeout(next, 2500);
+}
+
+// 처음 쓰는 그림 글자·글꼴은 불러오느라 화면이 멈칫함: 쓸 글을 안 보이는 곳에 미리 한 번 그려 둠
+export function warmText(text) {
+  const d = document.createElement('div');
+  d.setAttribute('aria-hidden', 'true');
+  d.style.cssText = "position:fixed;left:0;top:0;width:60vw;height:60vh;overflow:hidden;opacity:0.004;pointer-events:none;z-index:0";
+  const parts = Array.isArray(text) ? text.slice() : [text];
+  document.body.appendChild(d);
+  const next = () => {
+    if (!parts.length) return void setTimeout(() => d.remove(), 3000);
+    d.innerHTML = '';
+    const s = parts.shift();
+    for (const [font, size] of [["'Jua'", 30], ["'Noto Sans KR'", 15]]) {
+      const p = document.createElement('p');
+      p.style.cssText = `margin:0;font:${size}px ${font},sans-serif`;
+      p.textContent = s;
+      d.appendChild(p);
+    }
+    setTimeout(next, 60);
+  };
+  next();
 }

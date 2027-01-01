@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=359';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=359';
-import { isOpenPlace } from './free-access.js?v=359';
-import { createReefLife } from './ocean-life.js?v=359';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=359';
-import * as DECOR from './ocean-decor.js?v=359';
-import { createOceanAudio } from './ocean-audio.js?v=359';
-import { LITE } from './ocean-textures.js?v=359';
-import { updateLiteCaustic, fitShapes, dropShapes } from './tv-lite.js?v=359';
-import { createBehavior } from './ocean-behavior.js?v=359';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=359';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=359';
-import { fitOneLine } from './tour-ui.js?v=359';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=359';
-import { createOceanDex } from './ocean-dex.js?v=359';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=360';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=360';
+import { isOpenPlace } from './free-access.js?v=360';
+import { createReefLife } from './ocean-life.js?v=360';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=360';
+import * as DECOR from './ocean-decor.js?v=360';
+import { createOceanAudio } from './ocean-audio.js?v=360';
+import { LITE } from './ocean-textures.js?v=360';
+import { updateLiteCaustic, fitShapes, dropShapes, warmText } from './tv-lite.js?v=360';
+import { isStrained } from './perf-governor.js?v=360';
+import { createBehavior } from './ocean-behavior.js?v=360';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=360';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=360';
+import { fitOneLine } from './tour-ui.js?v=360';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=360';
+import { createOceanDex } from './ocean-dex.js?v=360';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -458,6 +459,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   let eventTimer = Infinity;
   let eventIdx = 0;
   let pxNow = 400;
+  let viewCos = 0.5;
   const evTmp = new THREE.Vector3();
 
   const nearList = () => ({ value: Array.from({ length: OCEAN_NEAR }, () => new THREE.Vector4(0, -999, 0, 0)) });
@@ -1885,6 +1887,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       e.stopPropagation();
       hideFactCard();
     });
+    if (LITE) {
+      // TV: 그리는 도중에 글자 배치를 기다리면 멈칫하므로 다음 박자에 나타나게
+      const token = factToken;
+      setTimeout(() => token === factToken && el.fact.classList.add('show'), 80);
+      return;
+    }
     void el.fact.offsetWidth; // 다시 미끄러져 들어오게
     el.fact.classList.add('show');
   }
@@ -2472,6 +2480,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (active) exit();
     site = next;
     plannedNext = null;
+    if (LITE) warmText(['🌊🍽️⏳📏💡🧍⚠️✨✕', ...(site.creatures || []).map((c) => {
+      const id = c.id || c;
+      return [SEA_CREATURES[id]?.emoji, SEA_CREATURES[id]?.name, SEA_CREATURES[id]?.desc, ...Object.values(SEA_FACTS[id] || {})].join(' ');
+    })]);
     if (remote.on) armBackGuard();
     active = true;
     time = 0;
@@ -2624,9 +2636,23 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     notifyChange();
   });
 
+  // 물빛·빛 세기는 아주 천천히 바뀜. 가벼운 모드에선 네 프레임에 한 번만 (바뀔 때마다 모든 재질에 새 값을 보내느라 무거움)
+  let envTurn = 0;
+  let envDt = 0;
+  let envAbove = null;
+  let envLight = 1;
   function updateEnvironment(dt = 0) {
-    blendWeather(1 - Math.exp(-dt / 1.6));
     const above = camera.position.y > 0;
+    envDt += dt;
+    if (!LITE || !dt || above !== envAbove || ++envTurn % 4 === 0) {
+      tintEnvironment(envDt, above);
+      envDt = 0;
+      envAbove = above;
+    }
+    moveEnvironment();
+  }
+  function tintEnvironment(dt, above) {
+    blendWeather(1 - Math.exp(-dt / 1.6));
     const depth = Math.max(0, -camera.position.y);
     const deep = depth / (depth + 22);
     const shade = wx.dark;
@@ -2634,7 +2660,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     colMid.copy(waterMid).lerp(waterLow, deep * 0.45).multiply(wx.tint).multiplyScalar(shade);
     colLow.copy(waterLow).multiplyScalar(1 - deep * 0.35).multiply(wx.tint).multiplyScalar(shade);
     parts.surfaceMat.uniforms.uDeep.value.copy(waterMid).lerp(waterLow, 0.5).multiply(wx.tint).multiplyScalar(shade * 0.8);
-    const light = Math.exp(-depth / 24);
+    const light = (envLight = Math.exp(-depth / 24));
     if (above) {
       // 물 밖: 하늘색 배경과 옅은 안개
       colTop.copy(wx.skyTop);
@@ -2659,26 +2685,27 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     parts.sky.material.uniforms.uSun.value.set((SUN_DIR.x / sunHoriz) * Math.sqrt(1 - wx.sunUp ** 2), wx.sunUp, (SUN_DIR.z / sunHoriz) * Math.sqrt(1 - wx.sunUp ** 2));
     parts.surfaceMat.uniforms.uSunDir.value.copy(parts.sky.material.uniforms.uSun.value);
     parts.sky.material.uniforms.uCloud.value = wx.cloud;
-    parts.sky.material.uniforms.uTime.value = time;
     parts.motes.visible = !above;
     parts.rays.visible = !above;
     const su = parts.surfaceMat.uniforms;
     su.uSunK.value = wx.sun;
     su.uRain.value = wx.rain;
     parts.rain.visible = above && wx.rain > 0.02;
+    shared.uCaustic.value = 0.9 * (0.3 + 0.7 * wx.sun);
+    // 바닷물은 붉은빛을, 흙·낙엽이 녹은 강물은 푸른빛을 먼저 삼킴. 물 밖에서는 끔
+    shared.water.uWDense.value = above ? 0 : scene.fog.density;
+    if (site.river) shared.water.uWEat.value.set(0.003, 0.004, 0.012);
+    else shared.water.uWEat.value.set(0.013, 0.002, 0.0);
+  }
+  function moveEnvironment() {
+    parts.sky.material.uniforms.uTime.value = time;
     if (parts.rain.visible) {
       parts.rain.material.uniforms.uCam.value.copy(camera.position);
       parts.rain.material.uniforms.uTime.value = time;
       parts.rain.material.uniforms.uK.value = wx.rain;
     }
-    shared.uCaustic.value = 0.9 * (0.3 + 0.7 * wx.sun);
     shared.uTime.value = time;
-    if (LITE) updateLiteCaustic(time);
-    // 바닷물은 붉은빛을, 흙·낙엽이 녹은 강물은 푸른빛을 먼저 삼킴. 물 밖에서는 끔
-    shared.water.uWDense.value = above ? 0 : scene.fog.density;
-    if (site.river) shared.water.uWEat.value.set(0.003, 0.004, 0.012);
-    else shared.water.uWEat.value.set(0.013, 0.002, 0.0);
-
+    if (LITE && envTurn % 2 === 0) updateLiteCaustic(time);
     parts.sky.position.copy(camera.position);
     parts.surface.position.set(camera.position.x, 0, camera.position.z);
     parts.surfaceMat.uniforms.uCam.value.copy(camera.position);
@@ -2686,7 +2713,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     parts.surfaceMat.uniforms.uFog.value = scene.fog.density;
     parts.rayMat.uniforms.uTime.value = time;
     parts.rayMat.uniforms.uCam.value.copy(camera.position);
-    parts.rayMat.uniforms.uStrength.value = (0.6 + 0.4 * light) * wx.rays;
+    parts.rayMat.uniforms.uStrength.value = (0.6 + 0.4 * envLight) * wx.rays;
 
     const px = canvas.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     const mu = parts.motes.material.uniforms;
@@ -2696,6 +2723,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     bubbles.pts.material.uniforms.uPx.value = px;
     pellets.pts.material.uniforms.uPx.value = px;
     pxNow = px;
+    const th = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    viewCos = 1 / Math.sqrt(1 + th * th * (1 + camera.aspect * camera.aspect)) - 0.04; // 화면 모서리까지의 각도
   }
 
   // 화면 흔들림: 큰 화면에서 멀미가 나지 않게 아주 살짝만. 📺 순회 모드(TV·녹화)에서는 서서히 꺼짐
@@ -3110,7 +3139,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     if (c.dist < r + 3) return false;
     tmp.copy(c.model.group.position).sub(camera.position);
     const d = tmp.length();
-    return tmp.dot(lookDir) < d * 0.5 - r;
+    if (r * 2 * pxNow < d * (isStrained() ? 24 : 9)) return true; // 점처럼 먼 친구
+    return tmp.dot(lookDir) < d * viewCos - r * 1.3;
   }
 
   function updateCreatures(frameDt) {

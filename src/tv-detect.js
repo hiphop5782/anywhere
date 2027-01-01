@@ -38,6 +38,8 @@
     /\bAFT[A-Z]/.test(ua) ||
     store() ||
     (!other && !touch && ((/Android/i.test(ua) && !/Mobile/i.test(ua)) || mobileGpu()));
+  // 바다 여행 주소의 tv=1: 컴퓨터·휴대폰이 확실하지 않으면 TV 로 보고 가볍게 (컴퓨터로 /sea 를 열어도 tv=1 이 붙어서 그건 뺌)
+  if (!tv && !other && !touch && /[?&]tv=1/.test(location.search)) tv = true;
   var state = (window.__TV = { tv: tv, lite: q === '0' ? false : q === '1' || tv });
 
   // 그래도 못 알아본 TV: 리모컨을 처음 누르는 순간 알아채고 기억함 (리모컨 키는 e.code 가 비어 있거나 TV 에만 있는 키)

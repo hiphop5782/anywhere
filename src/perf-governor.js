@@ -16,10 +16,12 @@ const LEVELS = [
 
 // TV: 들쭉날쭉한 40~60fps 보다 고른 30fps 가 부드러워 보여서 늘 30fps 로 고정하고, 남는 힘은 해상도에 씀
 // 해상도 배율은 1080p 기준 (화면이 720p 로 잡히는 TV 브라우저도 실제 화소만큼 선명하게)
+// 단계는 해상도만 다르고, 한 프레임 간격(CAPS)은 따로 고름: 계산이 벅차면 들쭉날쭉한 30 대신 고른 20, 우주처럼 가벼우면 60 도 시도
 const TV_LEVELS = [
   { pr: 1, bloom: false, shadowEvery: 30, fpsCap: 30 },
   { pr: 0.85, bloom: false, shadowEvery: 30, fpsCap: 30 },
-  { pr: 0.7, bloom: false, shadowEvery: 30, fpsCap: 30 }
+  { pr: 0.7, bloom: false, shadowEvery: 30, fpsCap: 30 },
+  { pr: 0.55, bloom: false, shadowEvery: 30, fpsCap: 30 }
 ];
 
 // 지금 품질 단계 (0 최고 ~ 4 최저): 원경 시가지 등 다른 모듈이 그리는 양을 맞출 때 씀
@@ -28,9 +30,13 @@ export function getPerfLevel() {
   return sharedLevel;
 }
 
+// TV 가 30장을 못 따라와 20장으로 내려간 상태: 바다가 먼 것·작은 것을 더 과감히 뺌 (확인용 주소: cap=20)
+let strained = false;
+export const isStrained = () => strained;
+
 export function createPerfGovernor({ renderer, onResolutionChange, lite = false }) {
   const levels = lite ? TV_LEVELS : LEVELS;
-  const shared = (l) => (lite ? l + 2 : l); // 다른 모듈엔 TV 단계를 PC 의 2~4 단계로 알려 줌
+  const shared = (l) => (lite ? Math.min(4, l + 2) : l); // 다른 모듈엔 TV 단계를 PC 의 2~4 단계로 알려 줌
   const params = new URLSearchParams(location.search);
   const forced = params.has('q') ? Math.max(0, Math.min(levels.length - 1, parseInt(params.get('q'), 10) || 0)) : null;
   const dpr = window.devicePixelRatio || 1;
@@ -80,7 +86,78 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
   }
 
   // 프레임마다 맨 앞에서 부름. false 를 돌려주면 이번 프레임은 그리지 말 것(30fps 고정 단계)
-  function beginFrame(now = performance.now()) {
+  // --- TV: 프레임 간격 고르기 ---
+  const fixedCap = lite && /[?&]cap=20/.test(location.search);
+  let cap = fixedCap ? 20 : 30;
+  strained = fixedCap;
+  let works = []; // 프레임마다 계산에 쓴 시간(ms)
+  let fastFails = 0;
+  let slowFails = 0;
+  const quantile = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(a.length * p)] || 0;
+  function judgeTv(now, canFast) {
+    const capMs = 1000 / cap;
+    const work = quantile(works, 0.5);
+    const late = gaps.filter((g) => g > capMs * 1.35).length / gaps.length;
+    const again = () => {
+      goodSince = 0;
+      settleUntil = now + 1000;
+    };
+    if (late > 0.2) {
+      if (cap === 60) {
+        cap = 30;
+        fastFails++;
+      } else if (cap === 30 && (work > capMs * 0.6 || level === levels.length - 1)) {
+        cap = 20; // 화소를 줄여도 나아지지 않는 느림: 고르게라도 보이게
+        slowFails++;
+      } else if (cap === 20 && work > capMs * 0.6) {
+        // 계산이 벅찬 것: 해상도를 더 낮춰 봐야 흐려지기만 함
+      } else if (level < levels.length - 1) {
+        drops[level]++;
+        setLevel(level + 1);
+      }
+      again();
+    } else if (late < 0.05) {
+      goodSince = goodSince || now;
+      const calm = now - goodSince;
+      if (cap === 20 && calm > 10000 && work < 18 && slowFails < 3) {
+        cap = 30;
+        again();
+      } else if (cap === 30 && level > 0 && calm > 10000 && drops[level - 1] < 2) setLevel(level - 1);
+      else if (cap === 30 && level === 0 && canFast && calm > 4000 && quantile(works, 0.9) < 10 && fastFails < 2) {
+        cap = 60;
+        again();
+      }
+    } else goodSince = 0;
+  }
+  function beginFrameTv(now, canFast) {
+    if (cap === 20) strained = true; // 덜 그려서 다시 30장이 돼도 그대로 둠 (모양이 오락가락하지 않게)
+    if (cap === 60 && !canFast) cap = 30;
+    // now 는 화면이 새로 그려지는 박자(rAF 시각). 반 박자 여유를 둬서 시계 오차로 한 박자씩 건너뛰지 않게
+    if (lastFrame && now - lastFrame < 1000 / cap - 8) return false;
+    const gap = lastFrame ? now - lastFrame : 33;
+    lastFrame = now;
+    frameNo++;
+    renderer.shadowMap.needsUpdate = frameNo % cfg().shadowEvery === 0;
+    if (forced !== null || document.hidden) return true;
+    if (gap > 400 || now < settleUntil) {
+      if (gap > 400) settleUntil = now + 1500;
+      windowStart = now;
+      gaps = [];
+      works = [];
+      return true;
+    }
+    gaps.push(gap);
+    if (now - windowStart >= 2000 && gaps.length >= 12) {
+      judgeTv(now, canFast);
+      gaps = [];
+      works = [];
+      windowStart = now;
+    }
+    return true;
+  }
+
+  function beginFrame(now = performance.now(), canFast = false) {
+    if (lite) return beginFrameTv(now, canFast);
     const c = cfg();
     if (c.fpsCap && lastFrame && now - lastFrame < 1000 / c.fpsCap - 2) return false;
     const gap = lastFrame ? now - lastFrame : 16;
@@ -131,6 +208,11 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
     bloom: () => cfg().bloom,
     pixelRatio,
     setLevel,
+    // 이번 프레임 계산에 쓴 시간(ms)을 알려 줌
+    endFrame: (ms) => lite && works.push(ms),
+    get cap() {
+      return cap;
+    },
     // 장면이 크게 바뀔 때(도시 들어가기 등) 그림자를 바로 새로 그리고 잠깐 재지 않음
     kick() {
       renderer.shadowMap.needsUpdate = true;
