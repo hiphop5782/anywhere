@@ -3193,3 +3193,19 @@ body:not(.city-mode):not(.ocean-diving) #btn-home {
     font-size: 13px;
   }
 }
+
+/* 산호초 스플랫 출처 (CC BY 4.0) */
+.ocean-splat-credit {
+  position: absolute;
+  right: 26px;
+  top: 74px;
+  pointer-events: auto;
+  color: #e0fbff;
+  font-size: 11px;
+  opacity: 0.6;
+  text-decoration: none;
+  text-shadow: 0 1px 3px #024;
+}
+.ocean-splat-credit.hidden {
+  display: none;
+}
