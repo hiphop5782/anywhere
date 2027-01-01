@@ -194,7 +194,7 @@ const recorder = `(async () => {
   document.head.append(hide);
   await new Promise((r) => setTimeout(r, 300));
   const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { frameRate: ${FPS}, width: { ideal: screen.width * devicePixelRatio }, height: { ideal: screen.height * devicePixelRatio } },
+    video: { cursor: 'never', frameRate: ${FPS}, width: { ideal: screen.width * devicePixelRatio }, height: { ideal: screen.height * devicePixelRatio } },
     audio: { suppressLocalAudioPlayback: false },
     preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude', systemAudio: 'include'
   });
