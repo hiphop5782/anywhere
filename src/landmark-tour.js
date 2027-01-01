@@ -2,9 +2,9 @@
 // - 한 도시에서 오래 머물며 각 명소를 정면 비행 + 다각도 전환(각도 컷)으로 하나씩 소개
 // - 다국어 리소스(tour-i18n.js) 분리로 추후 국제화(?lang=en 등) 확장 지원
 import * as THREE from 'three';
-import { isOpenPlace } from './free-access.js?v=355';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=355';
-import { routeUrl } from './page-meta.js?v=355';
+import { isOpenPlace } from './free-access.js?v=357';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=357';
+import { routeUrl } from './page-meta.js?v=357';
 import {
   detectTourLocale,
   setTourLocale,
@@ -12,8 +12,9 @@ import {
   getTourStrings,
   getCityTitleMeta,
   getSpotCaption
-} from './data/tour-i18n.js?v=355';
-import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=355';
+} from './data/tour-i18n.js?v=357';
+import { HERO_EYE_SHOTS } from './gwanghwamun-gate.js?v=357';
+import { WAVE_NIGHT_SCENIC_IDS, WAVE_TRAD_IDS } from './data/wave-cities.js?v=357';
 
 const DEFAULT_LOCALE = detectTourLocale();
 const STR = getTourStrings(DEFAULT_LOCALE);
@@ -53,6 +54,9 @@ const ALL_PRIORITY_IDS = [
   'jp-sapporo-odori',
   'sydney-opera',
   'kr-jeonju-hanok',
+  'bo-uyuni-salar',
+  'aq-king-sejong',
+  'tr-cappadocia-goreme',
   'giza-pyramid',
   'rio-christ'
 ];
@@ -65,7 +69,8 @@ const TRAD_IDS = [
   'kr-gyeongju-historic',
   'kr-suwon-hwaseong',
   'kr-jeonju-hanok',
-  'seoul-tower'
+  'seoul-tower',
+  ...WAVE_TRAD_IDS
 ];
 
 // 낮 → 노을 → 블루아워 → 야경(및 여명 → 낮) 조명 변화가 어울리는 도시/명소
@@ -113,7 +118,8 @@ const NIGHT_SCENIC_IDS = new Set([
   'sydney-opera',
   'ny-liberty',
   'rome-colosseum',
-  'agra-tajmahal'
+  'agra-tajmahal',
+  ...WAVE_NIGHT_SCENIC_IDS
 ]);
 
 const SEOUL_SPOTS_DEFAULT = [
@@ -226,7 +232,7 @@ export function createLandmarkTour({
   root.className = 'landmark-tour';
   root.innerHTML = `
     <div class="landmark-tour-fade" aria-hidden="true"></div>
-    <div class="landmark-tour-status" aria-live="polite">
+    <div class="landmark-tour-status" role="button" tabindex="0" aria-expanded="false" aria-live="polite" title="${str.ui.cityListTitle || '이동할 3D 도시 고르기'}">
       <strong class="lt-badge"></strong>
       <span class="lt-sub"></span>
     </div>
@@ -234,13 +240,23 @@ export function createLandmarkTour({
       <div class="lt-groups"></div>
       <div class="lt-actions">
         <button type="button" class="lt-btn lt-prev" title="${str.ui.prevCityTitle}">◀</button>
-        <button type="button" class="lt-btn lt-pause" title="${str.ui.pauseTitle}">⏸</button>
+        <button type="button" class="lt-btn lt-picker-toggle" aria-expanded="false" title="${str.ui.cityListTitle || '이동할 3D 도시 고르기'}">${str.ui.cityListBtn || '📋 도시 목록'} ▾</button>
         <button type="button" class="lt-btn lt-next" title="${str.ui.nextCityTitle}">▶</button>
+        <button type="button" class="lt-btn lt-pause" title="${str.ui.pauseTitle}">⏸</button>
         <button type="button" class="lt-btn lt-speed" title="${str.ui.speedTitle}">⚡ 1x</button>
         <button type="button" class="lt-btn lt-time" title="${str.ui.timeTitle}">🌙</button>
         <button type="button" class="lt-btn lt-lang" title="${str.ui.langTitle || 'Language'}">🌐 ${locale.toUpperCase()}</button>
         <button type="button" class="lt-btn lt-exit" title="${str.ui.exitTitle}">${str.ui.exitLabel}</button>
       </div>
+    </div>
+    <div class="lt-city-picker hidden" role="dialog" aria-modal="false" aria-label="${str.ui.cityListTitle || '이동할 3D 도시 고르기'}">
+      <div class="lt-picker-head">
+        <strong class="lt-picker-title"></strong>
+        <button type="button" class="lt-btn lt-picker-close" aria-label="Close">✕</button>
+      </div>
+      <div class="lt-picker-tabs"></div>
+      <input type="search" class="lt-picker-search" placeholder="${str.ui.cityListSearch || '🔍 도시·국가 검색...'}" />
+      <div class="lt-picker-list"></div>
     </div>
     <div class="landmark-tour-title"><strong></strong><span></span></div>
     <div class="landmark-tour-card"><strong class="lt-spot-title"></strong><p></p></div>
@@ -248,16 +264,24 @@ export function createLandmarkTour({
   document.body.appendChild(root);
 
   const fadeEl = root.querySelector('.landmark-tour-fade');
+  const statusEl = root.querySelector('.landmark-tour-status');
   const statusBadgeEl = root.querySelector('.lt-badge');
   const statusSubEl = root.querySelector('.lt-sub');
   const groupsEl = root.querySelector('.lt-groups');
   const prevBtn = root.querySelector('.lt-prev');
+  const pickerBtn = root.querySelector('.lt-picker-toggle');
   const pauseBtn = root.querySelector('.lt-pause');
   const nextBtn = root.querySelector('.lt-next');
   const speedBtn = root.querySelector('.lt-speed');
   const timeBtn = root.querySelector('.lt-time');
   const langBtn = root.querySelector('.lt-lang');
   const exitBtn = root.querySelector('.lt-exit');
+  const pickerEl = root.querySelector('.lt-city-picker');
+  const pickerTitleEl = root.querySelector('.lt-picker-title');
+  const pickerCloseBtn = root.querySelector('.lt-picker-close');
+  const pickerTabsEl = root.querySelector('.lt-picker-tabs');
+  const pickerSearchEl = root.querySelector('.lt-picker-search');
+  const pickerListEl = root.querySelector('.lt-picker-list');
   const titleEl = root.querySelector('.landmark-tour-title');
   const cardEl = root.querySelector('.landmark-tour-card');
   const spotTitleEl = cardEl.querySelector('.lt-spot-title');
@@ -265,6 +289,9 @@ export function createLandmarkTour({
 
   let active = false;
   let paused = false;
+  let pickerOpen = false;
+  let pickerGroup = 'all';
+  let pickerQuery = '';
   let tourSpeedScale = 1;
   let group = 'all';
   let playlist = [];
@@ -415,7 +442,7 @@ export function createLandmarkTour({
     const blend = cityController.getNightBlend?.() ?? (cityController.getTimeOfDay?.() === 'night' ? 1 : 0);
     const tod = describeTimeOfDay(blend);
     lastStatusKey = `${locale}:${colDef.id}:${lmIdx}:${paused ? 1 : 0}:${tod.key}:${subIdx}`;
-    statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ` · ${str.ui.pausedTag}` : ''}`;
+    statusBadgeEl.textContent = `${colDef.label} · ${lmIdx + 1}/${playlist.length}${paused ? ` · ${str.ui.pausedTag}` : ''} ▾`;
     const banner = lm ? getCityTitleMeta(lm, locale) : { title: '' };
     const wx = cityController.getWeatherState?.(locale);
     const wxTag = wx && lm
@@ -426,6 +453,17 @@ export function createLandmarkTour({
     if (speedBtn) speedBtn.textContent = `⚡ ${tourSpeedScale}x`;
     if (timeBtn) timeBtn.textContent = tod.btnIcon;
     if (langBtn) langBtn.textContent = `🌐 ${locale.toUpperCase()}`;
+    if (pickerBtn) {
+      pickerBtn.textContent = `${str.ui.cityListBtn || '📋 도시 목록'} ${pickerOpen ? '▴' : '▾'}`;
+      pickerBtn.classList.toggle('active', pickerOpen);
+      pickerBtn.setAttribute('aria-expanded', pickerOpen ? 'true' : 'false');
+    }
+    if (playlist.length > 1) {
+      const prevLm = playlist[(lmIdx - 1 + playlist.length) % playlist.length];
+      const nextLm = playlist[(lmIdx + 1) % playlist.length];
+      if (prevBtn && prevLm) prevBtn.title = `${str.ui.prevCityTitle} · ${getCityTitleMeta(prevLm, locale).title}`;
+      if (nextBtn && nextLm) nextBtn.title = `${str.ui.nextCityTitle} · ${getCityTitleMeta(nextLm, locale).title}`;
+    }
 
     const spot = subSpots[subIdx];
     const spotKey = `${locale}:${lm?.id || ''}:${spot?.id || ''}`;
@@ -439,6 +477,120 @@ export function createLandmarkTour({
     groupsEl.querySelectorAll('.lt-group-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.group === group);
     });
+    if (pickerOpen) renderCityPickerList();
+  }
+
+  function matchesPickerQuery(item, q) {
+    if (!q) return true;
+    let hay = `${item.id} ${item.city} ${item.name} ${item.country || ''}`;
+    for (const loc of SUPPORTED_TOUR_LOCALES) {
+      const m = getCityTitleMeta(item, loc.id);
+      hay += ` ${m.title || ''} ${m.subtitle || ''}`;
+    }
+    return hay.toLowerCase().includes(q);
+  }
+
+  function selectCityFromPicker(pickedLm) {
+    if (!active || !pickedLm) return;
+    setCityPickerOpen(false);
+    paused = false;
+    if (!playlist.some((item) => item.id === pickedLm.id)) {
+      const inPickerGroup = buildPlaylist(pickerGroup).some((item) => item.id === pickedLm.id);
+      group = inPickerGroup ? pickerGroup : 'all';
+      playlist = shuffledPlaylist(group);
+    }
+    const targetIdx = playlist.findIndex((item) => item.id === pickedLm.id);
+    jumpToLandmark(targetIdx >= 0 ? targetIdx : 0);
+  }
+
+  function renderCityPickerTabs() {
+    if (!pickerTabsEl) return;
+    const collections = str.ui.collections || LANDMARK_TOUR_COLLECTIONS;
+    pickerTabsEl.innerHTML = '';
+    for (const col of collections) {
+      if (!buildPlaylist(col.id).some((item) => isOpenPlace('cities', item.id))) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `lt-btn lt-picker-tab${pickerGroup === col.id ? ' active' : ''}`;
+      b.dataset.group = col.id;
+      b.textContent = col.label;
+      b.title = col.fullLabel;
+      b.addEventListener('click', () => {
+        b.blur();
+        pickerGroup = col.id;
+        renderCityPickerTabs();
+        renderCityPickerList();
+      });
+      pickerTabsEl.appendChild(b);
+    }
+  }
+
+  function renderCityPickerList() {
+    if (!pickerListEl) return;
+    const q = pickerQuery.trim().toLowerCase();
+    const source = q ? buildPlaylist('all') : buildPlaylist(pickerGroup);
+    const filtered = source.filter((item) => isOpenPlace('cities', item.id) && matchesPickerQuery(item, q));
+    const curLmId = playlist[lmIdx]?.id;
+
+    if (pickerTitleEl) {
+      pickerTitleEl.textContent = `📍 ${str.ui.cityListTitle || '이동할 3D 도시 고르기'} (${filtered.length})`;
+    }
+    pickerListEl.innerHTML = '';
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'lt-picker-empty';
+      empty.textContent = str.ui.noResults || '일치하는 도시가 없어요';
+      pickerListEl.appendChild(empty);
+      return;
+    }
+    for (const item of filtered) {
+      const meta = getCityTitleMeta(item, locale);
+      const isCur = item.id === curLmId;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `lt-picker-item${isCur ? ' active' : ''}`;
+      btn.dataset.cityId = item.id;
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'lt-picker-item-name';
+      nameEl.textContent = `${item.emoji} ${meta.title}`;
+      btn.appendChild(nameEl);
+
+      const subText = isCur ? `${str.ui.currentCityBadge || '현재'} · ${meta.subtitle || item.country || ''}` : (meta.subtitle || item.country || '');
+      if (subText) {
+        const subEl = document.createElement('span');
+        subEl.className = 'lt-picker-item-sub';
+        subEl.textContent = subText;
+        btn.appendChild(subEl);
+      }
+
+      btn.addEventListener('click', () => selectCityFromPicker(item));
+      pickerListEl.appendChild(btn);
+    }
+  }
+
+  function setCityPickerOpen(nextOpen) {
+    const targetOpen = Boolean(nextOpen) && active;
+    pickerOpen = targetOpen;
+    root.classList.toggle('lt-picker-open', targetOpen);
+    pickerEl?.classList.toggle('hidden', !targetOpen);
+    statusEl?.setAttribute('aria-expanded', targetOpen ? 'true' : 'false');
+    if (pickerBtn) {
+      pickerBtn.textContent = `${str.ui.cityListBtn || '📋 도시 목록'} ${targetOpen ? '▴' : '▾'}`;
+      pickerBtn.classList.toggle('active', targetOpen);
+      pickerBtn.setAttribute('aria-expanded', targetOpen ? 'true' : 'false');
+    }
+    if (targetOpen) {
+      pickerGroup = group;
+      pickerQuery = '';
+      if (pickerSearchEl) pickerSearchEl.value = '';
+      renderCityPickerTabs();
+      renderCityPickerList();
+      wakeCursor();
+      requestAnimationFrame(() => {
+        pickerListEl?.querySelector('.lt-picker-item.active')?.scrollIntoView({ block: 'center' });
+      });
+    }
   }
 
   function captureCityControlsProfile() {
@@ -1121,7 +1273,7 @@ export function createLandmarkTour({
     if (!active || !playlist.length) return;
     const rawDt = Math.min(dt, 0.15);
     const sDt = rawDt * tourSpeedScale;
-    uiToggle.update(rawDt);
+    uiToggle.update(pickerOpen ? 0 : rawDt);
     if (state.oceanMode || !state.cityMode || !state.earthGlobeMode) {
       stop(true);
       return;
@@ -1362,6 +1514,7 @@ export function createLandmarkTour({
 
   function stop(quiet = false) {
     if (!active) return;
+    setCityPickerOpen(false);
     active = false;
     shotPlan = null;
     flightData = null;
@@ -1418,6 +1571,8 @@ export function createLandmarkTour({
       }
     });
     if (prevBtn) prevBtn.title = str.ui.prevCityTitle;
+    if (pickerBtn) pickerBtn.title = str.ui.cityListTitle || '이동할 3D 도시 고르기';
+    if (pickerSearchEl) pickerSearchEl.placeholder = str.ui.cityListSearch || '🔍 도시·국가 검색...';
     if (pauseBtn) pauseBtn.title = str.ui.pauseTitle;
     if (nextBtn) nextBtn.title = str.ui.nextCityTitle;
     if (speedBtn) speedBtn.title = str.ui.speedTitle;
@@ -1427,6 +1582,7 @@ export function createLandmarkTour({
       exitBtn.textContent = str.ui.exitLabel;
       exitBtn.title = str.ui.exitTitle;
     }
+    if (pickerOpen) renderCityPickerTabs();
     const curLm = playlist[lmIdx];
     if (active && curLm && titleEl.classList.contains('show')) {
       const banner = getCityTitleMeta(curLm, locale);
@@ -1496,6 +1652,36 @@ export function createLandmarkTour({
   window.addEventListener('solar:city-weather', () => {
     if (active) updateStatusUi();
   });
+  pickerBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    e.currentTarget.blur();
+    setCityPickerOpen(!pickerOpen);
+  });
+  statusEl?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setCityPickerOpen(!pickerOpen);
+  });
+  statusEl?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      setCityPickerOpen(!pickerOpen);
+    }
+  });
+  pickerCloseBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setCityPickerOpen(false);
+  });
+  pickerSearchEl?.addEventListener('input', () => {
+    pickerQuery = pickerSearchEl.value;
+    renderCityPickerList();
+  });
+  root.addEventListener('pointerdown', (e) => {
+    if (pickerOpen && !e.target?.closest?.('.lt-city-picker, .lt-picker-toggle, .landmark-tour-status')) {
+      setCityPickerOpen(false);
+    }
+  });
+
   exitBtn.addEventListener('click', () => stop(false));
   const uiToggle = createTourUiToggle(root, 'landmark-ui-hidden');
 
@@ -1505,7 +1691,15 @@ export function createLandmarkTour({
     if (!active) return;
     if (document.querySelector('.tv-menu')) return;
     wakeCursor();
+    if (e.target?.closest?.('input, textarea, select')) {
+      if (e.key === 'Escape' && pickerOpen) setCityPickerOpen(false);
+      return;
+    }
     if (e.key === 'Escape') {
+      if (pickerOpen) {
+        setCityPickerOpen(false);
+        return;
+      }
       stop(false);
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();

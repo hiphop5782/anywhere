@@ -15,6 +15,7 @@ Enforces all four Japan road-reorganization principles across every Japanese cit
 
 from __future__ import annotations
 
+import inspect
 import math
 from collections import defaultdict
 
@@ -669,6 +670,8 @@ def build_japan_road_network(
     abutment_z_fn=None,
     approach_pts=None,
     is_water_fn=None,
+    famous_street_zones=None,
+    famous_street_names=None,
 ):
     """Process all Japan OSM roads/sidewalks/alleys/trails/rails in priority order.
 
@@ -794,9 +797,19 @@ def build_japan_road_network(
                 slen = _poly_len(seg)
                 if slen < 4.0:
                     continue
+                is_famous = False
+                if famous_street_zones or famous_street_names:
+                    nm_r = t.get("name", "")
+                    if famous_street_names and nm_r and any(fn in nm_r for fn in famous_street_names):
+                        is_famous = True
+                    elif famous_street_zones and seg:
+                        mp = seg[len(seg) // 2]
+                        if any((mp[0] - zx) ** 2 + (mp[1] - zy) ** 2 <= zr * zr for zx, zy, zr in famous_street_zones):
+                            is_famous = True
                 is_tier1 = (
-                    hw in ("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link",
-                           "secondary", "secondary_link", "tertiary", "tertiary_link")
+                    is_famous
+                    or hw in ("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link",
+                              "secondary", "secondary_link", "tertiary", "tertiary_link")
                     or is_br
                     or t.get("sidewalk") in ("both", "left", "right", "yes")
                     or (_parse_float_tag(t.get("lanes")) or 0) >= 2
@@ -1038,14 +1051,19 @@ def build_japan_road_network(
             kept_trails += 1
 
     # Surface railways also act as building exclusions + tracks
+    _rail_accepts_kind = "rail_kind" in inspect.signature(add_railway_fn).parameters
     for r_tags, seg in raw_rails:
         is_rbr = r_tags.get("bridge") == "yes"
+        rk = r_tags.get("railway", "rail")
         lwz = local_water_z_fn or (lambda _x, _y: water_z)
         r_pts = [
             (x, y, (max(lwz(x, y) + 7.5, sample_elev_fn(x, y)) if is_rbr else safe_z_fn(x, y)) + 0.22)
             for x, y in resample_polyline_2d(seg, 14.0)
         ]
-        add_railway_fn(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not r_tags.get("service"))
+        if _rail_accepts_kind:
+            add_railway_fn(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not r_tags.get("service"), rail_kind=rk)
+        else:
+            add_railway_fn(bm_rails, r_pts, include_ballast=not is_rbr, add_catenary=not r_tags.get("service"))
         if not is_rbr:
             corridors.add_polyline(seg, 3.2, 3.2)
 

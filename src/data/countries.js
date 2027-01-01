@@ -491,7 +491,8 @@ export const COUNTRIES = [
   { id: 'zw', name: '짐바브웨 (하라레)', emoji: '🇿🇼', lat: -17.8, lon: 31.0 },
   { id: 'mu', name: '모리셔스 (포트루이스)', emoji: '🇲🇺', lat: -20.2, lon: 57.5 },
   { id: 'pg', name: '파푸아뉴기니 (포트모르즈비)', emoji: '🇵🇬', lat: -9.4, lon: 147.2 },
-  { id: 'ws', name: '사모아 (아피아)', emoji: '🇼🇸', lat: -13.8, lon: -171.8 }
+  { id: 'ws', name: '사모아 (아피아)', emoji: '🇼🇸', lat: -13.8, lon: -171.8 },
+  { id: 'aq', name: '남극 (세종과학기지)', emoji: '🇦🇶', lat: -62.2, lon: -58.8 }
 ];
 
 export function getCountrySkyHint(country) {
@@ -1282,6 +1283,12 @@ export const GLOBE_COUNTRY_DETAILS = {
     cities: [
       { name: '아피아', lat: -13.83, lon: -171.76, desc: '열대 바다와 초록 산이 어우러진 사모아의 수도예요.' }
     ]
+  },
+  aq: {
+    desc: '얼음과 빙하로 뒤덮인 지구의 최남단 남극 대륙! 킹조지섬 바튼반도에 대한민국의 남극 세종과학기지가 자리해 오로라·빙산·펭귄을 연구하고 있어요.',
+    cities: [
+      { name: '세종과학기지 (킹조지섬)', lat: -62.22, lon: -58.79, desc: '마리안 소만의 유빙과 오로라, 쇄빙선 아라온호, 주황색 연구동이 어우러진 한국의 남극 기지예요.' }
+    ]
   }
 };
 
@@ -1300,5 +1307,5 @@ export const COUNTRY_ISO_NUMERIC = {
   ee: '233', lv: '428', lt: '440', lu: '442', mc: '492', mt: '470', cy: '196', jm: '388',
   do: '214', cr: '188', pa: '591', gt: '320', ve: '862', bo: '068', py: '600', uy: '858',
   tn: '788', dz: '012', gh: '288', sn: '686', cm: '120', tz: '834', ug: '800', rw: '646',
-  na: '516', bw: '072', zw: '716', mu: '480', pg: '598', ws: '882'
+  na: '516', bw: '072', zw: '716', mu: '480', pg: '598', ws: '882', aq: '010'
 };
