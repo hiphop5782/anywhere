@@ -21,7 +21,106 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=367" />
+  <link rel="stylesheet" href="styles.css?v=368" />
+  <style id="boot-loader-css">
+    #boot-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 35%, #1a1f4a, #090d22 70%, #030510);
+      color: #f8fafc;
+      font-family: 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+      text-align: center;
+      opacity: 1;
+      transition: opacity 0.42s ease, visibility 0.42s ease;
+    }
+    #boot-loader[data-kind="city"] {
+      background: radial-gradient(circle at 50% 35%, #162a4f, #091224 72%, #050816);
+    }
+    #boot-loader[data-kind="ocean"] {
+      background: radial-gradient(circle at 50% 35%, #0c4a6e, #06253c 72%, #03111d);
+    }
+    #boot-loader.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .boot-orbit {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      display: grid;
+      place-items: center;
+    }
+    .boot-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 2.5px solid rgba(148, 163, 184, 0.22);
+      border-top-color: #38bdf8;
+      border-right-color: rgba(56, 189, 248, 0.65);
+      animation: bootSpin 1.15s linear infinite;
+    }
+    .boot-ring.inner {
+      inset: 10px;
+      border-top-color: #fbbf24;
+      border-right-color: transparent;
+      border-left-color: rgba(251, 191, 36, 0.6);
+      animation-direction: reverse;
+      animation-duration: 1.75s;
+    }
+    .boot-emblem {
+      font-size: 28px;
+      line-height: 1;
+      filter: drop-shadow(0 2px 10px rgba(56, 189, 248, 0.45));
+    }
+    .boot-title {
+      font-family: 'Jua', 'Noto Sans KR', sans-serif;
+      font-size: clamp(20px, 3.2vw, 28px);
+      letter-spacing: 0.02em;
+      color: #f8fafc;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+    }
+    .boot-bar-wrap {
+      width: min(268px, 72vw);
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.2);
+      overflow: hidden;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+    }
+    .boot-bar-fill {
+      width: 10%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #34d399);
+      transition: width 0.22s ease-out;
+    }
+    .boot-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+    #boot-loader-pct {
+      font-weight: 700;
+      color: #7dd3fc;
+      min-width: 3ch;
+      text-align: right;
+    }
+    @keyframes bootSpin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      #boot-loader *, #boot-loader { animation: none !important; transition: none !important; }
+    }
+    body.tv-lite #boot-loader * { animation: none !important; }
+  </style>
   <script type="importmap">
     {
       "imports": {
@@ -32,6 +131,44 @@
   </script>
 </head>
 <body>
+  <div id="boot-loader" role="status" aria-live="polite" aria-label="3D 장면 불러오는 중">
+    <div class="boot-orbit" aria-hidden="true">
+      <div class="boot-ring"></div>
+      <div class="boot-ring inner"></div>
+      <span id="boot-loader-emblem" class="boot-emblem">🪐</span>
+    </div>
+    <div id="boot-loader-title" class="boot-title">어디든 탐험대</div>
+    <div class="boot-bar-wrap"><div id="boot-loader-bar" class="boot-bar-fill"></div></div>
+    <div class="boot-meta"><span id="boot-loader-msg">3D 화면을 준비하고 있어요...</span><span id="boot-loader-pct">10%</span></div>
+  </div>
+  <script>
+    (function () {
+      try {
+        var el = document.getElementById('boot-loader');
+        if (!el) return;
+        var q = new URLSearchParams(location.search);
+        var m = q.get('m') || q.get('mode') || '';
+        var t = q.get('tour') || '';
+        var fp = q.get('fp');
+        var loc = q.get('lang') || localStorage.getItem('solar-tour-locale') || 'ko';
+        if (loc !== 'en' && loc !== 'ja') loc = 'ko';
+        var kind = (m === 'c' || m === 'city' || t === 'cities' || t === 'landmark') ? 'city'
+          : (m === 'o' || m === 'ocean' || t === 'ocean') ? 'ocean' : 'space';
+        el.setAttribute('data-kind', kind);
+        var emblems = { city: '🏙️', ocean: '🌊', space: '🪐' };
+        var titles = { ko: '어디든 탐험대', en: 'Anywhere 3D Explorer', ja: 'どこでも探検隊' };
+        var msgs = {
+          ko: { city: fp ? '1인칭 시점과 도시 3D 모델을 불러오는 중...' : '3D 도시 풍경을 불러오고 있어요...', ocean: '바닷속 세상을 준비하고 있어요...', space: '우주 3D 시뮬레이션을 준비하고 있어요...' },
+          en: { city: fp ? 'Loading 3D city & 1st-person view...' : 'Loading 3D cityscape...', ocean: 'Preparing underwater world...', space: 'Initializing 3D universe...' },
+          ja: { city: fp ? '3D都市と一人称視点を準備中...' : '3D都市データを読み込み中...', ocean: '海の3Dワールドを準備中...', space: '宇宙3Dシミュレーションを準備中...' }
+        };
+        document.getElementById('boot-loader-emblem').textContent = emblems[kind];
+        document.getElementById('boot-loader-title').textContent = titles[loc];
+        document.getElementById('boot-loader-msg').textContent = msgs[loc][kind];
+        el.setAttribute('aria-label', msgs[loc][kind]);
+      } catch (_) {}
+    })();
+  </script>
   <div id="canvas-container"></div>
 
   <!-- Top HUD -->
@@ -313,6 +450,6 @@
     <div id="planet-buttons" class="planet-buttons"></div>
   </nav>
 
-  <script type="module" src="src/main.js?v=367"></script>
+  <script type="module" src="src/main.js?v=368"></script>
 </body>
 </html>
