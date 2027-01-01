@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=364';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=364';
-import { isOpenPlace } from './free-access.js?v=364';
-import { createReefLife } from './ocean-life.js?v=364';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=364';
-import * as DECOR from './ocean-decor.js?v=364';
-import { createOceanAudio } from './ocean-audio.js?v=364';
-import { LITE } from './ocean-textures.js?v=364';
-import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=364';
-import { isStrained } from './perf-governor.js?v=364';
-import { createBehavior } from './ocean-behavior.js?v=364';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=364';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=364';
-import { fitOneLine } from './tour-ui.js?v=364';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=364';
-import { createOceanDex } from './ocean-dex.js?v=364';
-import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=364';
-import { createMounds, moundsWanted, MOUND_SITES } from './ocean-mounds.js?v=364';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=366';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=366';
+import { isOpenPlace } from './free-access.js?v=366';
+import { createReefLife } from './ocean-life.js?v=366';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=366';
+import * as DECOR from './ocean-decor.js?v=366';
+import { createOceanAudio } from './ocean-audio.js?v=366';
+import { LITE } from './ocean-textures.js?v=366';
+import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=366';
+import { isStrained } from './perf-governor.js?v=366';
+import { createBehavior } from './ocean-behavior.js?v=366';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=366';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=366';
+import { fitOneLine } from './tour-ui.js?v=366';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=366';
+import { createOceanDex } from './ocean-dex.js?v=366';
+import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=366';
+import { createMounds, moundsWanted, MOUND_SITES } from './ocean-mounds.js?v=366';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1584,7 +1584,6 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // 진짜 산호가 놓인 자리의 장식을 치우고, 둘레 산호는 차분한 빛깔로 바꾸고, 높이 지도를 갈아 끼움 → 켜고 끄는 함수
   // heightAt(x, z) → 바닥에서 잰 산호 높이 | null
-  let creditUsers = 0;
   function realCoralSwap(home, { x, z, reach, heightAt, near, tint, keepColor = () => false, replace = () => false }) {
     const none = new THREE.Matrix4().makeScale(0, 0, 0);
     const m4 = new THREE.Matrix4();
@@ -1629,8 +1628,6 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         mesh.instanceColor.needsUpdate = true;
       }
       for (const [k, was, now] of cells) solidTop[k] = use ? now : was;
-      creditUsers += use ? 1 : -1;
-      splatCredit.classList.toggle('hidden', creditUsers < 1);
     };
   }
 
@@ -1678,21 +1675,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       })
     });
   }
-  // 산호초 원본의 이용 조건(CC BY 4.0)에 따른 출처 표시
-  const splatCredit = document.createElement('a');
-  splatCredit.className = 'ocean-splat-credit hidden';
-  splatCredit.href = 'https://huggingface.co/datasets/wildflow/soneva-corals';
-  splatCredit.target = '_blank';
-  splatCredit.rel = 'noopener';
-  splatCredit.textContent = '산호초 3D ⓒ Soneva CSM · Wildflow (CC BY 4.0, 보정함)';
-  hud.append(splatCredit);
+  // 산호초 원본 출처(CC BY 4.0) 표시는 메뉴(☰) 맨 아래: app.html 의 .drawer-credit
   function dropSplat() {
     splat?.dispose();
     splat = null;
     mounds?.dispose();
     mounds = null;
-    creditUsers = 0;
-    splatCredit.classList.add('hidden');
   }
 
   // 청소 정거장 자리: 출발점에서 조금 떨어진, 평평하고 너무 얕지 않은 바닥
