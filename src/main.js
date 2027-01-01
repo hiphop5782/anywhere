@@ -3,28 +3,28 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor } from './perf-governor.js?v=359';
+import { createPerfGovernor, isStrained } from './perf-governor.js?v=360';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=359';
-import { CONSTELLATIONS } from './data/constellations.js?v=359';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=359';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=359';
-import { createSpaceEventsController } from './events.js?v=359';
-import { createCityDioramaController } from './city.js?v=359';
-import { createOceanController } from './ocean.js?v=359';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=359';
-import { installLite, createDetailManager, skipHiddenMatrices } from './tv-lite.js?v=359';
-import { DIVE_SITES } from './data/ocean.js?v=359';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=359';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=359';
-import { setPageMode, routeUrl } from './page-meta.js?v=359';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=359';
-import { createSpaceTour } from './space-tour.js?v=359';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=359';
-import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=359';
+import { CELESTIAL_BODIES } from './data/planets.js?v=360';
+import { CONSTELLATIONS } from './data/constellations.js?v=360';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=360';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=360';
+import { createSpaceEventsController } from './events.js?v=360';
+import { createCityDioramaController } from './city.js?v=360';
+import { createOceanController } from './ocean.js?v=360';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=360';
+import { installLite, createDetailManager, skipHiddenMatrices, warmPrograms, warmText } from './tv-lite.js?v=360';
+import { DIVE_SITES } from './data/ocean.js?v=360';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=360';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=360';
+import { setPageMode, routeUrl } from './page-meta.js?v=360';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=360';
+import { createSpaceTour } from './space-tour.js?v=360';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=360';
+import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=360';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -37,7 +37,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=359';
+} from './textures.js?v=360';
 
 // --- State ---
 const state = {
@@ -885,7 +885,7 @@ const btnGlobeDive = document.getElementById('btn-globe-dive');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
-const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=359';
+const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=360';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -3317,7 +3317,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=359`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=360`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
@@ -4899,6 +4899,10 @@ const spaceTour = createSpaceTour({
     if (state.earthGlobeMode) exitEarthGlobeMode();
     state.selectedId = null;
     updateSelectedUI(null);
+    if (TV_BROWSER) {
+      warmText([...bodyEntries.values()].map(({ data: d }) => [d.emoji, d.name, d.nickname, d.desc, d.fact].join(' ')));
+      warmPrograms(renderer, scene, camera, () => spaceTour.isActive());
+    }
   }
 });
 document.getElementById('btn-space-tour')?.addEventListener('click', () => spaceTour.start());
@@ -5152,6 +5156,7 @@ function tvMainMenu() {
   });
   items.push({ label: '🏠 처음 화면으로', sub: '우주·바다·도시 고르는 화면', run: () => location.assign('/') });
   items.push({ label: '✕ 닫기', run: () => {} });
+  items.push({ label: speedMeter ? '⏱️ 끊김 확인 끄기' : '⏱️ 끊김 확인 켜기', sub: '화면 왼쪽 위에 부드러움 숫자를 보여 줘요', run: () => toggleSpeedMeter() });
   return { title: '📺 TV 메뉴', items };
 }
 installRemote({
@@ -5798,10 +5803,49 @@ function updateGlobePinVisibility() {
   }
 }
 
-function animate() {
+// ⏱️ 끊김 확인: 리모컨 메뉴나 주소의 fps=1 로 켬. 어느 쪽이 벅찬지(계산/화면) TV 에서 바로 볼 수 있게
+let speedMeter = null;
+function toggleSpeedMeter() {
+  if (speedMeter) {
+    speedMeter.el.remove();
+    speedMeter = null;
+    return;
+  }
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:2vw;top:3vh;z-index:9999;padding:8px 14px;border-radius:12px;background:rgba(0,0,0,.72);color:#fff;font:600 20px/1.5 sans-serif;white-space:pre;pointer-events:none';
+  document.documentElement.appendChild(el); // 우주 여행은 body 안의 것을 모두 숨겨서 바깥에 둠
+  speedMeter = { el, gaps: [], works: [], at: 0, last: 0 };
+}
+function tickSpeedMeter(t, work) {
+  const m = speedMeter;
+  if (m.last) m.gaps.push(t - m.last);
+  m.last = t;
+  m.works.push(work);
+  if (t - m.at < 1000 || m.gaps.length < 2) return;
+  m.at = t;
+  const mid = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
+  m.el.textContent = `초당 ${(1000 / (m.gaps.reduce((a, b) => a + b, 0) / m.gaps.length)).toFixed(0)}장${TV_BROWSER ? ` (목표 ${perf.cap})` : ''} · 가장 길게 멈춤 ${Math.max(...m.gaps).toFixed(0)}ms\n계산 ${mid(m.works).toFixed(0)}ms · 그리기 ${renderer.info.render.calls}번 · ${renderer.domElement.width}x${renderer.domElement.height}\n${TV_BROWSER ? '가벼운 모드 켜짐' : '일반 모드'}`;
+  m.gaps = [];
+  m.works = [];
+}
+if (/[?&]fps=1/.test(location.search)) toggleSpeedMeter();
+
+let tvLastT = 0;
+function animate(t) {
   requestAnimationFrame(animate);
-  if (!perf.beginFrame()) return; // 30fps 고정 단계: 이번 프레임은 건너뜀
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const t0 = performance.now();
+  if (!perf.beginFrame(TV_BROWSER ? t : undefined, !state.cityMode && !state.oceanMode)) return; // 이번 프레임은 건너뜀
+  let dt = Math.min(clock.getDelta(), 0.05);
+  if (TV_BROWSER) {
+    // 계산이 시작된 때가 아니라 화면이 바뀌는 박자로 움직여야 고르게 보임
+    dt = t && tvLastT ? Math.min(Math.max(0, t - tvLastT) / 1000, 0.1) : dt;
+    tvLastT = t || 0;
+  }
+  drawFrame(dt);
+  if (TV_BROWSER) perf.endFrame(performance.now() - t0);
+  if (speedMeter && t) tickSpeedMeter(t, performance.now() - t0);
+}
+function drawFrame(dt) {
   planetLook.update(dt);
   if (skyLook?.group) skyLook.group.visible = !state.cityMode;
   if (!state.cityMode) skyLook.update(dt, camera);
@@ -5963,7 +6007,7 @@ function animate() {
   const flat = state.cityMode || state.oceanMode;
   tvFlatView = flat ? tvFlatView + 1 : 0;
   if (tvDetail) {
-    if (flat) tvDetail.update(scene, renderer.domElement.height);
+    if (flat) tvDetail.update(scene, renderer.domElement.height, state.oceanMode ? (isStrained() ? 0.34 : 0.55) : 1);
     if (tvFlatView % 60 === 1 || !flat) tvLazyMatrices();
   }
   if (state.cityMode) {

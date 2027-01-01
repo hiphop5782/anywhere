@@ -2,8 +2,9 @@
 // 태양 → 행성들을 천천히 돌아보며 이름·이야기를 보여 주고, 사이사이에 일식·혜성·탐사선 같은 우주 이벤트를 틀어 줌
 // 실제로 곧 일어나는 일식·월식·유성우가 있으면 그 이벤트를 먼저 보여 주고 날짜를 알려 줌
 import * as THREE from 'three';
-import { isOpenPlace } from './free-access.js?v=359';
-import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=359';
+import { isOpenPlace } from './free-access.js?v=360';
+import { createTourUiToggle, fitOneLine } from './tour-ui.js?v=360';
+import { TV_BROWSER as LITE } from './tv-remote.js?v=360';
 
 // 실제 천문 현상 (세계시 기준 날짜, 하루쯤 차이 날 수 있음)
 const REAL_EVENTS = [
@@ -144,6 +145,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   window.addEventListener('resize', () => {
     if (active && !pending) measureSafe(curLines);
   });
+  let lastCardH = 0;
   function hideCaption() {
     clearTimeout(titleEl._t);
     clearTimeout(cardTimer);
@@ -157,7 +159,8 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     shown = null;
     // 앞 장면 글자가 사라지는 동안(1.4초)은 그대로 두고, 그 뒤에 새 글을 넣어 크기를 잼 (화면엔 안 보임)
     clearTimeout(swapT);
-    swapT = setTimeout(() => {
+    // TV: 카메라가 날아가는 도중에 글자 크기를 재면 멈칫해서, 앞 카드 높이로 어림한 값을 그대로 씀
+    if (!LITE) swapT = setTimeout(() => {
       if (pending && pending.main === main) {
         fillTitle(main, sub);
         measureSafe(lines);
@@ -168,6 +171,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
   }
   function fillTitle(main, sub) {
     if (main == null) return;
+    if (LITE && titleEl.querySelector('strong').textContent === main && titleEl.querySelector('span').textContent === (sub || '')) return; // 이미 재 둔 제목
     titleEl.querySelector('strong').textContent = main;
     fitOneLine(titleEl.querySelector('strong'));
     const subEl = titleEl.querySelector('span');
@@ -189,10 +193,12 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
     const p = cardEl.querySelector('p');
     const keep = p.textContent;
     let cardH = 0;
-    for (const l of lines || []) {
-      p.textContent = l;
-      cardH = Math.max(cardH, cardEl.offsetHeight);
-    }
+    if (LITE && guess) cardH = lines?.length ? lastCardH || H * 0.16 : 0;
+    else
+      for (const l of lines || []) {
+        p.textContent = l;
+        cardH = Math.max(cardH, cardEl.offsetHeight);
+      }
     if (cardEl.classList.contains('show')) p.textContent = keep;
     const cardTop = cardH ? H * 0.93 - cardH : H;
     const gap = H * 0.025; // 글자와 대상 사이 여유
@@ -217,6 +223,7 @@ export function createSpaceTour({ camera, controls, state, bodyEntries, eventsCo
       if (!active || k >= lines.length) return;
       cardEl.querySelector('p').textContent = lines[k++];
       cardEl.classList.add('show');
+      if (LITE) setTimeout(() => (lastCardH = Math.max(lastCardH, cardEl.offsetHeight)), 1200); // 이미 배치가 끝난 뒤라 가벼움
       cardTimer = setTimeout(() => {
         cardEl.classList.remove('show');
         cardTimer = setTimeout(next, 900);
