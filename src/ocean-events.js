@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=358';
+import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=359';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -540,24 +540,42 @@ export function createEventStage(ctx) {
     for (let i = 0; i < extra; i++) out.add(all[Math.floor((i / extra) * all.length)]);
     return [...out];
   }
-  function keepAboveFloor() {
+  // 올려 준 높이(k.up)는 서서히 바뀜: 바위 하나하나에 몸이 튀지 않게. 다음 프레임 계산 전에 releaseLift 로 되돌림
+  function releaseLift() {
     for (const o of group.children) {
       const k = o.userData.keepUp;
-      if (!k || !o.visible) continue;
-      // 1) 몸 둘레 바닥 + 여유
-      const min = floorUnder(o.position.x, o.position.z, k.r) + k.clear;
-      if (o.position.y < min) o.position.y = min;
-      // 2) 몸의 점들이 지형 아래로 들어갔으면 그만큼 올림(물고기 떼처럼 인스턴스인 것은 1만)
-      if (!k.pts) k.pts = bodyPoints(o, k.r >= 3 ? 110 : 0);
-      if (!k.pts.length) continue;
-      o.updateMatrixWorld(true);
-      let lift = 0;
-      for (const { m, i } of k.pts) {
-        v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld);
-        lift = Math.max(lift, ctx.floorY(v.x, v.z) + k.margin - v.y);
-      }
-      if (lift > 0) o.position.y += lift;
+      if (k?.up) o.position.y -= k.up;
     }
+  }
+  function keepAboveFloor(dt) {
+    for (const o of group.children) {
+      const k = o.userData.keepUp;
+      if (!k) continue;
+      if (!o.visible) {
+        k.up = undefined;
+        continue;
+      }
+      const raw = o.position.y;
+      liftBody(o, k);
+      const need = o.position.y - raw;
+      k.up = k.up === undefined ? need : THREE.MathUtils.damp(k.up, need, need > k.up ? 7 : 1.2, dt);
+      o.position.y = raw + k.up;
+    }
+  }
+  function liftBody(o, k) {
+    // 1) 몸 둘레 바닥 + 여유
+    const min = floorUnder(o.position.x, o.position.z, k.r) + k.clear;
+    if (o.position.y < min) o.position.y = min;
+    // 2) 몸의 점들이 지형 아래로 들어갔으면 그만큼 올림(물고기 떼처럼 인스턴스인 것은 1만)
+    if (!k.pts) k.pts = bodyPoints(o, k.r >= 3 ? 110 : 0);
+    if (!k.pts.length) return;
+    o.updateMatrixWorld(true);
+    let lift = 0;
+    for (const { m, i } of k.pts) {
+      v.fromBufferAttribute(m.geometry.attributes.position, i).applyMatrix4(m.matrixWorld);
+      lift = Math.max(lift, ctx.floorY(v.x, v.z) + k.margin - v.y);
+    }
+    if (lift > 0) o.position.y += lift;
   }
   // 사건이 끝나 장면에서 뺀 것은 GPU 메모리(지오메트리·재질·질감)까지 비움.
   // 그냥 빼기만 하면 전시 모드로 몇 시간 틀어 두는 동안 사건마다 쌓여 TV 같은 기기가 멈춤
@@ -706,10 +724,12 @@ export function createEventStage(ctx) {
     return { kind: 'bubblenet', t: 0, focus: c.clone(), center: c, ball, whales, deep, away, said: 0, songT: 2, done: false };
   }
 
-  function placeWhale(w, x, y, z, e, dt) {
+  function placeWhale(w, x, y, z, e, dt, up) {
     const g = w.group;
     // 고래는 길이 약 10m: 몸 둘레 5m까지 재고, 몸을 세우면(솟구칠 때) 꼬리가 내려가는 만큼 더 띄움
-    y = Math.max(y, floorUnder(x, z, 5) + 2.2 + Math.abs(Math.sin(g.rotation.x)) * 3.5);
+    const low = floorUnder(x, z, 5) + 2.2 + Math.abs(Math.sin(g.rotation.x)) * 3.5;
+    w.low = w.low === undefined ? low : THREE.MathUtils.damp(w.low, low, 1.5, dt); // 바닥이 울퉁불퉁해도 몸이 떨리지 않게 천천히 맞춤
+    y = Math.max(y, w.low);
     const dx = x - g.position.x;
     const dy = y - g.position.y;
     const dz = z - g.position.z;
@@ -718,10 +738,9 @@ export function createEventStage(ctx) {
     if (horiz < 1.5 && horiz + Math.abs(dy) > 1e-4) {
       // (처음 나타나며 자리를 옮긴 프레임은 헤엄친 방향이 아니라서 뺌)
       const yawGoal = Math.atan2(-dx, -dz);
-      const pitchGoal = Math.atan2(dy, Math.max(horiz, 1e-4));
-      const k = 1 - Math.exp(-3 * dt);
+      const pitchGoal = Math.atan2(dy, Math.max(horiz, 0.02));
       if (horiz > 1e-3) turnTo(g, yawGoal, 0.9, dt);
-      g.rotation.x += (THREE.MathUtils.clamp(pitchGoal, -1.45, 1.45) - g.rotation.x) * k;
+      nodTo(g, up ?? THREE.MathUtils.clamp(pitchGoal, -1.2, 1.2), 0.9, dt);
     }
   }
 
@@ -775,10 +794,6 @@ export function createEventStage(ctx) {
         x = c.x + Math.cos(w.la) * 2.4;
         z = c.z + Math.sin(w.la) * 2.4;
         y = THREE.MathUtils.lerp(e.deep, 1.2, k);
-        if (!w.lunged && k > 0.05) {
-          w.lunged = true;
-          w.group.rotation.x = 0.9;
-        }
       } else {
         // 다시 가라앉아 흩어져 감
         const k = smooth(T, 31.5, 44);
@@ -790,9 +805,8 @@ export function createEventStage(ctx) {
         y = THREE.MathUtils.lerp(1.2, e.deep, Math.min(1, k * 2.2));
       }
       w.group.visible = true;
-      placeWhale(w, x, y, z, e, dt);
-      if (T >= 27.6 && T < 31.5) w.group.rotation.x = THREE.MathUtils.lerp(w.group.rotation.x, 1.25, 1 - Math.exp(-4 * dt));
-      w.group.rotation.z = T >= 6 && T < 24 ? -0.35 : 0; // 돌 때 몸을 기울임
+      placeWhale(w, x, y, z, e, dt, T >= 27 && T < 31.5 ? 1.25 : undefined); // 솟구칠 땐 몸을 세움
+      w.group.rotation.z = THREE.MathUtils.damp(w.group.rotation.z, T >= 6 && T < 24 ? -0.35 : 0, 1.5, dt); // 돌 때 몸을 기울임
       w.animate(t + w.i * 3);
     }
     // 고래 노래 (사냥 신호)
@@ -891,7 +905,7 @@ export function createEventStage(ctx) {
       o.rotation.y = goal; // 처음 나타날 땐 바로 그쪽을 봄
       return;
     }
-    u.turn = THREE.MathUtils.damp(u.turn, THREE.MathUtils.clamp(wrap(goal - o.rotation.y) * 3, -max, max), 9, dt);
+    u.turn = THREE.MathUtils.damp(u.turn, THREE.MathUtils.clamp(wrap(goal - o.rotation.y) * 3, -max, max), 6, dt);
     o.rotation.y += u.turn * dt;
   }
   // 속도를 want 로 바꾸되 앞을 보고 헤엄치며 크게 돌아감 (뒤로 가거나 제자리에서 휙 돌지 않게)
@@ -902,18 +916,28 @@ export function createEventStage(ctx) {
     if (w > 0.03) {
       turnTo(o, Math.atan2(-want.x, -want.z), max, dt);
       left = wrap(Math.atan2(-want.x, -want.z) - o.rotation.y);
+    } else if (o.userData.turn) {
+      o.userData.turn = THREE.MathUtils.damp(o.userData.turn, 0, 6, dt); // 멈출 때도 돌던 몸이 서서히 멈춤
+      o.rotation.y += o.userData.turn * dt;
     }
     const s = THREE.MathUtils.lerp(Math.hypot(vel.x, vel.z), w * (0.25 + 0.75 * Math.max(0, Math.cos(left))), k);
     vel.set(-Math.sin(o.rotation.y) * s, vel.y + (want.y - vel.y) * k, -Math.cos(o.rotation.y) * s);
     o.rotation.x += (THREE.MathUtils.clamp(Math.atan2(vel.y, Math.max(s, 0.25)), -0.9, 0.9) - o.rotation.x) * (1 - Math.exp(-3 * dt));
   }
 
-  function orient(o, vx, vy, vz, dt, rate = 4) {
+  function orient(o, vx, vy, vz, dt, rate = 4, tilt = 1.5) {
     const horiz = Math.hypot(vx, vz);
     if (horiz + Math.abs(vy) < 1e-4) return;
-    const k = 1 - Math.exp(-rate * dt);
     if (horiz > 0.03) turnTo(o, Math.atan2(-vx, -vz), 0.2 + rate * 0.22, dt); // 거의 멈췄을 땐 보던 쪽을 그대로 봄
-    o.rotation.x += (THREE.MathUtils.clamp(Math.atan2(vy, Math.max(horiz, 1e-4)), -1.5, 1.5) - o.rotation.x) * k;
+    // 고개도 서서히 들고 서서히 숙임 (휙 꺾이지 않게)
+    const goal = THREE.MathUtils.clamp(Math.atan2(vy, Math.max(horiz, 0.1)), -tilt, tilt);
+    if (o.userData.nod === undefined) o.rotation.x = goal;
+    nodTo(o, goal, 0.3 + rate * 0.35, dt);
+  }
+  function nodTo(o, goal, max, dt) {
+    const u = o.userData;
+    u.nod = THREE.MathUtils.damp(u.nod || 0, THREE.MathUtils.clamp((goal - o.rotation.x) * 3, -max, max), 8, dt);
+    o.rotation.x += u.nod * dt;
   }
 
   function startBait(center, viewer, siteId) {
@@ -1053,12 +1077,13 @@ export function createEventStage(ctx) {
       p.y = Math.max(p.y, ctx.floorY(p.x, p.z) + 1);
       p.y = Math.min(p.y, -0.6);
       h.anim?.animate(t);
-      h.obj.rotation.z = h.mode === 'circle' ? -h.dir * 0.4 : 0;
+      h.obj.rotation.z = THREE.MathUtils.damp(h.obj.rotation.z, h.mode === 'circle' ? -h.dir * 0.4 : 0, 2.5, dt);
     }
     // 전갱이 떼(몰디브): 큰 무리로 떼 둘레를 돌다 한 번씩 훑고 지나감
     if (e.extra) {
       e.extraA += dt * 0.5;
-      const rr = e.R + 6 - 4 * Math.max(0, Math.sin(T * 0.4)) * (hunting ? 1 : 0);
+      e.sweep = THREE.MathUtils.damp(e.sweep || 0, hunting ? 1 : 0, 1, dt);
+      const rr = e.R + 6 - 4 * Math.max(0, Math.sin(T * 0.4)) * e.sweep;
       const tx = c.x + Math.cos(e.extraA) * rr;
       const tz = c.z + Math.sin(e.extraA) * rr;
       const ep = e.extra.group.position;
@@ -1229,7 +1254,7 @@ export function createEventStage(ctx) {
       const f = cleanerFish();
       f.position.set(pos.x + rand(-1, 1), st.top + rand(0, 0.5), pos.z + rand(-1, 1));
       group.add(f);
-      st.cleaners.push({ f, goal: f.position.clone(), timer: rand(0, 1), vel: new THREE.Vector3(), local: new THREE.Vector3(), onClient: false });
+      st.cleaners.push({ f, goal: f.position.clone(), timer: rand(0, 1), ph: rand(0, 6.28), vel: new THREE.Vector3(), local: new THREE.Vector3(), onClient: false });
     }
     return st;
   }
@@ -1249,7 +1274,7 @@ export function createEventStage(ctx) {
       if (c.onClient && client) {
         c.goal.copy(c.local).applyMatrix4(client.obj.matrixWorld);
         // 몸에 닿을 듯 가까이 붙어서 콕콕 쪼기
-        c.goal.x += Math.sin(t * 21 + c.timer * 9) * 0.04;
+        c.goal.x += Math.sin(t * 7 + c.ph) * 0.05;
       }
       const p = c.f.position;
       v.copy(c.goal).sub(p);
@@ -1258,7 +1283,7 @@ export function createEventStage(ctx) {
       if (dl > 0.001) v.multiplyScalar(dl < 0.08 ? 0 : Math.min(sp, dl * 1.5) / dl);
       swimVel(c.f, c.vel, v, 5, 1.2, dt);
       p.addScaledVector(c.vel, dt);
-      c.f.rotation.z = Math.sin(t * 14 + c.timer) * 0.15;
+      c.f.rotation.z = Math.sin(t * 7 + c.ph) * 0.12;
     }
   }
   function startClean(viewer) {
@@ -1681,7 +1706,7 @@ export function createEventStage(ctx) {
       o.rotation.x += (0.15 - o.rotation.x) * (1 - Math.exp(-3 * dt));
     } else if (seg === 1) {
       // 자맥질: 상체를 숙이고 다리를 하늘로 세우며 거꾸로 들어감
-      o.rotation.x += (-1.45 - o.rotation.x) * (1 - Math.exp(-4 * dt));
+      nodTo(o, -1.45, 2, dt);
     } else if (sp > 0.05) orient(o, e.vel.x, e.vel.y, e.vel.z, dt, 3);
     o.rotation.z = Math.sin(t * 1.3) * 0.05;
     // 팔: 내려갈 땐 앞으로 쭉, 물 위에선 옆으로 젓기, 바닥에선 오른팔로 빗창질
@@ -2049,7 +2074,7 @@ export function createEventStage(ctx) {
       const x = c.x + Math.cos(a) * r;
       const z = c.z + Math.sin(a) * r;
       // 몇 초마다 한 마리씩: 돌고래는 뛰어오르고, 수달은 잠수하고, 하마는 숨 쉬러 올라감
-      const hop = cfg.hopK && p.hops ? smooth(Math.sin(T * cfg.hopK + (cfg.syncHop ? 0 : p.ph + p.i * 0.9)), 0.55, 1) * (1 - leave) : 0;
+      const hop = cfg.hopK && p.hops ? smooth(Math.sin(T * cfg.hopK + (cfg.syncHop ? 0 : p.ph + p.i * 0.9)), cfg.lane === 'mid' ? 0 : 0.55, 1) * (1 - leave) : 0;
       const ground = ctx.floorY(x, z);
       let y;
       if (cfg.lane === 'mid') y = THREE.MathUtils.lerp(c.y + p.dy + Math.sin(T * 0.7 + p.i) * (cfg.bob ?? 0.4), cfg.top, hop) - leave * 3;
@@ -2077,7 +2102,7 @@ export function createEventStage(ctx) {
       p.vel.subVectors(v, p.prev).divideScalar(Math.max(dt, 1e-4));
       p.prev.copy(v);
       // 하마는 고개를 크게 숙였다 들지 않게 위아래 기울기를 줄임
-      orient(o, p.vel.x, cfg.lane === 'floor' ? p.vel.y * 0.25 : p.vel.y, p.vel.z, dt, 3);
+      orient(o, p.vel.x, cfg.lane === 'floor' ? p.vel.y * 0.25 : p.vel.y, p.vel.z, dt, 3, cfg.lane === 'mid' && cfg.top < 0 ? 0.7 : 1.2);
       p.m.animate(t * (cfg.lane === 'floor' ? 1 : 1.4) + p.i * 1.3);
       const up = o.position.y > (cfg.lane === 'mid' ? Math.min(0, cfg.top - 0.25) : -0.5); // 숨 쉬러 올라오면 수면에 거품
       if (up !== p.up) {
@@ -2153,8 +2178,9 @@ export function createEventStage(ctx) {
       if (ev?.kind !== 'cleaning') updateStation(dt, t, null);
       if (!ev) return null;
       const updates = { lava: updateLava, baitball: updateBait, bubblenet: updateNet, cleaning: updateClean, mantacyclone: updateCyclone, spawning: updateSpawning, hatchlings: updateHatch, jellybloom: updateJelly, haenyeo: updateHaenyeo, otterlunch: updateOtter, penguinrush: updatePenguins, hammerschool: updateHammers, dolphinpod: updatePod, botopod: updatePod, otterfamily: updatePod, hippowalk: updatePod, squidparade: updatePod, humpcalf: updatePod, leopardsharks: updatePod, manateecalf: updatePod, tilapiamouth: updatePod };
+      releaseLift();
       const going = updates[ev.kind](ev, dt, t);
-      keepAboveFloor();
+      keepAboveFloor(dt);
       if (!going) {
         const done = ev;
         ev = null;

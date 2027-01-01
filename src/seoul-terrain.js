@@ -3,16 +3,16 @@
 // 좌표는 청크와 같음: 모델 로컬 x=동쪽, y=해발-37m, z=-북쪽.
 // 조명·안개·톤매핑은 청크와 같은 MeshStandardMaterial 을 그대로 써서 경계에서 밝기가 튀지 않게 함.
 // 청크 가장자리 450m 안쪽은 높이와 땅색을 청크 땅에 맞춰 서서히 이어 붙임(이음새 다듬기).
-import { TV_BROWSER } from './tv-remote.js?v=358';
-import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=358';
+import { TV_BROWSER } from './tv-remote.js?v=359';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=359';
 import * as THREE from 'three';
-import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=358';
-import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=358';
-import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=358';
-import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=358';
-import { addRoadDetail } from './seoul-road-detail.js?v=358';
-import { addChunkInfill } from './seoul-infill.js?v=358';
-import { createBackdropCity } from './seoul-backdrop-city.js?v=358';
+import { buildLotteTower, hideOldLotteTower } from './lotte-tower.js?v=359';
+import { applyLandmarkOverlay, setLandmarkOverlayNight } from './landmark-overlays.js?v=359';
+import { retoneCityGround, greenFromCover } from './seoul-ground-tone.js?v=359';
+import { dedupeHanBridges } from './seoul-bridge-dedupe.js?v=359';
+import { addRoadDetail } from './seoul-road-detail.js?v=359';
+import { addChunkInfill } from './seoul-infill.js?v=359';
+import { createBackdropCity } from './seoul-backdrop-city.js?v=359';
 
 const BASE = './src/assets/terrain/';
 const VERTEX_STEP = 3; // 높이 격자 3칸(90m)마다 꼭짓점
@@ -312,11 +312,11 @@ export function createSeoulBackdrop() {
   }
 
   async function load(gen) {
-    meta = await (await fetch(`${BASE}seoul-terrain.json?v=358`)).json();
+    meta = await (await fetch(`${BASE}seoul-terrain.json?v=359`)).json();
     if (gen !== loadGen) return;
     const [hBmp, cBmp] = await Promise.all([
-      loadBitmap(`${BASE}seoul-height.png?v=358`),
-      loadBitmap(`${BASE}seoul-cover.png?v=358`)
+      loadBitmap(`${BASE}seoul-height.png?v=359`),
+      loadBitmap(`${BASE}seoul-cover.png?v=359`)
     ]);
     if (gen !== loadGen) {
       hBmp.close?.();

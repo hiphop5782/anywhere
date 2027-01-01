@@ -1,20 +1,20 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=358';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=358';
-import { isOpenPlace } from './free-access.js?v=358';
-import { createReefLife } from './ocean-life.js?v=358';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=358';
-import * as DECOR from './ocean-decor.js?v=358';
-import { createOceanAudio } from './ocean-audio.js?v=358';
-import { LITE } from './ocean-textures.js?v=358';
-import { updateLiteCaustic, fitShapes, dropShapes } from './tv-lite.js?v=358';
-import { createBehavior } from './ocean-behavior.js?v=358';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=358';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=358';
-import { fitOneLine } from './tour-ui.js?v=358';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=358';
-import { createOceanDex } from './ocean-dex.js?v=358';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=359';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=359';
+import { isOpenPlace } from './free-access.js?v=359';
+import { createReefLife } from './ocean-life.js?v=359';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=359';
+import * as DECOR from './ocean-decor.js?v=359';
+import { createOceanAudio } from './ocean-audio.js?v=359';
+import { LITE } from './ocean-textures.js?v=359';
+import { updateLiteCaustic, fitShapes, dropShapes } from './tv-lite.js?v=359';
+import { createBehavior } from './ocean-behavior.js?v=359';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=359';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=359';
+import { fitOneLine } from './tour-ui.js?v=359';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=359';
+import { createOceanDex } from './ocean-dex.js?v=359';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -3007,6 +3007,11 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const m = c.mission;
     if (!m || behavior.step(c, dt)) return m;
     c.mission = null;
+    // 끝나는 그 한 프레임도 멈칫하지 않고 이어 감
+    const v = m.speed * (m.brake ?? 1) * dt;
+    m.heading += m.turn * dt;
+    m.x -= Math.sin(m.heading) * v;
+    m.z -= Math.cos(m.heading) * v;
     c.px = m.x;
     c.pz = m.z;
     c.heading = m.heading;
@@ -3087,6 +3092,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const goal = THREE.MathUtils.clamp(curve * c.foot * 1.6, -0.9, 0.9) * stiff;
       m.bend.value = THREE.MathUtils.damp(m.bend.value, goal, 3, dt);
     }
+  }
+
+  // 앞의 바위 언덕 높이를 고르게: 오를 땐 빨리, 내려갈 땐 천천히 따라감 (돌 하나하나에 출렁이지 않게)
+  function overHill(c, crest, dt) {
+    if (c.crest === undefined || c.y === null) c.crest = crest;
+    else c.crest = THREE.MathUtils.damp(c.crest, crest, crest > c.crest ? 6 : 0.7, dt);
+    return c.crest;
   }
 
   // 숨 쉬러 오르내리는 빠르기(m/s): 급하지 않게
@@ -3191,6 +3203,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           const fz = -Math.cos(g.rotation.y) * Math.max(0.5, pl.speed);
           let crest = low;
           for (const s of [1.2, 2.6, 4.2]) crest = Math.max(crest, groundUnder(x + fx * s, z + fz * s, c.foot) + c.below + 0.2);
+          crest = overHill(c, crest, frameDt);
           hill = Math.min(crest, top) - c.y;
           want = Math.max(want, crest);
         }
@@ -3201,21 +3214,30 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           const v = m.speed;
           let crest = -Infinity;
           for (const s of [0.4, 1, 1.8]) crest = Math.max(crest, groundUnder(x + fx * (v * s + 0.3), z + fz * (v * s + 0.3), c.foot) + c.below + 0.2);
+          crest = overHill(c, crest, frameDt);
           want = Math.max(want, crest);
           m.brake = c.y === null ? 1 : THREE.MathUtils.clamp(1 - (crest - c.y - 0.1) / 1.2, 0.04, 1);
         }
         want = THREE.MathUtils.clamp(want, low, Math.max(top, low));
         const prevY = c.y;
-        if (c.y !== null && m) {
-          // 오르내리는 빠르기도 헤엄치는 빠르기만큼만
-          const v = Math.max(1.6, m.speed * 0.9) * frameDt;
-          want = THREE.MathUtils.clamp(THREE.MathUtils.damp(c.y, want, 2.4, frameDt), c.y - v, c.y + v);
-          c.y = Math.max(low, want);
-        } else if (c.y === null) c.y = want;
-        else {
-          const v = Math.max(c.mode === 'breathe' ? breatheClimb(pl) : Math.max(0.8, pl.speed), hill * 0.7) * frameDt;
-          c.vy = THREE.MathUtils.damp(c.vy || 0, THREE.MathUtils.clamp(THREE.MathUtils.damp(c.y, want, hill > 0 ? 3 : 1.2, frameDt) - c.y, -v, v), 3, frameDt);
-          c.y = Math.max(low, c.y + c.vy);
+        if (c.y === null) {
+          c.y = want;
+          c.vy = 0;
+        } else if (sits || walk) {
+          c.vy = 0;
+          const v = Math.max(0.8, pl.speed || 0) * frameDt;
+          c.y += THREE.MathUtils.clamp(THREE.MathUtils.damp(c.y, want, walk ? 5 : 3, frameDt) - c.y, -v, v);
+          if (sits) c.y = Math.max(low, c.y);
+        } else {
+          // 오르내리는 빠르기도 헤엄치는 빠르기만큼만, 서서히 붙고 서서히 줄어듦 (울퉁불퉁한 바위 위에서 몸이 떨리지 않게)
+          const v = m ? Math.max(1.6, m.speed * 0.9) : Math.max(c.mode === 'breathe' ? breatheClimb(pl) : Math.max(0.8, pl.speed), hill * 0.7);
+          c.vy = THREE.MathUtils.damp(c.vy, THREE.MathUtils.clamp((want - c.y) * (m || hill > 0 ? 1.8 : 1.2), -v, v), 5, frameDt);
+          c.y += c.vy * frameDt;
+          if (c.y < low) {
+            // 미처 못 피한 바위: 튀어 오르지 않고 밀려 올라감
+            c.vy = Math.max(c.vy, Math.min(2.5, (low - c.y) * 4));
+            c.y = Math.max(low - 0.5, c.y);
+          }
         }
         // 움직인 방향을 보고, 오르내리면 고개를 들거나 숙이고, 돌 때는 살짝 기울임
         const vx = (x - g.position.x) / Math.max(frameDt, 1e-3);
@@ -3227,7 +3249,13 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         c.yawV = yawRate;
         g.rotation.y = m ? m.heading : c.heading;
         const flat = c.mode === 'crawl' || walk;
-        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, sits ? seat[1] : flat ? 0 : m?.pitch !== undefined ? m.pitch : THREE.MathUtils.clamp(Math.atan2(vy, Math.max(vh, 0.05)), -0.45, 0.45), 3, frameDt);
+        if (sits || flat) g.rotation.x = THREE.MathUtils.damp(g.rotation.x, sits ? seat[1] : 0, 3, frameDt);
+        else {
+          // 고개도 서서히 들고 서서히 숙임
+          const nod = m?.pitch ?? THREE.MathUtils.clamp(Math.atan2(c.vy, Math.max(m ? m.speed : c.spd, 0.3)), -0.45, 0.45);
+          c.nodV = THREE.MathUtils.damp(c.nodV || 0, THREE.MathUtils.clamp((nod - g.rotation.x) * 2.5, -0.8, 0.8), 6, frameDt);
+          g.rotation.x += c.nodV * frameDt;
+        }
         g.rotation.z = THREE.MathUtils.damp(g.rotation.z, sits ? seat[2] : flat ? 0 : THREE.MathUtils.clamp(yawRate * 0.25, -0.35, 0.35), 3, frameDt);
         g.position.set(x, c.y, z);
         swimMotion(c, prevY === null ? 0 : Math.hypot(vh, vy), yawRate, frameDt);
