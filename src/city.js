@@ -1,30 +1,30 @@
-import { TV_BROWSER } from './tv-remote.js?v=362';
+import { TV_BROWSER } from './tv-remote.js?v=363';
 import * as THREE from 'three';
-import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=362';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=362';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=363';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=363';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=362'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=362';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=362';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=362';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=362';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=362';
-import { retoneCityGround } from './seoul-ground-tone.js?v=362';
-import { addRoadDetail } from './seoul-road-detail.js?v=362';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=362';
-import { fadeTo } from './city-spot-fade.js?v=362';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=362';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=362';
-import { addChunkInfill } from './seoul-infill.js?v=362';
-import { tidyStreets } from './road-tidy.js?v=362';
-import { settleBuildings } from './city-blocks.js?v=362';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=362';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=362';
-import { createCityWeatherSystem } from './city-weather.js?v=362';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=363'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=363';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=363';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=363';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=363';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=363';
+import { retoneCityGround } from './seoul-ground-tone.js?v=363';
+import { addRoadDetail } from './seoul-road-detail.js?v=363';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=363';
+import { fadeTo } from './city-spot-fade.js?v=363';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=363';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=363';
+import { addChunkInfill } from './seoul-infill.js?v=363';
+import { tidyStreets } from './road-tidy.js?v=363';
+import { settleBuildings } from './city-blocks.js?v=363';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=363';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=363';
+import { createCityWeatherSystem } from './city-weather.js?v=363';
 import {
   WAVE_REAL_SIZE_M,
   WAVE_CITY_FAST_SPOTS,
@@ -34,7 +34,7 @@ import {
   WAVE_TIGHT_CABLE_IDS,
   WAVE_STYLE_MAP,
   WAVE_CAMERA_PRESETS
-} from './data/wave-cities.js?v=362';
+} from './data/wave-cities.js?v=363';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -595,6 +595,22 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let droneSpeedScale = 1;
   let animTime = 0;
   let lastMoveSyncTime = -10;
+  let fpActive = false;
+  let fpTargetId = 'walk';
+  let fpWalkHeld = false;
+  const fpWalkPos = new THREE.Vector3();
+  let fpFeetY = 0;
+  let fpSavedOrbit = null;
+  let fpPrevAnchorPos = null;
+  let fpPrevAnchorYaw = null;
+  let fpAnchorBlendPos = null;
+  let fpAnchorBlendT = 1;
+  const FP_LOOK_DIST = 0.08;
+  const fpTmpVecA = new THREE.Vector3();
+  const fpTmpVecB = new THREE.Vector3();
+  const fpTmpVecC = new THREE.Vector3();
+  const fpTmpBox = new THREE.Box3();
+  const fpAssetMetaCache = new WeakMap();
   let londonWheel = null;
   let cosmoWheel = null;
   let torchFlame = null;
@@ -3170,8 +3186,155 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
     const applyNightMode = (isNight) => applyNightBlend(isNight ? 1 : 0);
 
+    const pickSpreadByRoute = (arr, keyFn, maxItems) => {
+      const candidates = [];
+      const seenRoute = new Set();
+      const sorted = arr
+        .map((item, idx) => ({ item, idx, len: item.route?.totalLen || 0 }))
+        .sort((a, b) => b.len - a.len);
+      for (const entry of sorted) {
+        const rk = keyFn ? keyFn(entry.item, entry.idx) : entry.item.route;
+        if (seenRoute.has(rk)) continue;
+        seenRoute.add(rk);
+        candidates.push(entry.idx);
+        if (candidates.length >= maxItems) break;
+      }
+      if (candidates.length === 0 && arr.length > 0) candidates.push(0);
+      return candidates;
+    };
+
+    const getRideInventory = () => {
+      const sedanIndices = [];
+      const busIndices = [];
+      const seenSedRoute = new Set();
+      const seenBusRoute = new Set();
+      const vehByLen = vehicles
+        .map((v, idx) => ({ v, idx, len: v.route?.totalLen || 0 }))
+        .sort((a, b) => b.len - a.len);
+      for (const entry of vehByLen) {
+        if (entry.v.isBus) {
+          if (busIndices.length < 3 && !seenBusRoute.has(entry.v.route)) {
+            seenBusRoute.add(entry.v.route);
+            busIndices.push(entry.idx);
+          }
+        } else if (sedanIndices.length < 3 && !seenSedRoute.has(entry.v.route)) {
+          seenSedRoute.add(entry.v.route);
+          sedanIndices.push(entry.idx);
+        }
+      }
+      const trainIndices = pickSpreadByRoute(parsedTrains, (tr) => tr.route, 5);
+      const cruiseIndices = pickSpreadByRoute(cruises, (c) => c.route, 2);
+      const waterbusIndices = pickSpreadByRoute(waterbuses, (w) => w.route, 2);
+      return {
+        sedans: sedanIndices,
+        buses: busIndices,
+        trains: trainIndices.map((idx) => ({ idx, speed: parsedTrains[idx]?.speed || 26 })),
+        cruises: cruiseIndices,
+        waterbuses: waterbusIndices
+      };
+    };
+
+    const getRoadSamplePoints = () => {
+      const out = [];
+      const k = group.scale.x || 1;
+      const gx = group.position.x;
+      const gy = group.position.y;
+      const gz = group.position.z;
+      const sorted = [...parsedRoutes].sort((a, b) => b.totalLen - a.totalLen).slice(0, 12);
+      for (const route of sorted) {
+        for (const frac of [0.22, 0.5, 0.78]) {
+          const p = sampleRouteAt(route, route.totalLen * frac);
+          out.push({ x: p.x * k + gx, y: p.y * k + gy, z: p.z * k + gz, yaw: p.yaw });
+        }
+      }
+      return out;
+    };
+
+    const sampleRidePose = (kind, idx, t) => {
+      const k = group.scale.x || 1;
+      const gx = group.position.x;
+      const gy = group.position.y;
+      const gz = group.position.z;
+      if (kind === 'sedan' || kind === 'bus') {
+        const v = vehicles[idx];
+        if (!v) return null;
+        const pose = sampleRouteAt(v.route, v.offset + t * v.speed);
+        const cosPitch = Math.cos(pose.pitch);
+        const fx = Math.sin(pose.yaw) * cosPitch;
+        const fy = -Math.sin(pose.pitch);
+        const fz = Math.cos(pose.yaw) * cosPitch;
+        const fwdLocal = v.isBus ? 4.76 : 1.05;
+        const eyeLocalY = v.isBus ? 2.58 : 1.38;
+        return {
+          x: (pose.x + fx * fwdLocal) * k + gx,
+          y: (pose.y + fy * fwdLocal + eyeLocalY) * k + gy,
+          z: (pose.z + fz * fwdLocal) * k + gz,
+          yaw: pose.yaw,
+          jumpAllowed: false
+        };
+      }
+      if (kind === 'train') {
+        const tr = parsedTrains[idx];
+        if (!tr) return null;
+        const DWELL_SEC = 2.5;
+        const legTime = tr.travelLen / tr.speed;
+        const halfPeriod = legTime + DWELL_SEC;
+        const fullPeriod = halfPeriod * 2.0;
+        const initPhase = (tr.initOffset / tr.speed) % fullPeriod;
+        const cycle = (((t + initPhase) % fullPeriod) + fullPeriod) % fullPeriod;
+        const reverse = cycle >= halfPeriod;
+        const localT = reverse ? cycle - halfPeriod : cycle;
+        const rawMove = localT <= legTime ? localT * tr.speed : tr.travelLen;
+        const baseDist = reverse ? (tr.travelLen - rawMove) : rawMove;
+        const leadCarIdx = reverse ? 0 : tr.cars - 1;
+        const leadPose = sampleRouteAt(tr.route, baseDist + leadCarIdx * CAR_SPACING);
+        const leadYaw = reverse ? leadPose.yaw + Math.PI : leadPose.yaw;
+        const fx = Math.sin(leadYaw);
+        const fz = Math.cos(leadYaw);
+        return {
+          x: (leadPose.x + fx * 8.95) * k + gx,
+          y: (leadPose.y + 2.58) * k + gy,
+          z: (leadPose.z + fz * 8.95) * k + gz,
+          yaw: leadYaw,
+          jumpAllowed: true
+        };
+      }
+      if (kind === 'cruise' || kind === 'waterbus') {
+        const list = kind === 'cruise' ? cruises : waterbuses;
+        const b = list[idx];
+        if (!b) return null;
+        const BOAT_DWELL = 4.0;
+        const route = b.route;
+        const legT = route.totalLen / b.speed;
+        const halfP = legT + BOAT_DWELL;
+        const fullP = halfP * 2.0;
+        const ph = b.initOffset / b.speed;
+        const cyc = (((t + ph) % fullP) + fullP) % fullP;
+        const rev = cyc >= halfP;
+        const loc = rev ? cyc - halfP : cyc;
+        const rawD = loc <= legT ? loc * b.speed : route.totalLen;
+        const dist = rev ? (route.totalLen - rawD) : rawD;
+        const pose = sampleRouteAt(route, dist);
+        const heading = rev ? pose.yaw + Math.PI : pose.yaw;
+        const heave = Math.sin(t * 1.5 + b.phase) * 0.14;
+        const fx = Math.sin(heading);
+        const fz = Math.cos(heading);
+        const fwdLocal = kind === 'cruise' ? 25.6 : 10.2;
+        const eyeLocalY = (kind === 'cruise' ? 5.2 : 2.86) + heave;
+        return {
+          x: (pose.x + fx * fwdLocal) * k + gx,
+          y: (pose.y + eyeLocalY) * k + gy,
+          z: (pose.z + fz * fwdLocal) * k + gz,
+          yaw: heading,
+          startPitch: kind === 'cruise' ? Math.PI * 0.502 : Math.PI * 0.495,
+          jumpAllowed: true
+        };
+      }
+      return null;
+    };
+
     updateVehicles(0);
-    return { group, updateVehicles, applyNightMode, applyNightBlend };
+    return { group, updateVehicles, applyNightMode, applyNightBlend, getRideInventory, getRoadSamplePoints, sampleRidePose };
   }
 
   function sampleCablePath(t, outVec) {
@@ -3422,6 +3585,612 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     }
     return maxY > -Infinity ? maxY : -50;
+  }
+
+  function getWalkableGroundInfo(x, z, probeRadius = 0.6) {
+    const cache = ensureObstacleCache();
+    if (!cache || cache.length === 0) return { groundY: -50, bldgY: -50, isWater: false };
+    const pad = Math.max(0, probeRadius);
+    const offsets = pad > 0.4 ? [[0, 0], [pad, 0], [-pad, 0], [0, pad], [0, -pad]] : [[0, 0]];
+    let groundY = -Infinity;
+    let groundIsWater = false;
+    let bldgY = -Infinity;
+    let bldgIsBridge = false;
+    for (let i = 0; i < cache.length; i++) {
+      const e = cache[i];
+      const b = e.box;
+      if (x < b.min.x - pad || x > b.max.x + pad || z < b.min.z - pad || z > b.max.z + pad) continue;
+      const grid = getOrBuildMeshHeightGrid(e);
+      const { minX, minZ, invCell, cols, rows, data } = grid;
+      const nm = e.mesh?.name || '';
+      const meshWater = /Water|River|Sea|Ocean|Canal|Lagoon|Harbor/i.test(nm) && !/Road|Bridge|Trail|Park|Plaza|Sidewalk/i.test(nm);
+      const isWalkDeck = /Terrain|Ground|Water|Road|Roads|Sidewalk|Trail|Trails|Parking|Park|Plaza|Rail|Bridge|Apron/i.test(nm) && !/Line|Mark|Canop|Trunk|Tree|Pole|Lamp/i.test(nm);
+      const isWallObst = e.isBuilding && !isWalkDeck && !/TreeCanop|TreeTrunk|RoadLine|CenterLine|ParkingLine|StopLine|Mark|CappadociaBalloon|CableCar/i.test(nm);
+      for (let o = 0; o < offsets.length; o++) {
+        const ix = Math.floor((x + offsets[o][0] - minX) * invCell);
+        const iz = Math.floor((z + offsets[o][1] - minZ) * invCell);
+        if (ix >= 0 && ix < cols && iz >= 0 && iz < rows) {
+          const val = data[iz * cols + ix];
+          if (val <= -1e5) continue;
+          if (isWallObst) {
+            if (val > bldgY) {
+              bldgY = val;
+              bldgIsBridge = false;
+            }
+          } else if (isWalkDeck || !e.isBuilding) {
+            if (val > groundY) {
+              groundY = val;
+              groundIsWater = meshWater;
+            }
+          }
+        }
+      }
+    }
+    const gY = groundY > -Infinity ? groundY : -50;
+    const blY = bldgY > -Infinity ? bldgY : -50;
+    const bridgeDeck = bldgIsBridge && blY > gY + 0.35 && blY <= gY + 28;
+    return {
+      groundY: gY,
+      bldgY: blY,
+      isWater: groundIsWater && !bridgeDeck
+    };
+  }
+
+  function isWalkSpotClear(x, z, checkSlope = true) {
+    const info = getWalkableGroundInfo(x, z, 1.1);
+    if (info.groundY <= -45 || info.isWater || info.bldgY > info.groundY + 1.4) return null;
+    if (checkSlope) {
+      let minY = info.groundY;
+      let maxY = info.groundY;
+      const probes = [[2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]];
+      for (let i = 0; i < probes.length; i++) {
+        const nb = getWalkableGroundInfo(x + probes[i][0], z + probes[i][1], 0.7);
+        if (nb.groundY <= -45 || nb.isWater || nb.bldgY > nb.groundY + 1.4) return null;
+        if (nb.groundY < minY) minY = nb.groundY;
+        if (nb.groundY > maxY) maxY = nb.groundY;
+      }
+      if (maxY - minY > 1.45) return null;
+    }
+    return info.groundY;
+  }
+
+  function collectTrafficSystems() {
+    const out = [];
+    if (seoulTraffic) out.push(seoulTraffic);
+    for (const tf of extraTraffics) out.push(tf);
+    return out;
+  }
+
+  function findSafeWalkSpawn(focusX, focusZ) {
+    const samples = [];
+    for (const tf of collectTrafficSystems()) {
+      for (const s of (tf.getRoadSamplePoints?.() || [])) samples.push(s);
+    }
+    if (samples.length > 0) {
+      samples.sort((a, b) => Math.hypot(a.x - focusX, a.z - focusZ) - Math.hypot(b.x - focusX, b.z - focusZ));
+    }
+
+    const pickRoadSample = (maxDist) => {
+      for (const s of samples) {
+        if (Math.hypot(s.x - focusX, s.z - focusZ) > maxDist) break;
+        const rightX = Math.cos(s.yaw);
+        const rightZ = -Math.sin(s.yaw);
+        for (const side of [2.6, -2.6, 0]) {
+          const cx = s.x + rightX * side;
+          const cz = s.z + rightZ * side;
+          const gy = isWalkSpotClear(cx, cz, true);
+          if (gy != null) return { x: cx, y: gy, z: cz, yaw: s.yaw };
+        }
+      }
+      return null;
+    };
+
+    const preferStreetRoad = (!activeSpotId || camera.position.y > 140) && samples.length > 0;
+    if (preferStreetRoad) {
+      const roadHit = pickRoadSample(750);
+      if (roadHit) return roadHit;
+    }
+
+    const directY = isWalkSpotClear(focusX, focusZ, true);
+    if (directY != null) return { x: focusX, y: directY, z: focusZ, yaw: null };
+
+    if (!preferStreetRoad && samples.length > 0) {
+      const roadHit = pickRoadSample(950);
+      if (roadHit) return roadHit;
+    }
+
+    const rings = [10, 20, 34, 52, 76, 108, 150, 210, 290, 390];
+    for (const checkSlope of [true, false]) {
+      for (const r of rings) {
+        for (let a = 0; a < 12; a++) {
+          const ang = (a / 12) * Math.PI * 2;
+          const cx = focusX + Math.cos(ang) * r;
+          const cz = focusZ + Math.sin(ang) * r;
+          const gy = isWalkSpotClear(cx, cz, checkSlope);
+          if (gy != null) return { x: cx, y: gy, z: cz, yaw: null };
+        }
+      }
+    }
+
+    if (samples.length > 0) {
+      const s = samples[0];
+      const gy = getSurfaceHeightAt(s.x, s.z, 0.5, false);
+      return { x: s.x, y: gy > -45 ? gy : s.y, z: s.z, yaw: s.yaw };
+    }
+    const fallbackY = getSurfaceHeightAt(focusX, focusZ, 0.8, false);
+    return { x: focusX, y: fallbackY > -45 ? fallbackY : 0, z: focusZ, yaw: null };
+  }
+
+  function getLocalGeometryBounds(obj) {
+    let cached = fpAssetMetaCache.get(obj);
+    if (cached) return cached;
+    fpTmpBox.makeEmpty();
+    if (obj.geometry) {
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      if (obj.geometry.boundingBox) fpTmpBox.copy(obj.geometry.boundingBox);
+    } else {
+      const prevRx = obj.rotation.x;
+      const prevRy = obj.rotation.y;
+      const prevRz = obj.rotation.z;
+      obj.rotation.set(0, 0, 0);
+      obj.updateMatrixWorld(true);
+      const invMat = obj.matrixWorld.clone().invert();
+      obj.traverse((ch) => {
+        if (!ch.isMesh || !ch.geometry) return;
+        if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+        if (!ch.geometry.boundingBox) return;
+        const cBox = ch.geometry.boundingBox.clone();
+        cBox.applyMatrix4(ch.matrixWorld).applyMatrix4(invMat);
+        fpTmpBox.union(cBox);
+      });
+      obj.rotation.set(prevRx, prevRy, prevRz);
+      obj.updateMatrixWorld(true);
+    }
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    fpTmpBox.getSize(size);
+    fpTmpBox.getCenter(center);
+    cached = { min: fpTmpBox.min.clone(), max: fpTmpBox.max.clone(), size, center };
+    fpAssetMetaCache.set(obj, cached);
+    return cached;
+  }
+
+  function getFirstPersonTargets() {
+    const raw = [{ id: 'walk', kind: 'walk', mode: 'walk' }];
+    if (cableCars.length > 0 && cableWaypoints) {
+      const half = Math.ceil(cableCars.length / 2);
+      raw.push({ id: 'cablecar-0', kind: 'cablecar', mode: 'cablecar', index: 0 });
+      if (cableCars.length > 1 && half < cableCars.length) {
+        raw.push({ id: 'cablecar-1', kind: 'cablecar', mode: 'cablecar', index: half });
+      }
+    }
+    if (cappadociaBalloons.length > 0) {
+      const n = cappadociaBalloons.length;
+      const picks = [...new Set([0, Math.floor(n / 3), Math.floor((2 * n) / 3)].filter((i) => i < n))];
+      picks.forEach((bi, k) => {
+        raw.push({ id: `balloon-${k}`, kind: 'balloon', mode: 'balloon', index: bi });
+      });
+    }
+    if (polarIcebreaker) {
+      raw.push({ id: 'icebreaker-0', kind: 'icebreaker', mode: 'icebreaker', index: 0 });
+    }
+    if (londonWheel || cosmoWheel) {
+      raw.push({ id: 'wheel-0', kind: 'wheel', mode: 'wheel', index: 0 });
+    }
+
+    const vehMode = currentLandmarkId === 'bo-uyuni-salar'
+      ? 'jeep'
+      : currentLandmarkId === 'aq-king-sejong'
+        ? 'rover'
+        : 'sedan';
+    const systems = collectTrafficSystems();
+    systems.forEach((tf, tfIdx) => {
+      const inv = tf.getRideInventory?.();
+      if (!inv) return;
+      inv.trains.forEach((trInfo, k) => {
+        const mode = trInfo.speed <= 18.5 && currentLandmarkId !== 'seoul-tower' ? 'tram' : 'train';
+        raw.push({ id: `train-${tfIdx}-${k}`, kind: 'train', mode, tfIdx, index: trInfo.idx });
+      });
+      inv.buses.forEach((bi, k) => {
+        raw.push({ id: `bus-${tfIdx}-${k}`, kind: 'bus', mode: 'bus', tfIdx, index: bi });
+      });
+      inv.cruises.forEach((ci, k) => {
+        raw.push({ id: `cruise-${tfIdx}-${k}`, kind: 'cruise', mode: 'cruise', tfIdx, index: ci });
+      });
+      inv.waterbuses.forEach((wi, k) => {
+        raw.push({ id: `waterbus-${tfIdx}-${k}`, kind: 'waterbus', mode: 'waterbus', tfIdx, index: wi });
+      });
+      inv.sedans.forEach((si, k) => {
+        raw.push({ id: `sedan-${tfIdx}-${k}`, kind: 'sedan', mode: vehMode, tfIdx, index: si });
+      });
+    });
+
+    const modeCounts = new Map();
+    for (const t of raw) modeCounts.set(t.mode, (modeCounts.get(t.mode) || 0) + 1);
+    const modeCursor = new Map();
+    return raw.map((t) => {
+      const modeIndex = modeCursor.get(t.mode) || 0;
+      modeCursor.set(t.mode, modeIndex + 1);
+      return { ...t, modeIndex, countInMode: modeCounts.get(t.mode) || 1 };
+    });
+  }
+
+  function sampleFirstPersonTargetPose(target) {
+    if (!target) return null;
+    if (target.kind === 'walk') {
+      return { x: fpWalkPos.x, y: fpFeetY + 1.85, z: fpWalkPos.z, yaw: null, jumpAllowed: false };
+    }
+    if (target.kind === 'cablecar') {
+      const car = cableCars[target.index];
+      if (!car || !car.parent || !cableWaypoints) return null;
+      const half = Math.ceil(cableCars.length / 2);
+      const isReturn = target.index >= half;
+      const laneIdx = isReturn ? target.index - half : target.index;
+      const laneCount = isReturn ? cableCars.length - half : half;
+      const basePhase = (animTime / 45.0) % 1.0;
+      const edgeT = (currentLandmarkId === 'kr-yeosu-expo' || WAVE_TIGHT_CABLE_IDS.has(currentLandmarkId)) ? 0.003 : 0.02;
+      const spanT = 1.0 - 2.0 * edgeT;
+      const u = (basePhase + laneIdx / Math.max(1, laneCount)) % 1.0;
+      const curT = isReturn ? (1.0 - edgeT) - u * spanT : edgeT + u * spanT;
+      const stepDelta = isReturn ? -0.008 : 0.008;
+      sampleCablePath(THREE.MathUtils.clamp(curT - stepDelta, 0, 1), fpTmpVecA);
+      sampleCablePath(THREE.MathUtils.clamp(curT + stepDelta, 0, 1), fpTmpVecB);
+      car.parent.localToWorld(fpTmpVecA);
+      car.parent.localToWorld(fpTmpVecB);
+      const dx = fpTmpVecB.x - fpTmpVecA.x;
+      const dz = fpTmpVecB.z - fpTmpVecA.z;
+      const hLen = Math.hypot(dx, dz) || 1;
+      const fx = dx / hLen;
+      const fz = dz / hLen;
+      car.updateMatrixWorld(true);
+      fpTmpBox.setFromObject(car);
+      car.getWorldPosition(fpTmpVecC);
+      const yOff = (fpTmpBox.min.y - fpTmpVecC.y) + (fpTmpBox.max.y - fpTmpBox.min.y) * 0.36;
+      const frontR = Math.max(fpTmpBox.max.x - fpTmpBox.min.x, fpTmpBox.max.z - fpTmpBox.min.z) * 0.58;
+      return {
+        x: fpTmpVecC.x + fx * frontR,
+        y: fpTmpVecC.y + yOff,
+        z: fpTmpVecC.z + fz * frontR,
+        yaw: Math.atan2(fx, fz),
+        jumpAllowed: true
+      };
+    }
+    if (target.kind === 'balloon') {
+      const b = cappadociaBalloons[target.index];
+      if (!b || !b.obj) return null;
+      const meta = getLocalGeometryBounds(b.obj);
+      b.obj.updateMatrixWorld(true);
+      fpTmpVecA.set(meta.size.x * 0.115, meta.min.y + meta.size.y * 0.155, 0);
+      b.obj.localToWorld(fpTmpVecA);
+      b.obj.getWorldPosition(fpTmpVecB);
+      const dx = fpTmpVecA.x - fpTmpVecB.x;
+      const dz = fpTmpVecA.z - fpTmpVecB.z;
+      const yaw = Math.hypot(dx, dz) > 0.01 ? Math.atan2(dx, dz) : 0;
+      return { x: fpTmpVecA.x, y: fpTmpVecA.y, z: fpTmpVecA.z, yaw, startPitch: Math.PI * 0.535, jumpAllowed: false };
+    }
+    if (target.kind === 'icebreaker' && polarIcebreaker) {
+      const meta = getLocalGeometryBounds(polarIcebreaker);
+      polarIcebreaker.updateMatrixWorld(true);
+      fpTmpVecA.set(meta.min.x + meta.size.x * 0.655, meta.min.y + meta.size.y * 0.788, 0);
+      polarIcebreaker.localToWorld(fpTmpVecA);
+      fpTmpVecB.set(meta.min.x + meta.size.x * 0.85, meta.min.y + meta.size.y * 0.788, 0);
+      polarIcebreaker.localToWorld(fpTmpVecB);
+      const dx = fpTmpVecB.x - fpTmpVecA.x;
+      const dz = fpTmpVecB.z - fpTmpVecA.z;
+      return {
+        x: fpTmpVecA.x,
+        y: fpTmpVecA.y,
+        z: fpTmpVecA.z,
+        yaw: Math.hypot(dx, dz) > 0.01 ? Math.atan2(dx, dz) : 0,
+        startPitch: Math.PI * 0.545,
+        jumpAllowed: false
+      };
+    }
+    if (target.kind === 'wheel' && (londonWheel || cosmoWheel)) {
+      const wheel = londonWheel || cosmoWheel;
+      const meta = getLocalGeometryBounds(wheel);
+      wheel.updateMatrixWorld(true);
+      const rad = Math.max(meta.size.x, meta.size.y, meta.size.z) * 0.44;
+      if (londonWheel) {
+        fpTmpVecA.set(meta.center.x, meta.center.y + rad, meta.max.z + Math.max(meta.size.z * 0.14, 0.35));
+      } else {
+        fpTmpVecA.set(meta.max.x + Math.max(meta.size.x * 0.14, 0.35), meta.center.y + rad, meta.center.z);
+      }
+      wheel.localToWorld(fpTmpVecA);
+      return { x: fpTmpVecA.x, y: fpTmpVecA.y, z: fpTmpVecA.z, yaw: null, jumpAllowed: false };
+    }
+    const sys = collectTrafficSystems()[target.tfIdx];
+    return sys?.sampleRidePose?.(target.kind, target.index, animTime) || null;
+  }
+
+  function applyFirstPersonLookDirection(eyePos, yaw, pitchAngle = Math.PI * 0.485) {
+    const sinPhi = Math.sin(pitchAngle);
+    const cosPhi = Math.cos(pitchAngle);
+    const lookX = Math.sin(yaw) * sinPhi;
+    const lookY = cosPhi;
+    const lookZ = Math.cos(yaw) * sinPhi;
+    controls.target.copy(eyePos);
+    camera.position.set(
+      eyePos.x - lookX * FP_LOOK_DIST,
+      eyePos.y - lookY * FP_LOOK_DIST,
+      eyePos.z - lookZ * FP_LOOK_DIST
+    );
+  }
+
+  function exitFirstPersonInternal(restoreView = false) {
+    if (!fpActive) return;
+    fpActive = false;
+    fpWalkHeld = false;
+    fpPrevAnchorPos = null;
+    fpPrevAnchorYaw = null;
+    fpAnchorBlendPos = null;
+    fpAnchorBlendT = 1;
+    if (fpSavedOrbit) {
+      controls.minDistance = fpSavedOrbit.minDistance;
+      controls.maxDistance = fpSavedOrbit.maxDistance;
+      controls.minPolarAngle = fpSavedOrbit.minPolarAngle;
+      controls.maxPolarAngle = fpSavedOrbit.maxPolarAngle;
+      controls.rotateSpeed = fpSavedOrbit.rotateSpeed;
+      controls.zoomSpeed = fpSavedOrbit.zoomSpeed;
+      controls.enablePan = fpSavedOrbit.enablePan;
+      if (Math.abs(camera.fov - fpSavedOrbit.fov) > 0.1) {
+        camera.fov = fpSavedOrbit.fov;
+        camera.updateProjectionMatrix();
+      }
+      fpSavedOrbit = null;
+    }
+    if (restoreView) {
+      camera.getWorldDirection(fpTmpVecA);
+      fpTmpVecA.y = 0;
+      if (fpTmpVecA.lengthSq() < 1e-5) fpTmpVecA.set(0, 0, -1);
+      fpTmpVecA.normalize();
+      const basePos = controls.target.clone();
+      const safeGround = getSurfaceHeightAt(basePos.x, basePos.z, 1.0, false);
+      const tgtY = Math.max(basePos.y, safeGround > -40 ? safeGround + 1.5 : 0);
+      controls.target.set(basePos.x + fpTmpVecA.x * 16, tgtY, basePos.z + fpTmpVecA.z * 16);
+      camera.position.set(basePos.x - fpTmpVecA.x * 26, tgtY + 24, basePos.z - fpTmpVecA.z * 26);
+      const prevDamp = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update();
+      controls.enableDamping = prevDamp;
+      syncCameraVisuals();
+    }
+    window.dispatchEvent(new CustomEvent('solar:firstperson-change', { detail: { active: false, targetId: null } }));
+  }
+
+  function setFirstPersonMode(arg = 'walk', opts = {}) {
+    if (!active) return false;
+    if (!arg || arg === 'off') {
+      exitFirstPersonInternal(opts.restoreView !== false);
+      return false;
+    }
+    activeGlide = null;
+    const targets = getFirstPersonTargets();
+    const resolved =
+      targets.find((t) => t.id === arg) ||
+      targets.find((t) => t.mode === arg) ||
+      targets[0];
+    if (!fpSavedOrbit) {
+      fpSavedOrbit = {
+        minDistance: controls.minDistance,
+        maxDistance: controls.maxDistance,
+        minPolarAngle: controls.minPolarAngle,
+        maxPolarAngle: controls.maxPolarAngle,
+        rotateSpeed: controls.rotateSpeed,
+        zoomSpeed: controls.zoomSpeed,
+        enablePan: controls.enablePan,
+        fov: camera.fov
+      };
+    }
+
+    const oldTgtX = controls.target.x;
+    const oldTgtY = controls.target.y;
+    const oldTgtZ = controls.target.z;
+    const camYawWas = Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z);
+
+    fpActive = true;
+    fpTargetId = resolved.id;
+    fpWalkHeld = false;
+    fpPrevAnchorPos = null;
+    fpPrevAnchorYaw = null;
+    fpAnchorBlendPos = null;
+    fpAnchorBlendT = 1;
+
+    controls.enabled = true;
+    controls.enablePan = false;
+    controls.minDistance = FP_LOOK_DIST;
+    controls.maxDistance = FP_LOOK_DIST;
+    controls.minPolarAngle = Math.PI * 0.14;
+    controls.maxPolarAngle = Math.PI * 0.86;
+    controls.rotateSpeed = -0.52;
+    if (Math.abs(camera.fov - 60) > 0.2) {
+      camera.fov = 60;
+      camera.updateProjectionMatrix();
+    }
+
+    if (resolved.kind === 'walk') {
+      const spawn = findSafeWalkSpawn(oldTgtX, oldTgtZ);
+      fpWalkPos.set(spawn.x, spawn.y, spawn.z);
+      fpFeetY = spawn.y;
+      const dxT = oldTgtX - spawn.x;
+      const dzT = oldTgtZ - spawn.z;
+      const distT = Math.hypot(dxT, dzT);
+      const lookYaw = distT > 12 && distT < 650
+        ? Math.atan2(dxT, dzT)
+        : (spawn.yaw != null ? spawn.yaw : camYawWas);
+      const upTilt = distT > 12 && oldTgtY > spawn.y + 8
+        ? Math.max(Math.PI * 0.34, Math.PI * 0.5 - Math.atan2(Math.min(oldTgtY - (spawn.y + 1.85), distT * 0.45), distT))
+        : Math.PI * 0.485;
+      fpTmpVecC.set(spawn.x, spawn.y + 1.85, spawn.z);
+      applyFirstPersonLookDirection(fpTmpVecC, lookYaw, upTilt);
+    } else {
+      const pose = sampleFirstPersonTargetPose(resolved);
+      if (pose) {
+        fpTmpVecC.set(pose.x, pose.y, pose.z);
+        const startYaw = pose.yaw != null ? pose.yaw : Math.atan2(-pose.x, -pose.z);
+        applyFirstPersonLookDirection(fpTmpVecC, startYaw, pose.startPitch ?? Math.PI * 0.49);
+        fpPrevAnchorPos = fpTmpVecC.clone();
+        fpPrevAnchorYaw = pose.yaw;
+      } else {
+        fpTargetId = 'walk';
+        const spawn = findSafeWalkSpawn(oldTgtX, oldTgtZ);
+        fpWalkPos.set(spawn.x, spawn.y, spawn.z);
+        fpFeetY = spawn.y;
+        fpTmpVecC.set(spawn.x, spawn.y + 1.85, spawn.z);
+        applyFirstPersonLookDirection(fpTmpVecC, camYawWas, Math.PI * 0.49);
+      }
+    }
+
+    const prevDamp = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = prevDamp;
+    syncCameraVisuals();
+    window.dispatchEvent(new CustomEvent('solar:firstperson-change', { detail: { active: true, targetId: fpTargetId } }));
+    window.dispatchEvent(new Event('solar:state-flush'));
+    return fpTargetId;
+  }
+
+  function cycleFirstPersonTarget(delta = 1, sameModeOnly = true) {
+    if (!active) return null;
+    const targets = getFirstPersonTargets();
+    if (targets.length === 0) return null;
+    const cur = targets.find((t) => t.id === fpTargetId) || targets[0];
+    const pool = sameModeOnly ? targets.filter((t) => t.mode === cur.mode) : targets;
+    const idx = pool.findIndex((t) => t.id === cur.id);
+    const next = pool[(Math.max(0, idx) + delta + pool.length) % pool.length];
+    return next ? setFirstPersonMode(next.id) : null;
+  }
+
+  function resetFirstPersonLook() {
+    if (!active || !fpActive) return;
+    const targets = getFirstPersonTargets();
+    const cur = targets.find((t) => t.id === fpTargetId);
+    if (!cur) return;
+    const pose = sampleFirstPersonTargetPose(cur);
+    if (!pose) return;
+    fpTmpVecC.set(pose.x, pose.y, pose.z);
+    const yaw = pose.yaw != null
+      ? pose.yaw
+      : Math.atan2(controls.target.x - camera.position.x, controls.target.z - camera.position.z);
+    applyFirstPersonLookDirection(fpTmpVecC, yaw, pose.startPitch ?? Math.PI * 0.49);
+    const prevDamp = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = prevDamp;
+    syncCameraVisuals();
+  }
+
+  function refreshFirstPersonTargets() {
+    if (!active) return;
+    window.dispatchEvent(new CustomEvent('solar:firstperson-targets', { detail: { targets: getFirstPersonTargets() } }));
+  }
+
+  function stepFirstPersonUpdate(dt) {
+    const targets = getFirstPersonTargets();
+    const cur = targets.find((t) => t.id === fpTargetId) || targets[0];
+    if (!cur) return;
+
+    if (cur.kind === 'walk') {
+      const fwd =
+        (fpWalkHeld || keysHeld.has('KeyW') || keysHeld.has('ArrowUp') ? 1 : 0) -
+        (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') ? 1 : 0);
+      const strafe =
+        (keysHeld.has('KeyD') || keysHeld.has('ArrowRight') ? 1 : 0) -
+        (keysHeld.has('KeyA') || keysHeld.has('ArrowLeft') ? 1 : 0);
+      const turbo = keysHeld.has('ShiftLeft') || keysHeld.has('ShiftRight');
+
+      if (fwd !== 0 || strafe !== 0) {
+        const wSpeed = 11.5 * droneSpeedScale * (turbo ? 2.4 : 1.0);
+        camera.getWorldDirection(tempForward);
+        tempForward.y = 0;
+        if (tempForward.lengthSq() < 1e-6) tempForward.set(0, 0, -1);
+        tempForward.normalize();
+        tempRight.crossVectors(tempForward, fpTmpVecA.set(0, 1, 0)).normalize();
+        tempMove.set(0, 0, 0).addScaledVector(tempForward, fwd).addScaledVector(tempRight, strafe).normalize().multiplyScalar(wSpeed * dt);
+
+        const canStepTo = (tx, tz) => {
+          const info = getWalkableGroundInfo(tx, tz, 0.95);
+          if (info.isWater && info.bldgY <= info.groundY + 0.35) return false;
+          if (info.bldgY > fpFeetY + 1.55) return false;
+          if (info.groundY > fpFeetY + 3.6) return false;
+          return true;
+        };
+
+        if (!canStepTo(fpWalkPos.x + tempMove.x, fpWalkPos.z + tempMove.z)) {
+          const okX = tempMove.x !== 0 && canStepTo(fpWalkPos.x + tempMove.x, fpWalkPos.z);
+          const okZ = tempMove.z !== 0 && canStepTo(fpWalkPos.x, fpWalkPos.z + tempMove.z);
+          if (okX && !okZ) tempMove.z = 0;
+          else if (okZ && !okX) tempMove.x = 0;
+          else if (!okX && !okZ) tempMove.set(0, 0, 0);
+        }
+        if (Math.hypot(fpWalkPos.x + tempMove.x, fpWalkPos.z + tempMove.z) <= 35000) {
+          fpWalkPos.x += tempMove.x;
+          fpWalkPos.z += tempMove.z;
+        }
+      }
+
+      const gInfo = getWalkableGroundInfo(fpWalkPos.x, fpWalkPos.z, 0.65);
+      const targetFeet = gInfo.bldgY > gInfo.groundY + 0.35 && gInfo.bldgY <= fpFeetY + 1.65
+        ? gInfo.bldgY
+        : (gInfo.groundY > -45 ? gInfo.groundY : fpFeetY);
+      fpFeetY += (targetFeet - fpFeetY) * Math.min(1, 14 * dt);
+
+      fpTmpVecA.subVectors(camera.position, controls.target);
+      if (fpTmpVecA.lengthSq() < 1e-8) fpTmpVecA.set(0, 0, FP_LOOK_DIST);
+      fpTmpVecA.setLength(FP_LOOK_DIST);
+      controls.target.set(fpWalkPos.x, fpFeetY + 1.85, fpWalkPos.z);
+      camera.position.copy(controls.target).add(fpTmpVecA);
+    } else {
+      const pose = sampleFirstPersonTargetPose(cur);
+      if (pose) {
+        fpTmpVecB.set(pose.x, pose.y, pose.z);
+        fpTmpVecA.subVectors(camera.position, controls.target);
+        if (fpTmpVecA.lengthSq() < 1e-8) fpTmpVecA.set(0, 0, FP_LOOK_DIST);
+        fpTmpVecA.setLength(FP_LOOK_DIST);
+
+        if (fpPrevAnchorPos) {
+          const jumpDist = fpTmpVecB.distanceTo(fpPrevAnchorPos);
+          if (pose.jumpAllowed && jumpDist > 12) {
+            fpAnchorBlendPos = fpPrevAnchorPos.clone();
+            fpAnchorBlendT = 0;
+          }
+        }
+        if (fpPrevAnchorYaw != null && pose.yaw != null) {
+          const dYaw = Math.atan2(Math.sin(pose.yaw - fpPrevAnchorYaw), Math.cos(pose.yaw - fpPrevAnchorYaw));
+          if (Math.abs(dYaw) < 1.25) {
+            const c = Math.cos(dYaw);
+            const s = Math.sin(dYaw);
+            const nx = fpTmpVecA.x * c + fpTmpVecA.z * s;
+            const nz = -fpTmpVecA.x * s + fpTmpVecA.z * c;
+            fpTmpVecA.x = nx;
+            fpTmpVecA.z = nz;
+          } else if (pose.jumpAllowed) {
+            const sinP = Math.sin(Math.PI * 0.49);
+            const cosP = Math.cos(Math.PI * 0.49);
+            fpTmpVecA.set(-Math.sin(pose.yaw) * sinP, -cosP, -Math.cos(pose.yaw) * sinP).multiplyScalar(FP_LOOK_DIST);
+          }
+        }
+        if (fpAnchorBlendPos && fpAnchorBlendT < 1) {
+          fpAnchorBlendT = Math.min(1, fpAnchorBlendT + dt / 0.55);
+          const s = fpAnchorBlendT * fpAnchorBlendT * (3 - 2 * fpAnchorBlendT);
+          controls.target.lerpVectors(fpAnchorBlendPos, fpTmpVecB, s);
+          if (fpAnchorBlendT >= 1) fpAnchorBlendPos = null;
+        } else {
+          controls.target.copy(fpTmpVecB);
+        }
+        camera.position.copy(controls.target).add(fpTmpVecA);
+        fpPrevAnchorPos = fpTmpVecB.clone();
+        fpPrevAnchorYaw = pose.yaw;
+      }
+    }
+
+    controls.update();
+    syncCameraVisuals();
+    if (animTime - lastMoveSyncTime > 0.25) {
+      lastMoveSyncTime = animTime;
+      window.dispatchEvent(new Event('solar:state-flush'));
+    }
   }
 
   function sampleFlightClearance(fromVec, toVec, steps = 36, clearance = 22) {
@@ -5332,6 +6101,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         });
         extraTraffics.push(tf);
         if (tf.applyNightBlend) tf.applyNightBlend(nightBlend);
+        refreshFirstPersonTargets();
       }
     }, 340);
   }
@@ -5343,7 +6113,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=362`,
+      `./src/assets/models/${id}.glb?v=363`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -5410,6 +6180,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             if (!active || seq !== loadSeq || seoulRefModel !== model) return;
             seoulTraffic = buildSeoulStreetlightsAndTraffic(model, data);
             applyTimeLightingToLandmark(nightBlend);
+            refreshFirstPersonTargets();
           }).catch((err) => console.warn('[city] seoul traffic', err));
           setTimeout(() => {
             if (!active || seq !== loadSeq) return;
@@ -5417,7 +6188,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=362', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=363', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5438,7 +6209,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=362', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=363', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5546,7 +6317,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=362`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=363`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5601,6 +6372,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             cableSideOffset.set(1.4, 0, 0);
           }
         }
+        refreshFirstPersonTargets();
       }),
       undefined,
       () => {
@@ -5861,7 +6633,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=362`,
+        `./src/assets/models/${chunk.id}.glb?v=363`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -5975,6 +6747,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   // 랜드마크 하나 보다가 도시 전체 모습(처음 들어왔을 때 자리)으로 날아서 돌아감
   function glideToOverview() {
     if (!active) return;
+    exitFirstPersonInternal(false);
     const p0 = camera.position.clone();
     const t0 = controls.target.clone();
     applyOverviewCamera();
@@ -6043,9 +6816,11 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function syncCityCameraFrustum() {
     if (!active) return;
     const dist = camera.position.distanceTo(controls.target);
-    const desiredNear = currentLandmarkId === 'seoul-tower'
-      ? THREE.MathUtils.clamp(Math.max(dist * 0.008, (camera.position.y - 350) * 0.015), 0.22, 18.0)
-      : currentLandmarkId === 'rio-christ' ? THREE.MathUtils.clamp(dist * 0.012, 0.4, 14.0) : 0.4;
+    const desiredNear = fpActive
+      ? 0.22
+      : currentLandmarkId === 'seoul-tower'
+        ? THREE.MathUtils.clamp(Math.max(dist * 0.008, (camera.position.y - 350) * 0.015), 0.22, 18.0)
+        : currentLandmarkId === 'rio-christ' ? THREE.MathUtils.clamp(dist * 0.012, 0.4, 14.0) : 0.4;
     if (Math.abs(camera.near - desiredNear) / Math.max(0.05, camera.near) > 0.1) {
       camera.near = desiredNear;
       camera.updateProjectionMatrix();
@@ -6081,6 +6856,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function teleportToSpot(spot) {
     if (!active || !spot) return;
+    exitFirstPersonInternal(false);
     activeGlide = null;
     activeSpotId = spot.id || null;
     prefetchSpot(spot);
@@ -6103,6 +6879,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function glideToSpot(spot, customDurationSec = null) {
     if (!active || !spot) return;
+    exitFirstPersonInternal(false);
     activeSpotId = spot.id || null;
     prefetchSpot(spot);
     const p = resolveSpotPose(spot);
@@ -6149,6 +6926,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     ensureCityEnvMap();
     if (cityEnvTex) scene.environment = cityEnvTex;
     active = true;
+    exitFirstPersonInternal(false);
     activeGlide = null;
     disposeUyuniMirror();
     invalidateObstacleCache();
@@ -6214,6 +6992,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
 
   function exit() {
     if (!active) return;
+    exitFirstPersonInternal(false);
     active = false;
     activeGlide = null;
     disposeUyuniMirror();
@@ -6381,6 +7160,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       }
     }
 
+    if (fpActive) {
+      stepFirstPersonUpdate(dt);
+      return;
+    }
     const fwd =
       (keysHeld.has('KeyW') || keysHeld.has('ArrowUp') ? 1 : 0) -
       (keysHeld.has('KeyS') || keysHeld.has('ArrowDown') ? 1 : 0);
@@ -6601,6 +7384,19 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     setWeatherOverride: (mode) => cityWeather.setOverride(mode),
     getWeatherOverride: () => cityWeather.getOverride(),
     getWeatherState: (locale = 'ko') => cityWeather.getLocalizedState(locale),
-    refreshLiveWeather: () => cityWeather.refreshLiveWeather()
+    refreshLiveWeather: () => cityWeather.refreshLiveWeather(),
+    getFirstPersonTargets,
+    setFirstPersonMode,
+    cycleFirstPersonTarget,
+    resetFirstPersonLook,
+    setFirstPersonWalkInput: (down) => {
+      fpWalkHeld = !!down;
+    },
+    isFirstPerson: () => fpActive,
+    getFirstPersonState: () => {
+      const targets = getFirstPersonTargets();
+      const target = targets.find((t) => t.id === fpTargetId) || targets[0] || null;
+      return { active: fpActive, targetId: fpTargetId, target, targets };
+    }
   };
 }

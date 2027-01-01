@@ -1,7 +1,7 @@
 // 명소 순회 모드 다국어(i18n) 데이터 및 문구 헬퍼
 // - 추후 ?lang=en 등 언어 전환 확장 대비: 도시 대제목/소제목, 명소 지명/한줄 설명, UI 문자열 분리
 
-import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=362';
+import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=363';
 
 export const DEFAULT_TOUR_LOCALE = 'ko';
 
@@ -27,6 +27,14 @@ export function setTourLocale(next) {
   const valid = TOUR_I18N[next] ? next : DEFAULT_TOUR_LOCALE;
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, valid);
+  } catch (_) {}
+  try {
+    if (typeof history !== 'undefined' && typeof location !== 'undefined') {
+      const u = new URL(location.href);
+      if (valid === DEFAULT_TOUR_LOCALE) u.searchParams.delete('lang');
+      else u.searchParams.set('lang', valid);
+      history.replaceState(null, '', u);
+    }
   } catch (_) {}
   try {
     window.dispatchEvent(new CustomEvent('solar:locale-change', { detail: { locale: valid } }));
@@ -87,6 +95,32 @@ export const TOUR_I18N = {
       hudCopied: '✅ 복사됨!',
       hudMenu: '☰ 메뉴',
       hudCollapse: '▾ 접기',
+      fpBtn: '🚶 1인칭',
+      fpBtnTitle: '거리 도보 산책 및 차량·열차·선박·케이블카 1인칭 시점 체험',
+      fpModes: {
+        walk: '🚶 도보 산책',
+        sedan: '🚕 드라이브',
+        jeep: '🚙 사막 4x4',
+        rover: '🚜 설상차',
+        bus: '🚌 시내버스',
+        train: '🚆 열차',
+        tram: '🚋 트램',
+        cruise: '⛴️ 유람선',
+        waterbus: '🚤 수상버스',
+        cablecar: '🚡 케이블카',
+        balloon: '🎈 열기구',
+        icebreaker: '🚢 아라온호',
+        wheel: '🎡 대관람차'
+      },
+      fpPrevTitle: '이전 차량·코스 타기',
+      fpNextTitle: '다음 차량·코스 타기',
+      fpFrontBtn: '🧭 정면',
+      fpFrontTitle: '진행 방향 정면 보기',
+      fpWalkStepBtn: '▲ 걷기',
+      fpWalkStepTitle: '누르고 있으면 앞으로 걸어가요 (WASD / 방향키도 가능)',
+      fpExitBtn: '✕ 나가기',
+      fpWalkHint: '드래그로 360° 둘러보기 · WASD/방향키 또는 [▲ 걷기]로 산책 · Shift 빠르게',
+      fpRideHint: '드래그로 360° 주변 감상 · [◀/▶] 다른 노선 전환 · [🧭 정면] 진행 방향',
       tod: {
         day: '☀️ 낮',
         dusk: '🌇 해질녘',
@@ -385,6 +419,32 @@ export const TOUR_I18N = {
       hudCopied: '✅ Copied!',
       hudMenu: '☰ Menu',
       hudCollapse: '▾ Hide',
+      fpBtn: '🚶 1st Person',
+      fpBtnTitle: 'Street-level walk & 1st-person vehicle, train, boat & cable car rides',
+      fpModes: {
+        walk: '🚶 Walk',
+        sedan: '🚕 Drive',
+        jeep: '🚙 Desert 4x4',
+        rover: '🚜 Snow Rover',
+        bus: '🚌 City Bus',
+        train: '🚆 Train',
+        tram: '🚋 Tram',
+        cruise: '⛴️ Cruise',
+        waterbus: '🚤 Waterbus',
+        cablecar: '🚡 Cable Car',
+        balloon: '🎈 Balloon',
+        icebreaker: '🚢 RV Araon',
+        wheel: '🎡 Ferris Wheel'
+      },
+      fpPrevTitle: 'Previous vehicle / route',
+      fpNextTitle: 'Next vehicle / route',
+      fpFrontBtn: '🧭 Front',
+      fpFrontTitle: 'Look straight ahead',
+      fpWalkStepBtn: '▲ Walk',
+      fpWalkStepTitle: 'Hold to walk forward (or use WASD / Arrows)',
+      fpExitBtn: '✕ Exit',
+      fpWalkHint: 'Drag to look 360° · Walk with WASD / Arrows or [▲ Walk] · Shift to sprint',
+      fpRideHint: 'Drag to look 360° around your ride · [◀/▶] switch vehicle · [🧭 Front] look forward',
       tod: {
         day: '☀️ Day',
         dusk: '🌇 Dusk',
@@ -672,6 +732,32 @@ export const TOUR_I18N = {
       hudCopied: '✅ コピー済',
       hudMenu: '☰ メニュー',
       hudCollapse: '▾ 閉じる',
+      fpBtn: '🚶 一人称',
+      fpBtnTitle: '街歩きや車・列車・船・ロープウェイの一人称視点体験',
+      fpModes: {
+        walk: '🚶 街歩き',
+        sedan: '🚕 ドライブ',
+        jeep: '🚙 砂漠4x4',
+        rover: '🚜 雪上車',
+        bus: '🚌 路線バス',
+        train: '🚆 列車',
+        tram: '🚋 トラム',
+        cruise: '⛴️ 遊覧船',
+        waterbus: '🚤 水上バス',
+        cablecar: '🚡 ロープウェイ',
+        balloon: '🎈 熱気球',
+        icebreaker: '🚢 砕氷船',
+        wheel: '🎡 観覧車'
+      },
+      fpPrevTitle: '前の車両・ルートへ',
+      fpNextTitle: '次の車両・ルートへ',
+      fpFrontBtn: '🧭 正面',
+      fpFrontTitle: '進行方向の正面を見る',
+      fpWalkStepBtn: '▲ 歩く',
+      fpWalkStepTitle: '長押しで前進（WASD / 矢印キーでも操作可）',
+      fpExitBtn: '✕ 終了',
+      fpWalkHint: 'ドラッグで360°見回し · WASD/矢印キーまたは[▲ 歩く]で散策 · Shiftで加速',
+      fpRideHint: 'ドラッグで周囲を360°鑑賞 · [◀/▶] 車両切替 · [🧭 正面] 前方リセット',
       tod: {
         day: '☀️ 昼',
         dusk: '🌇 夕暮れ',

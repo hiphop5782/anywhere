@@ -3,28 +3,28 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor, isStrained } from './perf-governor.js?v=362';
+import { createPerfGovernor, isStrained } from './perf-governor.js?v=363';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=362';
-import { CONSTELLATIONS } from './data/constellations.js?v=362';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=362';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=362';
-import { createSpaceEventsController } from './events.js?v=362';
-import { createCityDioramaController } from './city.js?v=362';
-import { createOceanController } from './ocean.js?v=362';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=362';
-import { installLite, createDetailManager, skipHiddenMatrices, warmPrograms, warmText } from './tv-lite.js?v=362';
-import { DIVE_SITES } from './data/ocean.js?v=362';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=362';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=362';
-import { setPageMode, routeUrl } from './page-meta.js?v=362';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=362';
-import { createSpaceTour } from './space-tour.js?v=362';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=362';
-import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=362';
+import { CELESTIAL_BODIES } from './data/planets.js?v=363';
+import { CONSTELLATIONS } from './data/constellations.js?v=363';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=363';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=363';
+import { createSpaceEventsController } from './events.js?v=363';
+import { createCityDioramaController } from './city.js?v=363';
+import { createOceanController } from './ocean.js?v=363';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=363';
+import { installLite, createDetailManager, skipHiddenMatrices, warmPrograms, warmText } from './tv-lite.js?v=363';
+import { DIVE_SITES } from './data/ocean.js?v=363';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=363';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=363';
+import { setPageMode, routeUrl } from './page-meta.js?v=363';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=363';
+import { createSpaceTour } from './space-tour.js?v=363';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=363';
+import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=363';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -37,7 +37,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=362';
+} from './textures.js?v=363';
 
 // --- State ---
 const state = {
@@ -885,7 +885,7 @@ const btnGlobeDive = document.getElementById('btn-globe-dive');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
-const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=362';
+const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=363';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -3317,7 +3317,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=362`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=363`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
@@ -3642,23 +3642,139 @@ function renderCityTimeButtons(landmark) {
   });
   controlsRow.appendChild(wxBtn);
 
+  const fpState = cityController.getFirstPersonState?.();
+  const fpActiveNow = !!fpState?.active;
+  const fpBtn = document.createElement('button');
+  fpBtn.type = 'button';
+  fpBtn.className = `globe-city-btn city-fp-btn${fpActiveNow ? ' active' : ''}`;
+  fpBtn.textContent = str.ui.fpBtn || '🚶 1인칭';
+  fpBtn.title = str.ui.fpBtnTitle || '';
+  fpBtn.addEventListener('click', () => {
+    fpBtn.blur();
+    if (cityController.isFirstPerson?.()) {
+      cityController.setFirstPersonMode?.('off');
+    } else {
+      stopOrbit();
+      cityController.setFirstPersonMode?.('walk');
+    }
+    syncShareUrlNow();
+  });
+  controlsRow.appendChild(fpBtn);
+
+  if (fpActiveNow && fpState?.targets?.length) {
+    const fpRow = document.createElement('div');
+    fpRow.className = 'city-bar-row city-fp-row';
+    const seenModes = new Set();
+    const fpLabels = str.ui.fpModes || {};
+    for (const t of fpState.targets) {
+      if (seenModes.has(t.mode)) continue;
+      seenModes.add(t.mode);
+      const mBtn = document.createElement('button');
+      mBtn.type = 'button';
+      const isCurMode = fpState.target?.mode === t.mode;
+      mBtn.className = `globe-city-btn city-fp-mode${isCurMode ? ' active' : ''}`;
+      mBtn.textContent = fpLabels[t.mode] || t.mode;
+      mBtn.addEventListener('click', () => {
+        mBtn.blur();
+        stopOrbit();
+        cityController.setFirstPersonMode?.(t.id);
+        syncShareUrlNow();
+      });
+      fpRow.appendChild(mBtn);
+    }
+    if (fpState.target?.countInMode > 1) {
+      const stepWrap = document.createElement('span');
+      stepWrap.className = 'city-fp-step';
+      const prevR = document.createElement('button');
+      prevR.type = 'button';
+      prevR.className = 'globe-city-btn city-dir-arrow';
+      prevR.textContent = '◀';
+      prevR.title = str.ui.fpPrevTitle || '';
+      prevR.addEventListener('click', () => {
+        prevR.blur();
+        cityController.cycleFirstPersonTarget?.(-1, true);
+        syncShareUrlNow();
+      });
+      const cnt = document.createElement('span');
+      cnt.className = 'city-fp-counter';
+      cnt.textContent = `${fpState.target.modeIndex + 1}/${fpState.target.countInMode}`;
+      const nextR = document.createElement('button');
+      nextR.type = 'button';
+      nextR.className = 'globe-city-btn city-dir-arrow';
+      nextR.textContent = '▶';
+      nextR.title = str.ui.fpNextTitle || '';
+      nextR.addEventListener('click', () => {
+        nextR.blur();
+        cityController.cycleFirstPersonTarget?.(1, true);
+        syncShareUrlNow();
+      });
+      stepWrap.append(prevR, cnt, nextR);
+      fpRow.appendChild(stepWrap);
+    }
+    if (fpState.target?.kind === 'walk') {
+      const walkHoldBtn = document.createElement('button');
+      walkHoldBtn.type = 'button';
+      walkHoldBtn.className = 'globe-city-btn city-fp-walk';
+      walkHoldBtn.textContent = str.ui.fpWalkStepBtn || '▲ 걷기';
+      walkHoldBtn.title = str.ui.fpWalkStepTitle || '';
+      const stopWalk = () => cityController.setFirstPersonWalkInput?.(false);
+      walkHoldBtn.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        cityController.setFirstPersonWalkInput?.(true);
+      });
+      walkHoldBtn.addEventListener('pointerup', stopWalk);
+      walkHoldBtn.addEventListener('pointercancel', stopWalk);
+      walkHoldBtn.addEventListener('pointerleave', stopWalk);
+      walkHoldBtn.addEventListener('blur', stopWalk);
+      fpRow.appendChild(walkHoldBtn);
+    } else {
+      const frontBtn = document.createElement('button');
+      frontBtn.type = 'button';
+      frontBtn.className = 'globe-city-btn city-fp-front';
+      frontBtn.textContent = str.ui.fpFrontBtn || '🧭 정면';
+      frontBtn.title = str.ui.fpFrontTitle || '';
+      frontBtn.addEventListener('click', () => {
+        frontBtn.blur();
+        cityController.resetFirstPersonLook?.();
+      });
+      fpRow.appendChild(frontBtn);
+    }
+    const fpExitBtn = document.createElement('button');
+    fpExitBtn.type = 'button';
+    fpExitBtn.className = 'globe-city-btn city-fp-exit';
+    fpExitBtn.textContent = str.ui.fpExitBtn || '✕ 나가기';
+    fpExitBtn.addEventListener('click', () => {
+      fpExitBtn.blur();
+      cityController.setFirstPersonMode?.('off');
+      syncShareUrlNow();
+    });
+    fpRow.appendChild(fpExitBtn);
+    globeLandmarksBarEl.appendChild(fpRow);
+  }
+
   const curSpotId = cityController.getActiveSpotId?.();
   const fastSpots = cityController.getFastSpots();
   {
     const curSpot = curSpotId ? fastSpots.find((s) => s.id === curSpotId) : null;
     const cap = curSpot ? getSpotCaption(curSpot, '', curLocale) : null;
     const icon = curSpot ? (curSpot.label.match(/^\S+/) || [''])[0] : '';
+    const fpLabels = str.ui.fpModes || {};
+    const fpLabel = fpActiveNow && fpState?.target ? (fpLabels[fpState.target.mode] || '') : '';
     if (globeDescEl) {
-      globeDescEl.textContent = !curSpot
-        ? (curLocale === 'ko' ? landmark.desc : `${landmark.emoji} ${cityMeta.title} — ${cityMeta.subtitle}`)
-        : cap?.desc
-          ? `${icon} ${cap.name} — ${cap.desc}`
-          : `${icon} ${cap?.name || curSpot.label}`;
+      globeDescEl.textContent = fpActiveNow
+        ? `${fpLabel}${fpState?.target?.countInMode > 1 ? ` (${fpState.target.modeIndex + 1}/${fpState.target.countInMode})` : ''} — ${fpState?.target?.kind === 'walk' ? (str.ui.fpWalkHint || '') : (str.ui.fpRideHint || '')}`
+        : !curSpot
+          ? (curLocale === 'ko' ? landmark.desc : `${landmark.emoji} ${cityMeta.title} — ${cityMeta.subtitle}`)
+          : cap?.desc
+            ? `${icon} ${cap.name} — ${cap.desc}`
+            : `${icon} ${cap?.name || curSpot.label}`;
     }
     if (globeTitleEl) {
-      globeTitleEl.textContent = curSpot
-        ? `${icon} ${cap?.name || curSpot.label} (${cityMeta.title} · 3D)`
-        : `${landmark.emoji} ${cityMeta.title} (${landmark.countryId.toUpperCase()} · 3D)`;
+      globeTitleEl.textContent = fpActiveNow
+        ? `${fpLabel || '🚶 1인칭'} · ${cityMeta.title}`
+        : curSpot
+          ? `${icon} ${cap?.name || curSpot.label} (${cityMeta.title} · 3D)`
+          : `${landmark.emoji} ${cityMeta.title} (${landmark.countryId.toUpperCase()} · 3D)`;
     }
   }
 
@@ -4907,7 +5023,15 @@ const spaceTour = createSpaceTour({
 });
 document.getElementById('btn-space-tour')?.addEventListener('click', () => spaceTour.start());
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && spaceTour.isActive()) spaceTour.stop();
+  if (e.key === 'Escape') {
+    if (spaceTour.isActive()) {
+      spaceTour.stop();
+    } else if (state.cityMode && cityController.isFirstPerson?.()) {
+      e.preventDefault();
+      cityController.setFirstPersonMode?.('off');
+      syncShareUrlNow();
+    }
+  }
 });
 
 // 명소 순회 모드 (TV·전시용 세계·한국 3D 명소 자동 투어)
@@ -5031,6 +5155,36 @@ function tvMainMenu() {
         })
       });
     }
+    items.push({
+      label: cityController.isFirstPerson?.() ? '🛰️ 3D 조감 시점으로 나가기' : '🚶 1인칭 시점 체험 (산책·탑승)',
+      sub: '거리 도보 산책 및 차량·열차·선박·케이블카 탑승',
+      run: () => {
+        if (cityController.isFirstPerson?.()) {
+          cityController.setFirstPersonMode?.('off');
+          syncShareUrlNow();
+          return;
+        }
+        const targets = cityController.getFirstPersonTargets?.() || [];
+        const fpNames = getTourStrings(detectTourLocale()).ui.fpModes || {};
+        if (targets.length <= 1) {
+          stopOrbit();
+          cityController.setFirstPersonMode?.('walk');
+          syncShareUrlNow();
+          return;
+        }
+        return {
+          title: '🚶 1인칭 시점 선택',
+          items: targets.map((t) => ({
+            label: `${fpNames[t.mode] || t.mode}${t.countInMode > 1 ? ` #${t.modeIndex + 1}` : ''}`,
+            run: () => {
+              stopOrbit();
+              cityController.setFirstPersonMode?.(t.id);
+              syncShareUrlNow();
+            }
+          }))
+        };
+      }
+    });
     const isNight = cityController.getTimeOfDay() === 'night';
     items.push({
       label: isNight ? '☀️ 낮으로 바꾸기' : '🌙 야경으로 바꾸기',
@@ -5325,6 +5479,10 @@ function buildShareUrl() {
     if (spd > 1) params.set('ds', String(spd));
     const fs = cityController.getActiveSpotId?.();
     if (fs) params.set('fs', fs);
+    if (cityController.isFirstPerson?.()) {
+      const fpSt = cityController.getFirstPersonState?.();
+      if (fpSt?.targetId) params.set('fp', fpSt.targetId);
+    }
     if (globePanel?.classList.contains('collapsed')) params.set('gp', '1');
     if (state.globeShowLandmarks) params.set('gl', '1');
     params.set('v', [r2(camera.position.x), r2(camera.position.y), r2(camera.position.z)].join('_'));
@@ -5452,6 +5610,8 @@ btnShareView?.addEventListener('click', async () => {
   }
 });
 
+let pendingCityFp = null;
+
 function applyShareParamsFromUrl() {
   const rawParams = new URLSearchParams(window.location.search);
   let params = rawParams;
@@ -5542,6 +5702,18 @@ function applyShareParamsFromUrl() {
         else cityController.setActiveSpotId?.(fs);
       }
       renderCityTimeButtons(lm);
+      const fpParam = params.get('fp');
+      if (fpParam) {
+        pendingCityFp = { cityId: lm.id, targetId: fpParam, until: performance.now() + 9000 };
+        if (cityController.isLoaded?.()) {
+          const targets = cityController.getFirstPersonTargets?.() || [];
+          if (fpParam === 'walk' || targets.some((t) => t.id === fpParam || t.mode === fpParam)) {
+            stopOrbit();
+            cityController.setFirstPersonMode?.(fpParam);
+            pendingCityFp = null;
+          }
+        }
+      }
       if (params.get('gp') === '1') {
         setGlobePanelCollapsed(true);
       }
@@ -6005,8 +6177,8 @@ function drawFrame(dt) {
     hasPrevTarget = true;
   }
 
-  // 다이버·순회 재생 시점은 카메라를 직접 움직이므로 OrbitControls 가 덮어쓰지 않게 함
-  if (!state.oceanMode && !(landmarkTour.isActive() && !landmarkTour.isPaused())) controls.update();
+  // 다이버·1인칭·순회 재생 시점은 카메라를 직접 움직이므로 OrbitControls 가 덮어쓰지 않게 함
+  if (!state.oceanMode && !cityController.isFirstPerson?.() && !(landmarkTour.isActive() && !landmarkTour.isPaused())) controls.update();
   const flat = state.cityMode || state.oceanMode;
   tvFlatView = flat ? tvFlatView + 1 : 0;
   if (tvDetail) {
@@ -6053,6 +6225,30 @@ window.addEventListener('solar:city-weather', () => {
   if (!state.cityMode || !globeLandmarksBarEl) return;
   const btn = globeLandmarksBarEl.querySelector('.city-wx-btn');
   if (btn) syncCityWeatherButtonEl(btn, detectTourLocale());
+});
+
+window.addEventListener('solar:firstperson-change', (e) => {
+  if (!state.cityMode) return;
+  if (e.detail?.active) stopOrbit();
+  const lm = TOURIST_LANDMARKS.find((item) => item.id === state.activeTouristId);
+  if (lm) renderCityTimeButtons(lm);
+});
+
+window.addEventListener('solar:firstperson-targets', () => {
+  if (!state.cityMode) return;
+  const lm = TOURIST_LANDMARKS.find((item) => item.id === state.activeTouristId);
+  if (pendingCityFp && pendingCityFp.cityId === state.activeTouristId && performance.now() <= pendingCityFp.until) {
+    const wanted = pendingCityFp.targetId;
+    const targets = cityController.getFirstPersonTargets?.() || [];
+    const hit = targets.find((t) => t.id === wanted || t.mode === wanted);
+    if (hit || (wanted === 'walk' && cityController.isLoaded?.())) {
+      pendingCityFp = null;
+      stopOrbit();
+      cityController.setFirstPersonMode?.(hit ? hit.id : 'walk');
+      return;
+    }
+  }
+  if (lm && cityController.isFirstPerson?.()) renderCityTimeButtons(lm);
 });
 
 animate();
