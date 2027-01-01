@@ -1584,7 +1584,6 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // 진짜 산호가 놓인 자리의 장식을 치우고, 둘레 산호는 차분한 빛깔로 바꾸고, 높이 지도를 갈아 끼움 → 켜고 끄는 함수
   // heightAt(x, z) → 바닥에서 잰 산호 높이 | null
-  let creditUsers = 0;
   function realCoralSwap(home, { x, z, reach, heightAt, near, tint, keepColor = () => false, replace = () => false }) {
     const none = new THREE.Matrix4().makeScale(0, 0, 0);
     const m4 = new THREE.Matrix4();
@@ -1629,8 +1628,6 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         mesh.instanceColor.needsUpdate = true;
       }
       for (const [k, was, now] of cells) solidTop[k] = use ? now : was;
-      creditUsers += use ? 1 : -1;
-      splatCredit.classList.toggle('hidden', creditUsers < 1);
     };
   }
 
@@ -1678,21 +1675,12 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       })
     });
   }
-  // 산호초 원본의 이용 조건(CC BY 4.0)에 따른 출처 표시
-  const splatCredit = document.createElement('a');
-  splatCredit.className = 'ocean-splat-credit hidden';
-  splatCredit.href = 'https://huggingface.co/datasets/wildflow/soneva-corals';
-  splatCredit.target = '_blank';
-  splatCredit.rel = 'noopener';
-  splatCredit.textContent = '산호초 3D ⓒ Soneva CSM · Wildflow (CC BY 4.0, 보정함)';
-  hud.append(splatCredit);
+  // 산호초 원본 출처(CC BY 4.0) 표시는 메뉴(☰) 맨 아래: app.html 의 .drawer-credit
   function dropSplat() {
     splat?.dispose();
     splat = null;
     mounds?.dispose();
     mounds = null;
-    creditUsers = 0;
-    splatCredit.classList.add('hidden');
   }
 
   // 청소 정거장 자리: 출발점에서 조금 떨어진, 평평하고 너무 얕지 않은 바닥
