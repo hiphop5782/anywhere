@@ -1,6 +1,6 @@
 // 메인페이지에서 우주·바다·도시를 고르면 나오는 목록. 맨 위 '자동으로 여행하기'에 처음부터 초점이 가 있어 OK 만 눌러도 출발함
 // 새 도시·바다는 앱 데이터에서 저절로 들어옴. 그림은 home/list/<space|sea|cities>/<id>.webp (tools/home/thumbs.mjs 로 찍음)
-import { TOURIST_LANDMARKS } from '../src/data/landmarks.js?v=352';
+import { TOURIST_LANDMARKS } from '../src/data/landmarks.js?v=358';
 import { DIVE_SITES } from '../src/data/ocean.js?v=352';
 import { FREE, LOCKING, LOCK_PREVIEW, isOpenPlace } from '../src/free-access.js?v=352';
 import { CELESTIAL_BODIES } from '../src/data/planets.js?v=352';

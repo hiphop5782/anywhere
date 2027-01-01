@@ -2,7 +2,8 @@
 // - 로드된 도시 GLB의 _Roads / _Bridges / _Rails / _Water / _Terrain 메시를 2D 래스터로 분석해
 //   별도 데이터 파일 없이도 실제 도로·다리 위 차량·가로등, 수면 위 유람선·페리, 철도 열차 경로를 추출함.
 import * as THREE from 'three';
-import { toLanes } from './road-tidy.js?v=355';
+import { toLanes } from './road-tidy.js?v=358';
+import { WAVE_SKIP_BOAT_IDS } from './data/wave-cities.js?v=358';
 
 function hash2(x, z) {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
@@ -249,6 +250,34 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
   if (!model || opts.lite || id === 'giza-pyramid' || id === 'kr-gyeongju-bulguksa' || id === 'kr-hapcheon-haeinsa' || id === 'kr-andong-hahoe') {
     return empty;
   }
+  if (id === 'aq-king-sejong') {
+    const mk = (pts) => {
+      pts._narrow = true;
+      return pts;
+    };
+    const rMain = mk([
+      [-105, 5.8, -56], [-62, 5.8, -68], [-25, 5.8, -78], [20, 5.8, -74],
+      [68, 5.8, -58], [135, 6.2, -52], [220, 7.2, -50], [340, 10.5, -110],
+      [480, 18.0, -240]
+    ]);
+    const rRadar = mk([
+      [-45, 5.8, -75], [-92, 6.8, -10], [-145, 11.5, 88], [-192, 12.0, 82]
+    ]);
+    return { streetlights: [], trafficRoutes: [rMain, rRadar], trainRoutes: [], boatRoutes: [] };
+  }
+  if (id === 'bo-uyuni-salar') {
+    const mk = (pts) => {
+      pts._narrow = true;
+      return pts;
+    };
+    const rA = mk([
+      [1620, 0.12, 304], [1120, 0.12, 240], [545, 0.14, 165], [260, 0.12, 65],
+      [92, 0.54, -2], [18, 0.54, -14], [-54, 0.54, -20], [-155, 0.34, -25],
+      [-415, 0.12, -210], [-615, 0.12, -420]
+    ]);
+    const rB = mk(rA.slice().reverse().map(([x, y, z]) => [x + 2.6, y, z - 2.6]));
+    return { streetlights: [], trafficRoutes: [rA, rB], trainRoutes: [], boatRoutes: [] };
+  }
 
   model.updateMatrixWorld(true);
   const inv = model.matrixWorld.clone().invert();
@@ -383,7 +412,8 @@ export function generateDioramaTrafficData(id, model, opts = {}) {
     'dubai-burj', 'agra-tajmahal', 'jp-osaka-castle', 'jp-himeji-castle',
     'kr-gyeongju-historic', 'kr-suwon-hwaseong', 'kr-jeonju-hanok', 'kr-andong-hahoe',
     'kr-sejong-lake', 'kr-ulsan-taehwagang', 'kr-jeju-seongsan', 'kr-daejeon-expo',
-    'kr-andong-wolyeong', 'kr-gangneung-gyeongpo', 'kr-chuncheon-lake', 'kr-buyeo-gungnamji'
+    'kr-andong-wolyeong', 'kr-gangneung-gyeongpo', 'kr-chuncheon-lake', 'kr-buyeo-gungnamji',
+    ...WAVE_SKIP_BOAT_IDS
   ]);
   if (waterMeshes.length > 0 && !SKIP_BOAT_IDS.has(id)) {
     const wCell = Math.max(10.0, (clipR * 2) / 500);

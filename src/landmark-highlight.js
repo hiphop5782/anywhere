@@ -2,13 +2,13 @@
 // - 덧씌운 모델(userData.highlightRoot: N서울타워·롯데타워·동상·도쿄타워·자유의 여신상)은 모델 전체에
 // - 그 밖엔 목표 지점 둘레 건물 삼각형 중 서로 붙은 덩어리(건물 하나)를 골라 외곽선용으로 복사
 // - 고를 게 없으면 false 를 돌려줘서 city.js 의 동그라미·화살표가 대신 뜸
-import { TV_BROWSER } from './tv-remote.js?v=355';
+import { TV_BROWSER } from './tv-remote.js?v=358';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const SKIP_MAT = /Terrain|Road|Water|Tree|Foliage|Leaf|Trunk|Lawn|Grass|Trail|Parking|Rail|Catenary|Marking|Asphalt|Sky|Backdrop|Cloud|Ocean|River|Sand|Beach|Field|Ground|Highlight|Glow|Beam|Light|Lamp|Car|Bus|Boat|Train/i;
 // 일반 건물·차량·철도·나무 덩어리(명소가 아님): 서울 GLB 는 *_Bldgs_Mesh·RealBuildings 등으로 묶여 있음
-const SKIP_NODE = /_Bldgs_|RealBuildings|RealRooftops|Rooftop|Vehicles|Rails|Tree|Forest|Pines|Oaks|Firs|CableCar|CableWire|Terrain|Roads|Trails|Parking|ParkLines|Water|Backdrop|Highlight|Outline/i;
+const SKIP_NODE = /_Bldgs_|RealBuildings|RealRooftops|Rooftop|Vehicles|Rails|Tree|Forest|Pines|Oaks|Firs|CableCar|CableWire|AraonIcebreaker|CappadociaBalloon|Terrain|Roads|Trails|Parking|ParkLines|Water|Backdrop|Highlight|Outline/i;
 const SEARCH_R = 140; // 목표 둘레에서 건물을 찾는 반경(m)
 const PICK_R = 9; // 목표에서 이만큼 안에 걸친 덩어리를 명소로 봄
 const MAX_TRIS = 400000;

@@ -1,3 +1,5 @@
+import { WAVE_LANDMARKS } from './wave-cities.js?v=358';
+
 export const BODY_LANDMARKS = {
   sun: {
     intro: '스스로 빛과 열을 내는 태양이에요! 손가락이나 마우스로 돌리며 핀을 눌러보세요.',
@@ -1156,5 +1158,6 @@ export const TOURIST_LANDMARKS = [
     lon: 128.761,
     ground: 'garden',
     desc: '🏮 한국 정신문화의 수도 안동 — 낙동강 물줄기를 건너는 387m 국내 최장 목책교 월영교와 중앙 정자 월영정, 안동댐·민속촌의 고즈넉한 풍경이 펼쳐져요!'
-  }
+  },
+  ...WAVE_LANDMARKS
 ];
