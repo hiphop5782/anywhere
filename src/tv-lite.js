@@ -4,7 +4,7 @@
 //  3) 화면 밖은 빼고, 멀어서 작게 보이는 나무·다리는 단순한 모양으로 그림 → createDetailManager()
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TV_BROWSER } from './tv-remote.js?v=360';
+import { TV_BROWSER } from './tv-remote.js?v=361';
 
 export const LITE = TV_BROWSER;
 
@@ -559,7 +559,8 @@ export function createDetailManager({ camera }) {
       if (cols) im.instanceColor.array.set(cols.subarray(a * 3, b * 3), k * 3);
       im.count = k + b - a;
     };
-    const tier = (px) => (px > FULL_PX ? 0 : px > MID_PX ? 1 : px > DOT_PX ? 2 : 3);
+    // 바다는 자세한 것·단순한 것 둘로만 나눔 (그리기 명령이 종류마다 넷 → 둘)
+    const tier = pxL < pxK ? (px) => (px > MID_PX ? 0 : 2) : (px) => (px > FULL_PX ? 0 : px > MID_PX ? 1 : px > DOT_PX ? 2 : 3);
     const P = _frustum.planes;
     const small = pxL < pxK ? 4.4 : MIN_PX; // 바다: 몇 픽셀짜리 잔돌·풀은 물빛에 묻혀 안 보임
     for (const c of cells) {
@@ -917,10 +918,12 @@ export function skipHiddenMatrices(scene) {
 }
 
 // 아직 한 번도 안 그린 것(일식·탐사선 등)의 셰이더를 쉬는 동안 하나씩 미리 만들어 둠: 처음 나타날 때 화면이 멈칫하지 않게
-export function warmPrograms(renderer, scene, camera, going) {
+export function warmPrograms(scene, camera, going, { from = scene, wait = 2500, gap = 120 } = {}) {
+  const renderer = gpu;
+  if (!renderer) return;
   const list = [];
   const seen = new Set();
-  scene.traverse((o) => {
+  from.traverse((o) => {
     const m = o.material;
     if (!m || Array.isArray(m) || seen.has(m) || renderer.properties.get(m).programs) return;
     seen.add(m);
@@ -931,9 +934,9 @@ export function warmPrograms(renderer, scene, camera, going) {
     const o = list.shift();
     const one = Object.create(o, { traverse: { value: (f) => f(o) }, traverseVisible: { value: (f) => f(o) } }); // 자식은 빼고 이것만
     renderer.compile(one, camera, scene);
-    setTimeout(next, 120);
+    setTimeout(next, gap);
   };
-  setTimeout(next, 2500);
+  setTimeout(next, wait);
 }
 
 // 처음 쓰는 그림 글자·글꼴은 불러오느라 화면이 멈칫함: 쓸 글을 안 보이는 곳에 미리 한 번 그려 둠

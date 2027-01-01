@@ -94,6 +94,14 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
   let fastFails = 0;
   let slowFails = 0;
   const quantile = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor(a.length * p)] || 0;
+  // 이보다 선명하게는 안 그림 (바다는 그릴 것이 많아 해상도를 낮춰 둠)
+  let floorLevel = 0;
+  function setFloor(l) {
+    if (!lite || forced !== null || l === floorLevel) return;
+    floorLevel = l;
+    drops.fill(0);
+    setLevel(l);
+  }
   function judgeTv(now, canFast) {
     const capMs = 1000 / cap;
     const work = quantile(works, 0.5);
@@ -122,7 +130,7 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
       if (cap === 20 && calm > 10000 && work < 18 && slowFails < 3) {
         cap = 30;
         again();
-      } else if (cap === 30 && level > 0 && calm > 10000 && drops[level - 1] < 2) setLevel(level - 1);
+      } else if (cap === 30 && level > floorLevel && calm > 10000 && drops[level - 1] < 2) setLevel(level - 1);
       else if (cap === 30 && level === 0 && canFast && calm > 4000 && quantile(works, 0.9) < 10 && fastFails < 2) {
         cap = 60;
         again();
@@ -208,6 +216,7 @@ export function createPerfGovernor({ renderer, onResolutionChange, lite = false 
     bloom: () => cfg().bloom,
     pixelRatio,
     setLevel,
+    setFloor,
     // 이번 프레임 계산에 쓴 시간(ms)을 알려 줌
     endFrame: (ms) => lite && works.push(ms),
     get cap() {

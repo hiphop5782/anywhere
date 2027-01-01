@@ -1,21 +1,21 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=360';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=360';
-import { isOpenPlace } from './free-access.js?v=360';
-import { createReefLife } from './ocean-life.js?v=360';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=360';
-import * as DECOR from './ocean-decor.js?v=360';
-import { createOceanAudio } from './ocean-audio.js?v=360';
-import { LITE } from './ocean-textures.js?v=360';
-import { updateLiteCaustic, fitShapes, dropShapes, warmText } from './tv-lite.js?v=360';
-import { isStrained } from './perf-governor.js?v=360';
-import { createBehavior } from './ocean-behavior.js?v=360';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=360';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=360';
-import { fitOneLine } from './tour-ui.js?v=360';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=360';
-import { createOceanDex } from './ocean-dex.js?v=360';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=361';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=361';
+import { isOpenPlace } from './free-access.js?v=361';
+import { createReefLife } from './ocean-life.js?v=361';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=361';
+import * as DECOR from './ocean-decor.js?v=361';
+import { createOceanAudio } from './ocean-audio.js?v=361';
+import { LITE } from './ocean-textures.js?v=361';
+import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=361';
+import { isStrained } from './perf-governor.js?v=361';
+import { createBehavior } from './ocean-behavior.js?v=361';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=361';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=361';
+import { fitOneLine } from './tour-ui.js?v=361';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=361';
+import { createOceanDex } from './ocean-dex.js?v=361';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -595,7 +595,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
 
   // ---------- 장면 만들기 ----------
   function buildTerrain() {
-    const seg = LITE ? 230 : 320;
+    const seg = LITE ? 150 : 320;
     const geo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, seg, seg);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
@@ -718,6 +718,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   // clump: [한 군락의 포기 수, 군락 반지름(m)]. 같은 종·같은 색이 한데 모여 자라고 가장자리로 갈수록 작아짐
   const CORAL_BROWN = new THREE.Color('#8f7350');
   function scatter(geo, mat, count, { clump = null, where = () => 1, pick = null, scale = [0.7, 1.4], colors, sink = 0.05, stretch = null, tilt = 0.12, avoidStart = 0, hug = 0, reach = AREA.r + 30 }) {
+    if (LITE) count = Math.ceil(count * 0.5); // TV: 산호·풀·돌을 절반만 심음
     const mesh = new THREE.InstancedMesh(geo, mat, count);
     const d = new THREE.Object3D();
     const c = new THREE.Color();
@@ -1555,6 +1556,10 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     buildLife();
     buildCreatures();
     buildEventStage();
+    if (LITE) {
+      const mine = root;
+      warmPrograms(scene, camera, () => active && root === mine, { from: root, wait: 400, gap: 50 });
+    }
   }
 
   // 청소 정거장 자리: 출발점에서 조금 떨어진, 평평하고 너무 얕지 않은 바닥
@@ -2685,8 +2690,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     parts.sky.material.uniforms.uSun.value.set((SUN_DIR.x / sunHoriz) * Math.sqrt(1 - wx.sunUp ** 2), wx.sunUp, (SUN_DIR.z / sunHoriz) * Math.sqrt(1 - wx.sunUp ** 2));
     parts.surfaceMat.uniforms.uSunDir.value.copy(parts.sky.material.uniforms.uSun.value);
     parts.sky.material.uniforms.uCloud.value = wx.cloud;
-    parts.motes.visible = !above;
-    parts.rays.visible = !above;
+    parts.motes.visible = !above && !LITE; // TV: 화면을 겹겹이 덮는 빛줄기·먼지는 안 그림
+    parts.rays.visible = !above && !LITE;
     const su = parts.surfaceMat.uniforms;
     su.uSunK.value = wx.sun;
     su.uRain.value = wx.rain;
@@ -2705,7 +2710,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       parts.rain.material.uniforms.uK.value = wx.rain;
     }
     shared.uTime.value = time;
-    if (LITE && envTurn % 2 === 0) updateLiteCaustic(time);
+    if (LITE && envTurn % 3 === 0) updateLiteCaustic(time);
     parts.sky.position.copy(camera.position);
     parts.surface.position.set(camera.position.x, 0, camera.position.z);
     parts.surfaceMat.uniforms.uCam.value.copy(camera.position);
@@ -3143,9 +3148,43 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     return tmp.dot(lookDir) < d * viewCos - r * 1.3;
   }
 
-  function updateCreatures(frameDt) {
-    behavior.update(frameDt, !!stage?.current);
+  // TV: 한 번에 보여 주는 친구는 몇뿐. 따라가는 친구·사건 중인 친구가 먼저이고, 보이던 친구는 화면을 벗어날 때까지 그대로 둠 (눈앞에서 사라지지 않게)
+  const TV_FRIENDS = 5;
+  let friendTimer = 0;
+  function chooseFriends(dt) {
+    friendTimer -= dt;
+    const must = (c) => c === watch?.c || c.mission;
+    for (const c of creatures) if (must(c)) c.on = true;
+    if (friendTimer > 0) return;
+    friendTimer = 0.5;
+    let n = 0;
     for (const c of creatures) {
+      c.hid = offScreen(c);
+      c.on = must(c) || (c.on && !c.hid);
+      if (c.on) n++;
+    }
+    // 빈자리는 화면 밖에 있는 가까운 친구부터, 없으면 화면 안의 먼 친구로 채움
+    const rest = creatures.filter((c) => !c.on).sort((a, b) => (a.dist + (a.hid ? 0 : 12)) - (b.dist + (b.hid ? 0 : 12)));
+    for (const c of rest) {
+      if (n >= TV_FRIENDS) break;
+      c.on = true;
+      n++;
+    }
+  }
+
+  function updateCreatures(stepDt) {
+    behavior.update(stepDt, !!stage?.current);
+    if (LITE) chooseFriends(stepDt);
+    for (const c of creatures) {
+      let frameDt = stepDt;
+      if (LITE && !c.on) {
+        // 안 보이는 친구는 세 프레임에 한 번만 길을 감
+        c.model.group.visible = false;
+        c.owe = (c.owe || 0) + stepDt;
+        if ((c.skip = (c.skip || 0) + 1) % 3 && c.y !== null) continue;
+        frameDt = Math.min(0.15, c.owe);
+      }
+      c.owe = 0;
       const dt = c.mission ? 0 : frameDt; // 임무 중에는 평소 길이 멈춰서 기다림
       const g = c.model.group;
       const pl = c.place;
@@ -3291,7 +3330,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         swimMotion(c, prevY === null ? 0 : Math.hypot(vh, vy), yawRate, frameDt);
       } else c.clock += frameDt;
       behavior.sense(c, frameDt);
-      if (LITE && c.model.group.visible !== !(c.away = offScreen(c))) c.model.group.visible = !c.away;
+      if (LITE && c.model.group.visible !== !(c.away = !c.on || offScreen(c))) c.model.group.visible = !c.away;
       if (LITE && !c.away && (c.fitT = (c.fitT ?? Math.random()) - frameDt) < 0) {
         c.fitT = 0.35;
         if (!c.shapes) {

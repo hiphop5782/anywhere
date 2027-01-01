@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { LITE, oceanTexture } from './ocean-textures.js?v=360';
-import { liteCaustic, CAUSTIC_TILE } from './tv-lite.js?v=360';
+import { LITE, oceanTexture } from './ocean-textures.js?v=361';
+import { liteCaustic, CAUSTIC_TILE } from './tv-lite.js?v=361';
 
 // 다이버 바닷속 생물 절차적 모델. 모든 모델은 -Z 방향이 앞이고 단위는 m 입니다.
 // 각 build 함수는 { group, animate(t) } 를 돌려줍니다.
@@ -901,6 +901,7 @@ function glbSingle(id, fx, scale = 1) {
 
 // 무리: 여러 마리가 무리 중심 주위에서 함께 움직임 (geo 는 지오메트리 하나 또는 [{geometry, material}] GLB 부품)
 function buildSchool(geo, count, { spread = [2.5, 1.2, 2.5], len = 0.3, freq = 9, amp = 0.05, scale = [0.8, 1.25], mat = fishMat(), swirl = 0.35 } = {}) {
+  if (LITE && count > 8) count = Math.ceil(count * 0.5); // TV: 큰 무리는 절반만
   const list = Array.isArray(geo) ? geo : [{ geometry: geo, material: mat }];
   const ims = list.map((p) => {
     const im = new THREE.InstancedMesh(p.geometry, p.material, count);
