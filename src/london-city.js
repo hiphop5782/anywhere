@@ -1,9 +1,9 @@
 // 런던 광역 확장 & 주변 대명소 (london-bigben ±1km GLB 바깥 ±3.55km 시가지·템스강·가로수 + 버킹엄궁·세인트폴·더 샤드·타워브리지)
-import { TV_BROWSER } from './tv-remote.js?v=363';
+import { TV_BROWSER } from './tv-remote.js?v=365';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LONDON_BLDGS, LONDON_PARKS, LONDON_ROADS, LONDON_WATER, LONDON_TREES } from './data/london-surround.js?v=363';
-import { buildSurroundMetropolis } from './city-surround-common.js?v=363';
+import { LONDON_BLDGS, LONDON_PARKS, LONDON_ROADS, LONDON_WATER, LONDON_TREES } from './data/london-surround.js?v=365';
+import { buildSurroundMetropolis } from './city-surround-common.js?v=365';
 
 const LITE = TV_BROWSER;
 
