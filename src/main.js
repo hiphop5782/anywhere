@@ -5285,6 +5285,8 @@ function buildShareUrl() {
   if (new URLSearchParams(location.search).get('lite') === '1') params.set('lite', '1'); // 새로고침해도 가벼운 모드 그대로
   const splatOpt = new URLSearchParams(location.search).get('splat'); // 산호초 스플랫 억지로 켜기(1)·끄기(0): 비교·확인용
   if (splatOpt) params.set('splat', splatOpt);
+  const moundOpt = new URLSearchParams(location.search).get('mounds');
+  if (moundOpt) params.set('mounds', moundOpt);
   const curLang = detectTourLocale();
   if (curLang && curLang !== 'ko') params.set('lang', curLang);
   if (state.scaleMode !== 'kid') params.set('sc', state.scaleMode === 'real' ? 'r' : state.scaleMode);

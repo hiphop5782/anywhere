@@ -17,6 +17,7 @@ import { fitOneLine } from './tour-ui.js?v=362';
 import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=362';
 import { createOceanDex } from './ocean-dex.js?v=362';
 import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=362';
+import { createMounds, moundsWanted, MOUND_SITES } from './ocean-mounds.js?v=362';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1562,6 +1563,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       warmPrograms(scene, camera, () => active && root === mine, { from: root, wait: 400, gap: 50 });
     }
     buildSplat();
+    buildMounds();
   }
 
   // 🪸 진짜 산호초 스플랫: 다 받으면 그 자리의 장식을 치우고 높이 지도를 바꿔 끼움. 화질이 낮아지면 원래 장식으로 되돌림
@@ -1576,51 +1578,104 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       floor: sandY,
       creatures: site.creatures,
       start: START,
-      onReady: ({ x, z, reach, heightAt }) => {
-        const none = new THREE.Matrix4().makeScale(0, 0, 0);
-        const m4 = new THREE.Matrix4();
-        const hidden = []; // 산호초 자리에 있던 장식
-        const tinted = []; // 바로 둘레의 산호: 진짜 산호와 나란히 있어도 튀지 않게 차분한 빛깔로
-        const c = new THREE.Color();
-        for (const mesh of home.children) {
-          if (!mesh.isInstancedMesh) continue;
-          for (let i = 0; i < mesh.count; i++) {
-            mesh.getMatrixAt(i, m4);
-            const px = m4.elements[12];
-            const pz = m4.elements[14];
-            const d = Math.hypot(px - x, pz - z);
-            if (d > reach + 8) continue;
-            if (heightAt(px, pz) !== null) hidden.push([mesh, i, m4.clone()]);
-            else if (mesh.instanceColor && !mesh.material.userData.passable) {
-              mesh.getColorAt(i, c);
-              const was = c.clone();
-              const k = 1 - smooth(d, reach, reach + 8);
-              tinted.push([mesh, i, was, c.clone().lerp(CORAL_BROWN, 0.45 * k).multiplyScalar(1 - 0.25 * k)]);
-            }
-          }
+      onReady: ({ x, z, reach, heightAt }) => realCoralSwap(home, { x, z, reach, heightAt, near: reach + 8, tint: (d) => 0.45 * (1 - smooth(d, reach, reach + 8)) })
+    });
+  }
+
+  // 진짜 산호가 놓인 자리의 장식을 치우고, 둘레 산호는 차분한 빛깔로 바꾸고, 높이 지도를 갈아 끼움 → 켜고 끄는 함수
+  // heightAt(x, z) → 바닥에서 잰 산호 높이 | null
+  let creditUsers = 0;
+  function realCoralSwap(home, { x, z, reach, heightAt, near, tint, keepColor = () => false, replace = () => false }) {
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    const m4 = new THREE.Matrix4();
+    const hidden = [];
+    const tinted = [];
+    const c = new THREE.Color();
+    for (const mesh of home.children) {
+      if (!mesh.isInstancedMesh || mesh.name === 'OceanMound') continue;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m4);
+        const px = m4.elements[12];
+        const pz = m4.elements[14];
+        const d = Math.hypot(px - x, pz - z);
+        if (d > near) continue;
+        if (heightAt(px, pz) !== null || (mesh.material.userData.coral && replace(px, pz))) hidden.push([mesh, i, m4.clone()]);
+        else if (mesh.instanceColor && !mesh.material.userData.passable && !keepColor(px, pz)) {
+          mesh.getColorAt(i, c);
+          const k = tint(d);
+          tinted.push([mesh, i, c.clone(), c.clone().lerp(CORAL_BROWN, k).multiplyScalar(1 - 0.55 * k)]);
         }
-        const cells = [];
-        for (let k = 0; k < solidTop.length; k++) {
-          const cx = solidX0 + (k % solidN) * SOLID_CELL;
-          const cz = solidZ0 + Math.floor(k / solidN) * SOLID_CELL;
-          if (Math.abs(cx - x) > reach + 1 || Math.abs(cz - z) > reach + 1) continue;
-          let h = -Infinity;
-          for (let i = 0; i < 9; i++) h = Math.max(h, heightAt(cx + ((i % 3) + 0.5) * (SOLID_CELL / 3), cz + (Math.floor(i / 3) + 0.5) * (SOLID_CELL / 3)) ?? -Infinity);
-          if (h > -Infinity) cells.push([k, solidTop[k], floorY(cx + SOLID_CELL / 2, cz + SOLID_CELL / 2) + h]);
-        }
-        return (use) => {
-          for (const [mesh, i, m] of hidden) {
-            mesh.setMatrixAt(i, use ? none : m);
-            mesh.instanceMatrix.needsUpdate = true;
-          }
-          for (const [mesh, i, was, now] of tinted) {
-            mesh.setColorAt(i, use ? now : was);
-            mesh.instanceColor.needsUpdate = true;
-          }
-          for (const [k, was, now] of cells) solidTop[k] = use ? now : was;
-          splatCredit.classList.toggle('hidden', !use);
-        };
       }
+    }
+    const cells = [];
+    for (let k = 0; k < solidTop.length; k++) {
+      const cx = solidX0 + (k % solidN) * SOLID_CELL;
+      const cz = solidZ0 + Math.floor(k / solidN) * SOLID_CELL;
+      if (Math.abs(cx - x) > reach + 1 || Math.abs(cz - z) > reach + 1) continue;
+      let h = -Infinity;
+      for (let i = 0; i < 9; i++) h = Math.max(h, heightAt(cx + ((i % 3) + 0.5) * (SOLID_CELL / 3), cz + (Math.floor(i / 3) + 0.5) * (SOLID_CELL / 3)) ?? -Infinity);
+      if (h > -Infinity) cells.push([k, solidTop[k], floorY(cx + SOLID_CELL / 2, cz + SOLID_CELL / 2) + h]);
+    }
+    let on = false;
+    return (use) => {
+      if (use === on) return;
+      on = use;
+      for (const [mesh, i, m] of hidden) {
+        mesh.setMatrixAt(i, use ? none : m);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+      for (const [mesh, i, was, now] of tinted) {
+        mesh.setColorAt(i, use ? now : was);
+        mesh.instanceColor.needsUpdate = true;
+      }
+      for (const [k, was, now] of cells) solidTop[k] = use ? now : was;
+      creditUsers += use ? 1 : -1;
+      splatCredit.classList.toggle('hidden', creditUsers < 1);
+    };
+  }
+
+  // 🪸 산호 언덕에 진짜 산호 무더기 심기: 거리에 따라 4단계로 바꿔 그림 (ocean-mounds.js). 폰에서도 나옴
+  let mounds = null;
+  function buildMounds() {
+    const plan = MOUND_SITES[site.id];
+    if (!plan || !moundsWanted()) return;
+    const home = root;
+    const keep = splat?.spot;
+    const spots = [];
+    const still = site.creatures.filter((c) => c.r === 0);
+    for (let tries = 0; tries < 14000 && spots.length < plan.count; tries++) {
+      const a = tries * 2.39996;
+      const r = Math.sqrt(tries / 14000) * plan.near;
+      const x = AREA.x + Math.cos(a) * r;
+      const z = AREA.z + Math.sin(a) * r;
+      const y = sandY(x, z);
+      const rel = y + site.depth;
+      if (rel < 0.95 || slopeAt(x, z) > 1.3) continue;
+      if (keep && Math.hypot(x - keep.x, z - keep.z) < 8) continue;
+      if (still.some((c) => Math.hypot(c.x - x, c.z - z) < 1.6)) continue;
+      const s = 0.8 + Math.random() * 0.75;
+      if (spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < (o[3] + s) * 0.58)) continue;
+      const e = 0.8;
+      tmp.set(sandY(x - e, z) - sandY(x + e, z), 2 * e, sandY(x, z - e) - sandY(x, z + e)).normalize().lerp(UP, 0.15).normalize();
+      spots.push([x, z, y, s, Math.random() * Math.PI * 2, new THREE.Quaternion().setFromUnitVectors(UP, tmp)]);
+    }
+    mounds = createMounds({
+      root,
+      shared,
+      spots,
+      onReady: (topAt) => realCoralSwap(home, {
+        x: AREA.x,
+        z: AREA.z,
+        reach: plan.near,
+        near: plan.near + 30,
+        heightAt: (x, z) => {
+          const top = topAt(x, z);
+          return top === null ? null : Math.max(0.02, top - sandY(x, z));
+        },
+        tint: () => 0.42,
+        replace: (x, z) => spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < o[3] * 0.95 + 1.8), // 진짜 산호 사이로 삐져나오는 만든 산호는 뺌
+        keepColor: (x, z) => Boolean(keep) && Math.hypot(x - keep.x, z - keep.z) < 18
+      })
     });
   }
   // 산호초 원본의 이용 조건(CC BY 4.0)에 따른 출처 표시
@@ -1634,6 +1689,9 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
   function dropSplat() {
     splat?.dispose();
     splat = null;
+    mounds?.dispose();
+    mounds = null;
+    creditUsers = 0;
     splatCredit.classList.add('hidden');
   }
 
@@ -3825,6 +3883,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     updateClear(dt);
     updateCamera(speedK);
     splat?.update(camera, dt);
+    if (mounds) mounds.update(camera, dt, camera.getWorldDirection(tmp));
     updateEnvironment(dt);
     updateBubbles(dt);
     updatePellets(dt);

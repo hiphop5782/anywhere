@@ -119,6 +119,9 @@ gain = gain.mean() / gain * np.array([1.04, 1.01, 0.95])
 C = np.clip(C * gain, 0, 1)
 print(f'chroma std {before:.3f} -> {(C - C.mean(1, keepdims=True)).std():.3f}')
 
+if len(sys.argv) > 3:  # 다듬은 점을 그대로 저장 (bake_mounds.py 가 씀)
+    np.savez(sys.argv[3], P=P, S=S, A=A, Q=Q, C=C)
+
 # 가까운 것끼리 이어 놓으면 압축이 잘 됨 (모턴 순서)
 lo, span = P.min(0), np.ptp(P, 0)
 U = np.round((P - lo) / span * 65535).astype('<u2')
