@@ -1,6 +1,8 @@
 // 명소 순회 모드 다국어(i18n) 데이터 및 문구 헬퍼
 // - 추후 ?lang=en 등 언어 전환 확장 대비: 도시 대제목/소제목, 명소 지명/한줄 설명, UI 문자열 분리
 
+import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=356';
+
 export const DEFAULT_TOUR_LOCALE = 'ko';
 
 export const SUPPORTED_TOUR_LOCALES = [
@@ -44,6 +46,12 @@ export const TOUR_I18N = {
       ],
       prevCityTitle: '이전 도시 (◀)',
       nextCityTitle: '다음 도시 (▶)',
+      cityListBtn: '📋 도시 목록',
+      cityListTitle: '이동할 3D 도시 고르기',
+      cityListSearch: '🔍 도시·국가 검색...',
+      prevCityLabel: '이전 도시',
+      nextCityLabel: '다음 도시',
+      currentCityBadge: '현재',
       pauseTitle: '일시정지 / 재생 (Space)',
       speedTitle: '여행 속도 조절 (1x / 2x / 3x)',
       timeTitle: '낮 / 밤 야경 전환',
@@ -135,7 +143,8 @@ export const TOUR_I18N = {
       'rome-colosseum': { title: '로마(Rome)', subtitle: '이탈리아의 수도' },
       'agra-tajmahal': { title: '아그라(Agra)', subtitle: '인도 무굴 제국의 옛 도읍' },
       'giza-pyramid': { title: '기자(Giza, Cairo)', subtitle: '고대 이집트 피라미드 고원' },
-      'rio-christ': { title: '리우데자네이루(Rio de Janeiro)', subtitle: '브라질의 해안과 산악의 도시' }
+      'rio-christ': { title: '리우데자네이루(Rio de Janeiro)', subtitle: '브라질의 해안과 산악의 도시' },
+      ...WAVE_I18N_CITIES.ko
     },
     spots: {
       'songdo-center': { name: '포스코타워 송도', desc: '높이 305m의 마천루가 서해와 맞닿은 송도 국제도시의 스카이라인을 이끕니다.' },
@@ -321,6 +330,7 @@ export const TOUR_I18N = {
       'giza-khufu': { name: '쿠푸 대피라미드', desc: '약 4,500년 전 세워진 세계 7대 불가사의 중 유일한 현존 유적입니다.' },
       'giza-sphinx': { name: '기자 대스핑크스', desc: '하나의 거대 암반을 깎아 사자 몸에 파라오 얼굴을 새긴 석상입니다.' },
       'giza-menkaure': { name: '멘카우레 피라미드', desc: '기자 고원 3대 피라미드 중 가장 남쪽에 자리한 아담한 피라미드입니다.' },
+      ...WAVE_I18N_SPOTS.ko
     }
   },
   en: {
@@ -334,6 +344,12 @@ export const TOUR_I18N = {
       ],
       prevCityTitle: 'Previous City (◀)',
       nextCityTitle: 'Next City (▶)',
+      cityListBtn: '📋 Cities',
+      cityListTitle: 'Jump to 3D City',
+      cityListSearch: '🔍 Search city or country...',
+      prevCityLabel: 'Previous City',
+      nextCityLabel: 'Next City',
+      currentCityBadge: 'Now',
       pauseTitle: 'Pause / Resume (Space)',
       speedTitle: 'Tour Speed (1x / 2x / 3x)',
       timeTitle: 'Day / Night Lighting',
@@ -425,7 +441,8 @@ export const TOUR_I18N = {
       'rome-colosseum': { title: 'Rome', subtitle: 'Capital of Italy · Eternal City' },
       'agra-tajmahal': { title: 'Agra', subtitle: 'Imperial City of the Mughal Empire' },
       'giza-pyramid': { title: 'Giza, Cairo', subtitle: 'Plateau of Ancient Pyramids' },
-      'rio-christ': { title: 'Rio de Janeiro', subtitle: 'Marvelous City of Sea & Peaks' }
+      'rio-christ': { title: 'Rio de Janeiro', subtitle: 'Marvelous City of Sea & Peaks' },
+      ...WAVE_I18N_CITIES.en
     },
     spots: {
       'songdo-center': { name: 'POSCO Tower Songdo', desc: 'A 305 m tower leading the skyline of Songdo, a planned city on the Yellow Sea.' },
@@ -600,6 +617,7 @@ export const TOUR_I18N = {
       'giza-khufu': { name: 'Great Pyramid of Khufu', desc: 'Last standing Wonder of the Ancient World built c. 2560 BCE.' },
       'giza-sphinx': { name: 'Great Sphinx of Giza', desc: 'Monolithic limestone guardian with royal head and lion body.' },
       'giza-menkaure': { name: 'Pyramid of Menkaure', desc: 'Southernmost and red-granite base pyramid on Giza plateau.' },
+      ...WAVE_I18N_SPOTS.en
     }
   },
   ja: {
@@ -613,6 +631,12 @@ export const TOUR_I18N = {
       ],
       prevCityTitle: '前の都市 (◀)',
       nextCityTitle: '次の都市 (▶)',
+      cityListBtn: '📋 都市一覧',
+      cityListTitle: '3D 都市を選択',
+      cityListSearch: '🔍 都市・国名で検索...',
+      prevCityLabel: '前の都市',
+      nextCityLabel: '次の都市',
+      currentCityBadge: '現在',
       pauseTitle: '一時停止 / 再生 (Space)',
       speedTitle: 'ツアー速度切替 (1x / 2x / 3x)',
       timeTitle: '昼 / 夜景 照明切替',
@@ -704,7 +728,8 @@ export const TOUR_I18N = {
       'rome-colosseum': { title: 'ローマ (Rome)', subtitle: '永遠の都 · コロッセオと古代ローマ' },
       'agra-tajmahal': { title: 'アグラ (Agra)', subtitle: 'ムガル帝国の白亜の霊廟 タージ・マハル' },
       'giza-pyramid': { title: 'ギザ (Giza, Cairo)', subtitle: '三大ピラミッドと大スフィンクス' },
-      'rio-christ': { title: 'リオデジャネイロ (Rio)', subtitle: 'コルコバードのキリスト像とグアナバラ湾' }
+      'rio-christ': { title: 'リオデジャネイロ (Rio)', subtitle: 'コルコバードのキリスト像とグアナバラ湾' },
+      ...WAVE_I18N_CITIES.ja
     },
     spots: {
       'songdo-center': { name: 'ポスコタワー松島', desc: '高さ305mの超高層ビルが、黄海に面した松島国際都市のスカイラインを率います。' },
@@ -782,7 +807,8 @@ export const TOUR_I18N = {
       'paris-louvre': { name: 'ルーヴル美術館 ガラスのピラミッド', desc: '歴史的宮殿の中庭に1989年 I.M.ペイが設計した幾何学ガラス門です。' },
       'london-shard': { name: 'ザ・シャード(309.6m) · セント・ポール大聖堂', desc: '西欧有数の高さを誇る尖塔ガラス摩天楼とバロック大聖堂です。' },
       'london-towerbridge': { name: 'タワー・ブリッジ · ロンドン塔', desc: 'テムズ川を跨ぐ青鉄橋・跳開橋と1078年創建ノルマン城塞です。' },
-      'golden-gate-span': { name: 'ゴールデンゲートブリッジ', desc: 'サンフランシスコ湾の海峡を繋ぐインターナショナルオレンジの大吊り橋です。' }
+      'golden-gate-span': { name: 'ゴールデンゲートブリッジ', desc: 'サンフランシスコ湾の海峡を繋ぐインターナショナルオレンジの大吊り橋です。' },
+      ...WAVE_I18N_SPOTS.ja
     }
   }
 };
