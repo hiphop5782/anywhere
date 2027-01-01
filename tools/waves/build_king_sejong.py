@@ -472,11 +472,50 @@ def build_king_sejong():
     _aq_box(bm_hero, 200.2, 33.1, jz_m + 0.55, 1.8, 1.2, 3.4, M_MARBLE)
     _aq_box(bm_hero, 200.2, 33.1, jz_m + 4.1, 0.6, 0.6, 0.5, M_AMBER)
 
-    # 5C. Helipad Deck & Solar Wind Mast at Campus East (`(18, 86)` & Solar Wind Array)
+    # 5C. Helipad Deck, Raised Polar Boardwalks, Fuel Silos & Twin Polar Wind Turbines
     hz_h, _ = terrain_z_and_col(44.0, 92.0)
-    _add_prism(bm_hero, uv_hero, 44.0, 92.0, hz_h - 0.05, 16, 10.5, 10.2, 0.55, mat_i=M_STONE)
-    _aq_box(bm_hero, 44.0, 92.0, hz_h + 0.52, 4.8, 1.2, 0.10, M_GOLD)
-    _aq_box(bm_hero, 44.0, 92.0, hz_h + 0.52, 1.2, 5.2, 0.10, M_GOLD)
+    _add_prism(bm_hero, uv_hero, 44.0, 92.0, hz_h - 0.05, 16, 11.5, 11.2, 0.55, mat_i=M_STONE)
+    _aq_box(bm_hero, 44.0, 92.0, hz_h + 0.52, 5.2, 1.3, 0.10, M_GOLD)
+    _aq_box(bm_hero, 44.0, 92.0, hz_h + 0.52, 1.3, 5.4, 0.10, M_GOLD)
+    for k_hl in range(8):
+        ah = k_hl * math.pi * 0.25
+        _aq_box(bm_hero, 44.0 + math.cos(ah) * 10.2, 92.0 + math.sin(ah) * 10.2, hz_h + 0.52, 0.45, 0.45, 0.35, M_AMBER)
+
+    # Polar fuel storage silos near campus east-south shore `(66, 68)`
+    for sf_x, sf_y in ((66.0, 68.0), (74.5, 65.0)):
+        sfz, _ = terrain_z_and_col(sf_x, sf_y)
+        _add_prism(bm_hero, uv_hero, sf_x, sf_y, sfz, 12, 3.2, 3.2, 4.8, mat_i=M_MARBLE)
+        _aq_box(bm_hero, sf_x, sf_y, sfz + 3.2, 6.6, 0.8, 0.7, M_SEJONG_RED)
+
+    # Twin Barton Peninsula polar wind turbines cleanly clear of roads & radar radomes
+    for wtx, wty, wtyaw in ((38.0, -58.0, 0.35), (68.0, -44.0, 0.35)):
+        wtz, _ = terrain_z_and_col(wtx, wty)
+        _add_prism(bm_hero, uv_hero, wtx, wty, wtz - 0.3, 10, 1.15, 0.65, 22.0, mat_i=M_MARBLE)
+        _aq_box(bm_hero, wtx, wty, wtz + 21.7, 2.8, 1.4, 1.4, M_SEJONG_RED, wtyaw)
+        hub_x = wtx + math.cos(wtyaw) * 1.6
+        hub_y = wty + math.sin(wtyaw) * 1.6
+        hub_z = wtz + 22.4
+        px_v, py_v = -math.sin(wtyaw), math.cos(wtyaw)
+        for kb in range(3):
+            ab = kb * (math.tau / 3.0) + wtyaw
+            dx_b = px_v * math.cos(ab) * 5.2
+            dy_b = py_v * math.cos(ab) * 5.2
+            dz_b = math.sin(ab) * 5.2
+            _aq_box(bm_hero, hub_x + dx_b, hub_y + dy_b, hub_z + dz_b, 0.35, 0.9, 10.0, M_MARBLE, wtyaw)
+
+    # Elevated wooden & steel station boardwalk connecting boat jetty -> central buildings
+    bw_pts = [(-32.0, 92.0), (-16.0, 62.0), (-4.0, 22.0), (14.0, -14.0)]
+    for k_bw in range(len(bw_pts) - 1):
+        ax, ay = bw_pts[k_bw]
+        bx, by = bw_pts[k_bw + 1]
+        n_seg = 5
+        ang_bw = math.atan2(by - ay, bx - ax)
+        seg_l = math.hypot(bx - ax, by - ay) / n_seg
+        for ks_b in range(n_seg):
+            t_b = (ks_b + 0.5) / n_seg
+            mx_b, my_b = ax + (bx - ax) * t_b, ay + (by - ay) * t_b
+            mz_b, _ = terrain_z_and_col(mx_b, my_b)
+            _aq_box(bm_hero, mx_b, my_b, mz_b + 0.45, seg_l + 0.2, 2.2, 0.28, M_WOOD, ang_bw)
 
     # 5D. Coastal Boat Jetty + Night Navigation Lanterns & Orange RIB Boat (`(-32, 96) -> (-42, 128)`)
     for ks in range(8):
@@ -489,7 +528,7 @@ def build_king_sejong():
     _aq_box(bm_hero, -40.5, 126.0, 2.9, 0.55, 0.55, 0.45, M_AMBER)
     _aq_box(bm_hero, -49.0, 125.0, -0.05, 3.2, 7.4, 1.1, M_SEJONG_RED, -0.35)
 
-    # 5E. 7 Dramatic Sculpted Antarctic Icebergs in Maxwell Bay / Marian Cove (first berg placed cleanly clear of Araon camera ray!)
+    # 5E. 7 Dramatic Sculpted Antarctic Icebergs + 12 Drifting Brash Pack-Ice Floes in Maxwell Bay / Marian Cove
     rng = random.Random(1988)
     iceberg_specs = [
         (-535.0, 485.0, 46.0, 28.0, 18.0, True),
@@ -507,6 +546,19 @@ def build_king_sejong():
             _add_prism(bm_hero, uv_hero, ibx + 8.0, iby - 6.0, -1.5, 7, max(rx, ry) * 0.52, max(rx, ry) * 0.14, h_ib * 1.28, mat_i=M_MARBLE, rot=rot_ib + 0.6)
         else:
             _add_prism(bm_hero, uv_hero, ibx, iby, h_ib - 1.9, 9, max(rx, ry) * 0.85, max(rx, ry) * 0.82, 1.4, mat_i=M_MARBLE, rot=rot_ib)
+
+    # Low drifting Antarctic pack-ice floes around Marian Cove (sculpted layered glacier ice + jagged snow cap)
+    floe_spots = [
+        (-215.0, 310.0), (-340.0, 195.0), (-165.0, 215.0), (-390.0, 340.0),
+        (-460.0, 250.0), (-110.0, 370.0), (-260.0, 410.0), (-490.0, 80.0),
+        (-345.0, -90.0), (-425.0, -210.0), (-180.0, 460.0), (45.0, 350.0),
+    ]
+    for fx_i, fy_i in floe_spots:
+        r_f = rng.uniform(7.5, 16.0)
+        rot_f = rng.uniform(0, math.tau)
+        h_f = rng.uniform(1.2, 2.4)
+        _add_prism(bm_hero, uv_hero, fx_i, fy_i, -0.55, 7, r_f, r_f * 0.88, h_f, mat_i=M_ICEBERG, rot=rot_f)
+        _add_prism(bm_hero, uv_hero, fx_i + r_f * 0.14, fy_i - r_f * 0.10, -0.45 + h_f * 0.55, 5, r_f * 0.64, r_f * 0.52, h_f * 0.62, mat_i=M_MARBLE, rot=rot_f + 0.7)
 
     # 5F. Gentoo / Adelie Penguin Colony (~54 penguins clearly visible along rocky coves below Station, Radar Hill & Daewang Rock)
     penguin_clusters = [(-165.0, -45.0, 18), (-138.0, 86.0, 14), (-228.0, -25.0, 14), (355.0, 372.0, 8)]
@@ -530,20 +582,52 @@ def build_king_sejong():
         o_hero.data.materials.append(m)
     bpy.context.collection.objects.link(o_hero)
 
-    # 6. Animated Research Icebreaker Vessel (`AraonIcebreaker` in deep Marian Cove (-275, +245))
+    # 6. High-Detail Research Icebreaker Vessel (`AraonIcebreaker` in deep Marian Cove (-275, +245))
     bm_ship = bmesh.new()
     uv_ship = bm_ship.loops.layers.uv.new("UVMap")
-    # Sculpted icebreaker hull in local coords around ship origin (bow facing +X)
-    _aq_box(bm_ship, 0.0, 0.0, -1.8, 72.0, 17.5, 8.2, M_SEJONG_RED)      # Red ice-class main hull
-    _add_prism(bm_ship, uv_ship, 36.0, 0.0, -1.8, 4, 12.0, 5.5, 8.2, mat_i=M_SEJONG_RED, rot=math.pi * 0.25)  # Ice-breaking spoon bow
-    _aq_box(bm_ship, -29.0, 0.0, 6.4, 16.0, 15.0, 1.2, M_STEEL)           # Aft helideck pad
-    _aq_box(bm_ship, -29.0, 0.0, 7.6, 5.5, 1.2, 0.12, M_GOLD)             # Helideck "H" mark
-    _aq_box(bm_ship, 12.0, 0.0, 6.4, 22.0, 13.8, 6.2, M_MARBLE)           # White main deckhouse
-    _aq_box(bm_ship, 15.0, 0.0, 12.6, 12.0, 14.8, 3.6, M_MARBLE)          # Navigation bridge
-    _aq_box(bm_ship, 15.5, 0.0, 13.2, 12.3, 15.1, 1.5, M_AMBER)           # Glowing amber bridge windows
-    _aq_box(bm_ship, 6.0, 0.0, 16.2, 2.2, 2.2, 7.5, M_STEEL)              # Radar mast
-    _aq_box(bm_ship, 6.0, 0.0, 23.7, 1.0, 1.0, 1.0, M_RED_GLOW)           # Mast navigation beacon
-    _aq_box(bm_ship, -35.0, 0.0, 7.6, 2.5, 12.0, 8.5, M_GOLD)             # Aft orange science A-frame crane
+    # Multi-section icebreaking red-orange steel hull + tapered raked bow & sheer bulwark
+    _aq_box(bm_ship, -4.0, 0.0, -2.0, 74.0, 18.2, 8.6, M_SEJONG_RED)       # Lower ice-belt red hull
+    _aq_box(bm_ship, 30.0, 0.0, -1.6, 16.0, 14.5, 8.4, M_SEJONG_RED)       # Tapered shoulder bow
+    _add_prism(bm_ship, uv_ship, 41.0, 0.0, -1.6, 4, 12.0, 3.2, 8.6, mat_i=M_SEJONG_RED, rot=math.pi * 0.25)  # Raked icebreaker wedge bow
+    _aq_box(bm_ship, 31.0, 0.0, 6.8, 18.0, 13.8, 1.1, M_MARBLE)            # Forecastle white coaming
+    _aq_box(bm_ship, -4.0, 0.0, 6.6, 68.0, 16.8, 0.45, M_GREENHOUSE)       # Green oceanographic working deck
+    # Foredeck orange cargo crane & research winch container
+    _aq_box(bm_ship, 25.0, -3.5, 7.05, 5.5, 4.2, 2.4, M_GOLD)
+    _aq_box(bm_ship, 25.0, 3.5, 7.05, 5.0, 3.8, 2.2, M_CYAN)
+    _add_prism(bm_ship, uv_ship, 21.0, 0.0, 7.05, 8, 1.2, 1.0, 7.5, mat_i=M_GOLD)
+    _aq_box(bm_ship, 25.5, 0.0, 13.2, 9.5, 0.9, 0.9, M_GOLD, 0.25)
+    # Multi-tier white superstructure + enclosed panoramic bridge + cabin window strips
+    _aq_box(bm_ship, 9.0, 0.0, 7.05, 25.0, 15.2, 4.2, M_MARBLE)
+    _aq_box(bm_ship, 10.5, 0.0, 11.25, 20.0, 14.2, 3.6, M_MARBLE)
+    _aq_box(bm_ship, 11.0, 0.0, 8.4, 25.2, 14.0, 1.2, M_AMBER)            # Main cabin windows
+    _aq_box(bm_ship, 11.5, 0.0, 12.2, 20.2, 13.0, 1.2, M_AMBER)           # Upper accommodation windows
+    _aq_box(bm_ship, 14.5, 0.0, 14.85, 11.5, 16.8, 3.8, M_MARBLE)          # Extended winged bridge deck
+    _aq_box(bm_ship, 15.0, 0.0, 15.6, 11.8, 17.1, 1.5, M_AMBER)           # Illuminated bridge windows
+    # Smokestacks, Satcom radomes, lattice radar mast & port/starboard orange lifeboats
+    for dy_fn in (-3.6, 3.6):
+        _add_prism(bm_ship, uv_ship, -0.5, dy_fn, 14.85, 8, 1.8, 1.4, 5.2, mat_i=M_SEJONG_RED)
+        _add_prism(bm_ship, uv_ship, -0.5, dy_fn, 20.05, 8, 1.45, 1.35, 1.2, mat_i=M_STEEL)
+        _aq_box(bm_ship, 3.5, dy_fn * 2.2, 11.4, 5.4, 2.2, 1.9, M_SEJONG_RED)  # Free-fall enclosed lifeboats
+    for dy_rd in (-3.8, 3.8):
+        _add_dome(bm_ship, 6.5, dy_rd, 15.4, 1.45, 1.0, 10, 5, M_MARBLE, full_sphere=True)  # VSAT domes
+    _aq_box(bm_ship, 11.0, 0.0, 18.65, 2.0, 2.0, 8.2, M_STEEL)             # Foremast
+    _aq_box(bm_ship, 11.0, 0.0, 23.0, 0.8, 6.8, 0.45, M_STEEL)             # Radar cross-arm
+    _aq_box(bm_ship, 11.0, 0.0, 26.85, 0.9, 0.9, 0.9, M_RED_GLOW)          # Navigation mast beacon
+    # Aft dark steel helideck ("H") + Parked crimson Antarctic helicopter + stern science A-frame crane
+    _aq_box(bm_ship, -28.0, 0.0, 6.6, 19.0, 16.0, 1.3, M_STEEL)
+    _aq_box(bm_ship, -28.0, 0.0, 7.9, 6.2, 1.2, 0.10, M_GOLD)
+    _aq_box(bm_ship, -28.0, -2.5, 7.9, 1.2, 5.0, 0.10, M_GOLD)
+    _aq_box(bm_ship, -28.0, 2.5, 7.9, 1.2, 5.0, 0.10, M_GOLD)
+    # Parked shipboard polar helicopter on helideck
+    _aq_box(bm_ship, -27.5, 0.0, 8.5, 5.6, 2.2, 2.1, M_SEJONG_RED)
+    _aq_box(bm_ship, -26.0, 0.0, 8.9, 2.4, 1.8, 1.2, M_AMBER)
+    _aq_box(bm_ship, -31.8, 0.0, 9.2, 4.4, 0.55, 0.65, M_MARBLE)
+    _aq_box(bm_ship, -27.5, 0.0, 10.9, 9.2, 0.35, 0.12, M_STEEL, 0.6)
+    _aq_box(bm_ship, -27.5, 0.0, 10.9, 0.35, 9.2, 0.12, M_STEEL, 0.6)
+    # Stern bright orange oceanographic A-frame gantry
+    for dy_af in (-5.2, 5.2):
+        _aq_box(bm_ship, -38.5, dy_af, 7.0, 1.2, 1.2, 10.5, M_GOLD)
+    _aq_box(bm_ship, -38.5, 0.0, 17.2, 1.5, 11.6, 1.4, M_GOLD)
 
     m_ship = bpy.data.meshes.new("AraonIcebreaker_Mesh")
     bm_ship.to_mesh(m_ship)

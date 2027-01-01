@@ -300,11 +300,24 @@ def build_kr2_heroes(
             nodes=nodes, n_cabins=6
         )
 
-        # 2. Haengnam Lighthouse (node 444671209 (877.1, -163.6)) & Haengnam Sea Cliff Walkways
+        # 2. Haengnam Lighthouse (node 444671209 (877.1, -163.6)) & Haengnam Sea Cliff Coastal Timber Boardwalk
         hl = by_id.get(444671209, {}).get("ctr", (877.1, -163.6))
         hlz = safe_z(*hl)
-        _add_prism(bm_hero, uv_hero, hl[0], hl[1], hlz - 2.0, 8, 5.0, 3.2, 22.0, mat_i=M_MARBLE)
-        _add_prism(bm_hero, uv_hero, hl[0], hl[1], hlz + 20.0, 8, 3.6, 3.4, 3.2, mat_i=M_AMBER)
+        _add_prism(bm_hero, uv_hero, hl[0], hl[1], hlz - 2.0, 12, 7.2, 6.4, 2.2, mat_i=M_STONE)
+        _add_prism(bm_hero, uv_hero, hl[0], hl[1], hlz + 0.2, 10, 4.8, 3.0, 20.5, mat_i=M_MARBLE)
+        _add_prism(bm_hero, uv_hero, hl[0], hl[1], hlz + 20.7, 10, 3.8, 3.6, 3.2, mat_i=M_AMBER)
+        _add_prism(bm_hero, uv_hero, hl[0], hl[1], hlz + 23.9, 10, 3.4, 0.4, 2.4, mat_i=M_VERMILION)
+        # Coastal cliff boardwalk promenade between Dodong east cape & Haengnam shoreline
+        for kx_b in range(14):
+            t_b = kx_b / 13.0
+            bx_w = 460.0 + t_b * 340.0
+            by_w = -520.0 + t_b * 290.0 + math.sin(t_b * math.pi) * 28.0
+            ang_w = math.atan2(290.0, 340.0)
+            _add_oriented_box(bm_hero, bx_w, by_w, water_z + 1.8, water_z + 3.0, ang_w, 14.0, 2.6, M_WOOD)
+            _add_prism(bm_hero, uv_hero, bx_w, by_w, water_z - 2.0, 6, 0.45, 0.40, 4.0, mat_i=M_STONE)
+            if kx_b % 3 == 0:
+                _add_prism(bm_hero, uv_hero, bx_w, by_w, water_z + 3.0, 6, 0.25, 0.25, 2.6, mat_i=M_STEEL)
+                _bm_box(bm_hero, bx_w, by_w, water_z + 5.6, 0.6, 0.6, 0.5, M_AMBER)
 
         # White & Red Harbor Lighthouses (4746839122 (347,901), 8883522987 (413,1031))
         for pt_b, mat_b, glow_b in (((347.1, 900.9), M_MARBLE, M_AMBER), ((412.9, 1030.9), M_VERMILION, M_RED_GLOW)):
@@ -313,13 +326,17 @@ def build_kr2_heroes(
             _add_prism(bm_hero, uv_hero, pt_b[0], pt_b[1], water_z + 23.4, 10, 3.8, 0.5, 2.5, mat_i=mat_b)
 
         # 3. Jeodong Chotdaebawi Basalt Sea Pinnacle (384, 456) & Gwanhaejeong Pavilion (9.5, 571.8)
-        for dx, dy, rb, rt, hh in ((-3.0, -2.0, 12.0, 7.5, 9.0), (1.0, 1.5, 7.2, 2.2, 21.5)):
+        for dx, dy, rb, rt, hh in ((-3.0, -2.0, 12.0, 7.5, 9.0), (1.0, 1.5, 7.2, 2.2, 21.5), (9.0, -6.0, 6.0, 4.5, 4.5)):
             _add_prism(bm_hero, uv_hero, 384.0 + dx, 456.0 + dy, water_z - 2.8, 7, rb, rt, hh, mat_i=M_KAWARA, rot=dx * 0.3)
         gj = by_id.get(1026689621, {}).get("ctr", (9.5, 571.8))
         gjz = safe_z(*gj)
         add_ornate_joseon_gate(bm_gate, gj[0], gj[1], gjz, w=12.0, d=9.0, h_base=3.2, yaw=0.3, wing_walls=False)
 
-        # 4. Dodong Ferry Terminal Quay (west shoreline edge of open Dodong Cove x=130..240, y=-815) & Passenger Ferry
-        _add_oriented_box(bm_hero, 130.0, -815.0, water_z - 2.8, water_z + 2.4, math.radians(-28.0), 42.0, 14.0, M_GRANITE)
-        _add_oriented_box(bm_hero, 235.0, -785.0, water_z - 0.5, water_z + 4.8, math.radians(-28.0), 22.0, 6.5, M_MARBLE)
-        _add_oriented_box(bm_hero, 235.0, -785.0, water_z + 4.8, water_z + 7.2, math.radians(-28.0), 12.0, 4.8, M_CYAN)
+        # 4. Dodong Ferry Terminal Quay + Terminal Building & Multi-Deck Coastal Express Ferry
+        _add_oriented_box(bm_hero, 130.0, -815.0, water_z - 2.8, water_z + 2.4, math.radians(-28.0), 46.0, 15.0, M_GRANITE)
+        _add_oriented_box(bm_hero, 105.0, -828.0, water_z + 2.4, water_z + 9.8, math.radians(-28.0), 16.0, 8.5, M_MARBLE)
+        _add_oriented_box(bm_hero, 105.0, -828.0, water_z + 9.8, water_z + 11.4, math.radians(-28.0), 17.5, 9.5, M_CYAN)
+        _add_oriented_box(bm_hero, 235.0, -785.0, water_z - 0.8, water_z + 4.8, math.radians(-28.0), 26.0, 7.2, M_MARBLE)
+        _add_oriented_box(bm_hero, 235.0, -785.0, water_z + 4.8, water_z + 8.4, math.radians(-28.0), 18.0, 5.8, M_CYAN)
+        _add_oriented_box(bm_hero, 231.0, -787.0, water_z + 8.4, water_z + 11.2, math.radians(-28.0), 8.5, 4.4, M_MARBLE)
+        _add_oriented_box(bm_hero, 224.0, -791.0, water_z + 11.2, water_z + 14.2, math.radians(-28.0), 2.2, 1.8, M_VERMILION)

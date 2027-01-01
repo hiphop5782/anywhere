@@ -68,21 +68,32 @@ def build_eu3_heroes(
         _add_prism(bm_hero, uv_hero, sp[0] + 14.0, sp[1], spz + 40.0, 8, 5.6, 0.3, 24.0, mat_i=M_BRICK)
 
     elif key == "be-bruges-belfry":
-        # 1. Belfry of Bruges / Belfort (way 182727710, (-50.0, 191.6), 83m)
+        # 1. Belfry of Bruges / Belfort (way 182727710, (-50.0, 191.6), 83m) & Markt Flemish Guildhalls
         bf = by_id.get(182727710, {}).get("ctr", (-50.0, 191.6))
         bfz = safe_z(*bf)
-        # Market Hall courtyard block + soaring Belfry tower + octagonal drum crown
-        _bm_box(bm_hero, bf[0], bf[1], bfz - 2.0, 68.0, 56.0, 18.0, M_BRICK)
+        _bm_box(bm_hero, bf[0], bf[1], bfz - 2.0, 72.0, 58.0, 18.0, M_BRICK)
+        for dx_g in (-26.0, 0.0, 26.0):
+            _add_prism(bm_hero, uv_hero, bf[0] + dx_g, bf[1] - 22.0, bfz + 16.0, 4, 8.0, 1.0, 7.0, mat_i=M_SANDSTONE, rot=math.pi * 0.25)
         _bm_box(bm_hero, bf[0], bf[1] + 20.0, bfz - 2.0, 18.0, 18.0, 58.0, M_SANDSTONE)
+        _add_prism(bm_hero, uv_hero, bf[0], bf[1] + 29.3, bfz + 44.0, 16, 4.2, 4.2, 0.6, mat_i=M_AMBER)
         _add_prism(bm_hero, uv_hero, bf[0], bf[1] + 20.0, bfz + 56.0, 8, 7.2, 6.2, 24.0, mat_i=M_MARBLE)
         for dx_c in (-8.0, 8.0):
             for dy_c in (-8.0, 8.0):
                 _add_prism(bm_hero, uv_hero, bf[0] + dx_c, bf[1] + 20.0 + dy_c, bfz + 56.0, 6, 1.5, 0.2, 12.0, mat_i=M_GOLD)
+        # Stepped colorful Flemish guildhalls framing Markt plaza north facade
+        guild_mats = (M_BRICK, M_AMBER, M_SANDSTONE, M_VERMILION, M_MARBLE)
+        for kg in range(6):
+            gx = bf[0] - 42.0 + kg * 16.5
+            gy = bf[1] + 92.0
+            gz = safe_z(gx, gy)
+            _bm_box(bm_hero, gx, gy, gz - 1.5, 14.5, 16.0, 16.0 + (kg % 2) * 3.0, guild_mats[kg % len(guild_mats)])
+            _add_prism(bm_hero, uv_hero, gx, gy, gz + 14.5 + (kg % 2) * 3.0, 4, 9.2, 0.8, 7.5, mat_i=M_GOLD if kg == 2 else guild_mats[kg % len(guild_mats)], rot=math.pi * 0.25)
 
         # 2. Stadhuis Gothic Town Hall (way 825379781, (114.0, 179.8))
         sh = by_id.get(825379781, {}).get("ctr", (114.0, 179.8))
         shz = safe_z(*sh)
         _bm_box(bm_hero, sh[0], sh[1], shz - 2.0, 42.0, 58.0, 22.0, M_MARBLE)
+        _bm_box(bm_hero, sh[0], sh[1], shz + 20.0, 38.0, 54.0, 4.0, M_COPPER)
         for dy_s in (-24.0, 0.0, 24.0):
             _add_prism(bm_hero, uv_hero, sh[0] - 18.0, sh[1] + dy_s, shz + 20.0, 6, 2.2, 0.2, 13.0, mat_i=M_GOLD)
 
@@ -90,6 +101,8 @@ def build_eu3_heroes(
         ol = by_id.get(92235134, {}).get("ctr", (-79.1, -201.4))
         olz = safe_z(*ol)
         _bm_box(bm_hero, ol[0], ol[1], olz - 2.0, 82.0, 52.0, 24.0, M_BRICK)
+        for bx_f in (-20.0, 0.0, 20.0):
+            _bm_box(bm_hero, ol[0] + bx_f, ol[1], olz - 2.0, 4.5, 58.0, 20.0, M_SANDSTONE)
         _bm_box(bm_hero, ol[0] - 28.0, ol[1], olz - 2.0, 18.0, 18.0, 68.0, M_BRICK)
         _add_prism(bm_hero, uv_hero, ol[0] - 28.0, ol[1], olz + 66.0, 8, 7.5, 0.3, 49.0, mat_i=M_COPPER)
 

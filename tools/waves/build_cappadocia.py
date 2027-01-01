@@ -267,7 +267,14 @@ def build_cappadocia():
             z = cap_terrain_z(x, y)
             verts[j][i] = bm_ter.verts.new((x, y, z))
             band = 0.5 + 0.5 * math.sin(z * 0.22 + x * 0.01)
-            col = [0.74 + 0.10 * band, 0.52 + 0.14 * band, 0.38 + 0.10 * band] if z > 42.0 else [0.58, 0.49, 0.38]
+            t_strata = _smoothstep(24.0, 56.0, z)
+            col_lo = (0.58 + 0.03 * band, 0.49 + 0.03 * band, 0.38 + 0.02 * band)
+            col_hi = (0.74 + 0.10 * band, 0.53 + 0.13 * band, 0.39 + 0.09 * band)
+            col = [
+                col_lo[0] * (1.0 - t_strata) + col_hi[0] * t_strata,
+                col_lo[1] * (1.0 - t_strata) + col_hi[1] * t_strata,
+                col_lo[2] * (1.0 - t_strata) + col_hi[2] * t_strata,
+            ]
             vcols[j][i] = col
 
     for j in range(n_g - 1):
@@ -310,7 +317,7 @@ def build_cappadocia():
             zl = cap_terrain_z(px + nx * half_w, py + ny * half_w)
             zr = cap_terrain_z(px - nx * half_w, py - ny * half_w)
             zc = cap_terrain_z(px, py)
-            vz = max(zc, zl, zr) + 0.18
+            vz = max(zc, 0.5 * (zl + zr)) + 0.10
             vl = bm_roads.verts.new((px + nx * half_w, py + ny * half_w, vz))
             vr = bm_roads.verts.new((px - nx * half_w, py - ny * half_w, vz))
             if prev_l is not None:
@@ -320,7 +327,7 @@ def build_cappadocia():
                     pass
             prev_l, prev_r = vl, vr
 
-    mat_road = make_mat("RoadAsphalt", (0.40, 0.36, 0.33), 0.04, 0.80)
+    mat_road = make_mat("RoadAsphalt", (0.48, 0.41, 0.34), 0.03, 0.84)
     m_rd = bpy.data.meshes.new("tr_cappadocia_goreme_Roads_Mesh")
     bm_roads.to_mesh(m_rd)
     bm_roads.free()
@@ -372,17 +379,17 @@ def build_cappadocia():
         bz = min(cap_terrain_z(cx + ox, cy + oy) for ox, oy in ((0, 0), (w * 0.35, 0), (-w * 0.35, 0), (0, d * 0.35), (0, -d * 0.35)))
         lvls = int(t.get("building:levels") or (2 if w * d > 110 else 1))
         h = max(3.6, min(11.5, lvls * 3.4 + rng.uniform(0.0, 1.4)))
-        wall_m = M_TOWN_STONE if rng.random() < 0.76 else M_TUFF_ROCK
-        _cap_box(bm_hero, cx, cy, bz - 0.6, w, d, h + 0.6, wall_m, ang)
-        # Warm stone terrace parapet or Mediterranean terracotta tiled hip
-        if rng.random() < 0.45:
-            _cap_box(bm_hero, cx, cy, bz + h, w * 0.94, d * 0.94, 0.55, M_MARBLE, ang)
+        wall_m = M_TOWN_STONE if rng.random() < 0.72 else M_SANDSTONE
+        _cap_box(bm_hero, cx, cy, bz - 1.2, w, d, h + 1.2, wall_m, ang)
+        # Warm stone terrace parapet or weathered Anatolian stone/ochre hip roof
+        if rng.random() < 0.68:
+            _cap_box(bm_hero, cx, cy, bz + h, w * 0.96, d * 0.96, 0.55, M_SANDSTONE, ang)
         else:
-            _add_prism(bm_hero, uv_hero, cx, cy, bz + h, 4, max(w, d) * 0.55, max(w, d) * 0.25, 1.35, mat_i=M_VERMILION, rot=ang + math.pi * 0.25)
+            _add_prism(bm_hero, uv_hero, cx, cy, bz + h, 4, max(w, d) * 0.52, max(w, d) * 0.24, 1.25, mat_i=M_WOOD, rot=ang + math.pi * 0.25)
         # Recessed warm amber night-lit Anatolian windows on long side walls
-        if max(w, d) > 5.5:
-            _cap_box(bm_hero, cx, cy, bz + h * 0.38, w + 0.14, d * 0.64, h * 0.28, M_AMBER, ang)
-            _cap_box(bm_hero, cx, cy, bz + h * 0.38, w * 0.64, d + 0.14, h * 0.28, M_AMBER, ang)
+        if max(w, d) > 5.2:
+            _cap_box(bm_hero, cx, cy, bz + h * 0.40, w + 0.14, d * 0.58, h * 0.26, M_AMBER, ang)
+            _cap_box(bm_hero, cx, cy, bz + h * 0.40, w * 0.58, d + 0.14, h * 0.26, M_AMBER, ang)
 
     # 3B. Goreme Town Center Mosque (`Cami` dome & pencil minaret at (-278, -42))
     mx_q, my_q = -278.0, -42.0
@@ -545,6 +552,39 @@ def build_cappadocia():
     for m in veh_mats:
         o_veh.data.materials.append(m)
     bpy.context.collection.objects.link(o_veh)
+
+    # 6. Anatolian Valley Olive & Poplar Scrub Trees (`_TreeTrunks` & `_TreeCanopies` upgraded by upgradeGlbTrees!)
+    from seoul_arch_lib import add_natural_city_tree
+    from build_kr_expansion import bm_add_cyl, bm_add_sphere
+    bm_trunks, bm_leaves = bmesh.new(), bmesh.new()
+    tree_n = 0
+    for _ in range(900):
+        if tree_n >= 165:
+            break
+        tx = rng.uniform(-1180.0, 1180.0)
+        ty = rng.uniform(-1180.0, 1180.0)
+        if abs(tx) < 160.0 and abs(ty) < 160.0:
+            pass
+        d_rd, _ = min_road_dist(tx, ty)
+        if d_rd < 7.0:
+            continue
+        if any(math.hypot(tx - bx, ty - by) < br + 5.0 for bx, by, br in bldg_centers):
+            continue
+        tz = cap_terrain_z(tx, ty)
+        if tz > 38.0:
+            continue
+        add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, tx, ty, tz, sc=0.88 + rng.uniform(0.0, 0.38), seed=tree_n + 41)
+        tree_n += 1
+    for bm_t, nm_t, mat_t in (
+        (bm_trunks, "tr_cappadocia_goreme_TreeTrunks", make_mat("TreeTrunk", (0.34, 0.24, 0.16), 0.0, 0.90)),
+        (bm_leaves, "tr_cappadocia_goreme_TreeCanopies", make_mat("TreeCanopy1", (0.18, 0.42, 0.18), 0.0, 0.84)),
+    ):
+        m_t = bpy.data.meshes.new(nm_t + "_Mesh")
+        bm_t.to_mesh(m_t)
+        bm_t.free()
+        o_t = bpy.data.objects.new(nm_t, m_t)
+        o_t.data.materials.append(mat_t)
+        bpy.context.collection.objects.link(o_t)
 
     tmp_path = str(OUT_PATH) + ".tmp.glb"
     bpy.ops.export_scene.gltf(

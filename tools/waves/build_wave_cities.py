@@ -40,6 +40,8 @@ OUT_DIR = REPO_ROOT / "src" / "assets" / "models"
 
 from city_catalog import WAVE_CITIES  # noqa: E402
 from seoul_arch_lib import (  # noqa: E402
+    _bm_box,
+    _extrude_rail_profile,
     add_extruded_building,
     add_natural_city_tree,
     add_railway_track,
@@ -79,6 +81,102 @@ from am2_kr3_heroes import build_am2_kr3_heroes  # noqa: E402
 
 def _organic_rim_noise(x: float, y: float) -> float:
     return 0.016 * math.sin(x * 0.0029 + y * 0.0021) + 0.011 * math.cos(x * 0.0057 - y * 0.0049)
+
+
+def add_wave_railway_track(
+    bm_rail,
+    pts_xyz,
+    mat_ballast=0,
+    mat_tie=1,
+    mat_rail=2,
+    include_ballast=True,
+    mat_catenary=6,
+    add_catenary=False,
+    rail_kind="rail",
+):
+    """Lightweight wave railway builder: flush tram rails on avenues & low-poly mainline sleepers."""
+    if len(pts_xyz) < 2:
+        return
+    if rail_kind == "tram":
+        for rail_side in (-0.72, 0.72):
+            _extrude_rail_profile(bm_rail, pts_xyz, rail_side, 0.09, z_bot=-0.04, z_top=0.14, mat_idx=mat_rail)
+        return
+
+    if include_ballast:
+        prev_b = None
+        for idx, (x, y, z) in enumerate(pts_xyz):
+            dx = (pts_xyz[idx + 1][0] - x) if idx < len(pts_xyz) - 1 else (x - pts_xyz[idx - 1][0])
+            dy = (pts_xyz[idx + 1][1] - y) if idx < len(pts_xyz) - 1 else (y - pts_xyz[idx - 1][1])
+            ln = math.hypot(dx, dy)
+            if ln < 0.05:
+                continue
+            nx, ny = -dy / ln, dx / ln
+            bl = bm_rail.verts.new((x + nx * 2.30, y + ny * 2.30, z - 0.70))
+            tl = bm_rail.verts.new((x + nx * 1.58, y + ny * 1.58, z + 0.22))
+            tr = bm_rail.verts.new((x - nx * 1.58, y - ny * 1.58, z + 0.22))
+            br = bm_rail.verts.new((x - nx * 2.30, y - ny * 2.30, z - 0.70))
+            ring = (bl, tl, tr, br)
+            if prev_b is not None:
+                for a0, a1 in ((1, 2), (0, 1), (2, 3)):
+                    try:
+                        f = bm_rail.faces.new((prev_b[a0], prev_b[a1], ring[a1], ring[a0]))
+                        f.material_index = mat_ballast
+                    except ValueError:
+                        pass
+            prev_b = ring
+
+    tie_step = 2.80
+    acc = 0.0
+    for idx in range(len(pts_xyz) - 1):
+        x0, y0, z0 = pts_xyz[idx]
+        x1, y1, z1 = pts_xyz[idx + 1]
+        dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+        seg_l = math.hypot(dx, dy)
+        if seg_l < 0.25:
+            continue
+        nx, ny = -dy / seg_l, dx / seg_l
+        ux, uy = dx / seg_l * 0.22, dy / seg_l * 0.22
+        pos = tie_step - acc if acc > 0.01 else 0.0
+        while pos <= seg_l:
+            t = pos / seg_l
+            cx_t, cy_t, cz_t = x0 + dx * t, y0 + dy * t, z0 + dz * t + 0.28
+            vx, vy = nx * 1.26, ny * 1.26
+            try:
+                f_tie = bm_rail.faces.new((
+                    bm_rail.verts.new((cx_t - ux + vx, cy_t - uy + vy, cz_t)),
+                    bm_rail.verts.new((cx_t + ux + vx, cy_t + uy + vy, cz_t)),
+                    bm_rail.verts.new((cx_t + ux - vx, cy_t + uy - vy, cz_t)),
+                    bm_rail.verts.new((cx_t - ux - vx, cy_t - uy - vy, cz_t)),
+                ))
+                f_tie.material_index = mat_tie
+            except ValueError:
+                pass
+            pos += tie_step
+        acc = (acc + seg_l) % tie_step
+
+    for rail_side in (-0.76, 0.76):
+        _extrude_rail_profile(bm_rail, pts_xyz, rail_side, 0.10, z_bot=0.34, z_top=0.54, mat_idx=mat_rail)
+
+    if add_catenary:
+        pole_step = 90.0
+        p_acc = 22.0
+        for idx in range(len(pts_xyz) - 1):
+            x0, y0, z0 = pts_xyz[idx]
+            x1, y1, z1 = pts_xyz[idx + 1]
+            dx, dy, dz = x1 - x0, y1 - y0, z1 - z0
+            seg_l = math.hypot(dx, dy)
+            if seg_l < 0.25:
+                continue
+            nx, ny = -dy / seg_l, dx / seg_l
+            yaw = math.atan2(dy, dx)
+            pos = pole_step - p_acc if p_acc > 0.01 else 0.0
+            while pos <= seg_l:
+                t = pos / seg_l
+                px, py, pz = x0 + dx * t, y0 + dy * t, z0 + dz * t
+                _bm_box(bm_rail, px + nx * 2.15, py + ny * 2.15, pz - 0.15, 0.22, 0.22, 6.2, mat_catenary, yaw=yaw)
+                _bm_box(bm_rail, px + nx * 0.65, py + ny * 0.65, pz + 5.75, 0.16, 3.0, 0.16, mat_catenary, yaw=yaw)
+                pos += pole_step
+            p_acc = (p_acc + seg_l) % pole_step
 
 
 def build_one_wave_city(spec: dict):
@@ -243,13 +341,12 @@ def build_one_wave_city(spec: dict):
     if allow_perched:
         water_field, water_z_grid = build_japan_perched_water_mesh(
             stem, x_min, x_max, y_min, y_max, outer_polys, inner_polys, river_segs, sample_raw_elev, base_elev, mat_sea,
-            water_edge_threshold=0.35,
         )
     else:
         water_field = build_stage2_water_mesh(
             stem, x_min, x_max, y_min, y_max, water_z, is_coastal,
             coast_lines, outer_polys, inner_polys, river_segs, sample_raw_elev, base_elev, mat_sea,
-            reclaimed_polys=reclaimed_polys, land_pts=land_pts, water_edge_threshold=0.35,
+            reclaimed_polys=reclaimed_polys, land_pts=land_pts,
         )
 
     def _samp_grid(grid_arr, x, y):
@@ -462,7 +559,7 @@ def build_one_wave_city(spec: dict):
         bm_trails,
         bm_bridges,
         bm_rails,
-        add_railway_track,
+        add_wave_railway_track,
         local_water_z_fn=local_water_z,
         abutment_z_fn=abutment_z_fn,
         approach_pts=approach_pts,
@@ -479,13 +576,16 @@ def build_one_wave_city(spec: dict):
             pts2d = [latlon_to_xy(g["lat"], g["lon"]) for g in el["geometry"]]
             if len(pts2d) >= 4:
                 poly = pts2d[:-1] if pts2d[0] == pts2d[-1] else pts2d
-                cx, cy = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
+                xs_p, ys_p = [p[0] for p in poly], [p[1] for p in poly]
+                pw_p, ph_p = max(xs_p) - min(xs_p), max(ys_p) - min(ys_p)
+                cx, cy = sum(xs_p) / len(poly), sum(ys_p) / len(poly)
                 if x_min <= cx <= x_max and y_min <= cy <= y_max and not in_water(cx, cy) and corridors.point_clear(cx, cy, extra=0.0):
                     if not (is_coastal and math.hypot(cx / half_x, cy / half_y) > 0.77):
                         pz = safe_land_z(cx, cy) + 0.35
                         try:
                             bm_park.faces.new([bm_park.verts.new((p[0], p[1], pz)) for p in poly])
-                            populate_parking_vehicles(bm_lines, bm_veh, poly, pz, park_count)
+                            if park_count < 40 and pw_p < 180.0 and ph_p < 180.0:
+                                populate_parking_vehicles(bm_lines, bm_veh, poly, pz, park_count)
                             park_count += 1
                         except ValueError:
                             pass
@@ -554,19 +654,19 @@ def build_one_wave_city(spec: dict):
         except ValueError:
             pass
 
-    # Trees clear of roads, trails, parks kiosks, water, and hero clear zones
+    # Trees clear of roads, trails, parks kiosks, buildings, water, and hero clear zones
     tree_n = 0
     for pp in park_polys:
         pxs, pys = [p[0] for p in pp], [p[1] for p in pp]
         if not pxs:
             continue
-        step = 32.0
+        step = 30.0
         tx = max(x_min + 20, min(pxs))
-        while tx <= min(x_max - 20, max(pxs)) and tree_n < 420:
+        while tx <= min(x_max - 20, max(pxs)) and tree_n < 440:
             ty = max(y_min + 20, min(pys))
-            while ty <= min(y_max - 20, max(pys)) and tree_n < 420:
+            while ty <= min(y_max - 20, max(pys)) and tree_n < 440:
                 if _pt_in_poly(tx, ty, pp) and not in_water(tx, ty) and not in_shore_water(tx, ty):
-                    if math.hypot(tx / half_x, ty / half_y) <= (0.70 if is_coastal else 0.67):
+                    if math.hypot(tx / half_x, ty / half_y) <= (0.72 if is_coastal else 0.69):
                         if not any(math.hypot(tx - kx_z, ty - ky_z) < 16.0 for kx_z, ky_z, _ in clear_zones):
                             if corridors.point_clear(tx, ty, extra=2.5):
                                 rng_seed += 1
@@ -576,6 +676,48 @@ def build_one_wave_city(spec: dict):
                                 tree_n += 1
                 ty += step
             tx += step
+
+    # Hillside / coastal foliage enrichment fallback for sparse-park cities (e.g. Ulleungdo, Kathmandu, Stockholm, Cape Town)
+    if tree_n < 280:
+        bldg_grid = {}
+        for _, _, bx, by, _, _, _ in cand_bldgs:
+            bldg_grid.setdefault((int(bx // 28), int(by // 28)), []).append((bx, by))
+        arid_cap = 140 if key in ("qa-doha-westbay", "jo-amman-citadel", "ma-marrakech-koutoubia") else 340
+        target_n = min(400, max(tree_n + 90, arid_cap))
+        step_h = 44.0 if key not in ("kr-ulleung-dodong", "np-kathmandu-durbar") else 34.0
+        y_cur = y_min + 75.0
+        while y_cur <= y_max - 75.0 and tree_n < target_n:
+            x_cur = x_min + 75.0
+            while x_cur <= x_max - 75.0 and tree_n < target_n:
+                jx = ((abs(hash((key, int(x_cur), int(y_cur), 1))) % 100) / 100.0 - 0.5) * step_h * 0.55
+                jy = ((abs(hash((key, int(x_cur), int(y_cur), 2))) % 100) / 100.0 - 0.5) * step_h * 0.55
+                tx, ty = x_cur + jx, y_cur + jy
+                if (
+                    math.hypot(tx / half_x, ty / half_y) <= (0.71 if is_coastal else 0.68)
+                    and not in_water(tx, ty)
+                    and not in_shore_water(tx, ty)
+                    and not _is_park_fast(tx, ty, 0.0)
+                    and not any(math.hypot(tx - kx_z, ty - ky_z) < 20.0 for kx_z, ky_z, _ in clear_zones)
+                    and corridors.point_clear(tx, ty, extra=4.5)
+                ):
+                    gxb, gyb = int(tx // 28), int(ty // 28)
+                    near_bldg = any(
+                        (bx - tx) ** 2 + (by - ty) ** 2 < 240.0
+                        for ix in range(gxb - 1, gxb + 2)
+                        for iy in range(gyb - 1, gyb + 2)
+                        for bx, by in bldg_grid.get((ix, iy), ())
+                    )
+                    if not near_bldg:
+                        tz_t = ter_z_max(tx, ty)
+                        z_tree = min(safe_land_z(tx, ty), tz_t) if tz_t is not None else safe_land_z(tx, ty)
+                        wz_t = local_water_z(tx, ty)
+                        if z_tree >= wz_t + 3.2:
+                            rng_seed += 1
+                            sc_t = 0.92 + ((rng_seed % 7) * 0.07)
+                            add_natural_city_tree(bm_trunks, bm_leaves, bm_add_cyl, bm_add_sphere, tx, ty, z_tree, sc=sc_t, seed=rng_seed)
+                            tree_n += 1
+                x_cur += step_h
+            y_cur += step_h
 
     if spec["wave"] in ("kr1", "kr2", "eu", "eu2", "eu3", "asia", "world2", "am", "mea", "am2_kr3"):
         br_bvh = BVHTree.FromBMesh(bm_bridges)

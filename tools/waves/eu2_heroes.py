@@ -255,34 +255,50 @@ def build_eu2_heroes(
                     _add_strut(bm_hero, pts_m[k], Vector((pts_m[k].x, pts_m[k].y, deck_25)), rad=0.22, mat_i=M_VERMILION)
 
     elif key == "se-stockholm-gamlastan":
-        # 1. Stockholm Royal Palace / Kungliga Slottet (angled +0.56 rad parallel to Slottskajen quay, centered over Inre borggården)
+        # 1. Stockholm Royal Palace / Kungliga Slottet (angled +0.56 rad parallel to Slottskajen quay, 4 Baroque quadrangle wings)
         sl = (312.0, 22.0)
         slz = safe_z(*sl)
-        _bm_box(bm_hero, sl[0], sl[1], slz - 2.0, 94.0, 74.0, 28.0, M_SANDSTONE, yaw=0.56)
-        _bm_box(bm_hero, sl[0], sl[1], slz + 25.0, 90.0, 70.0, 3.0, M_COPPER, yaw=0.56)
+        ca_s, sa_s = math.cos(0.56), math.sin(0.56)
+        for wx_q, wy_q, ww_q, wd_q, wh_q in (
+            (0.0, -30.0, 96.0, 18.0, 29.0),
+            (0.0, 30.0, 96.0, 18.0, 29.0),
+            (-42.0, 0.0, 18.0, 74.0, 29.0),
+            (42.0, 0.0, 18.0, 74.0, 29.0),
+        ):
+            gx_s = sl[0] + wx_q * ca_s - wy_q * sa_s
+            gy_s = sl[1] + wx_q * sa_s + wy_q * ca_s
+            _bm_box(bm_hero, gx_s, gy_s, slz - 2.0, ww_q, wd_q, wh_q, M_SANDSTONE, yaw=0.56)
+            _bm_box(bm_hero, gx_s, gy_s, slz + wh_q - 2.2, ww_q * 0.94, wd_q * 0.94, 2.8, M_COPPER, yaw=0.56)
+        _bm_box(bm_hero, sl[0], sl[1], slz - 2.0, 56.0, 40.0, 2.2, M_GRANITE, yaw=0.56)
         # Strömbron south quay bridge ramp connector ((394,175) -> (397.5,195))
         wz_st = max(water_z, local_water_z_fn(396.0, 185.0) if local_water_z_fn else water_z)
         _add_oriented_box(bm_hero, 395.8, 185.0, wz_st + 0.5, wz_st + 3.2, math.atan2(20.0, 3.5), 12.5, 5.2, M_GRANITE)
 
-        # 2. Storkyrkan (way 8049504, (246.2, -85.4), 63m)
+        # 2. Storkyrkan (way 8049504, (246.2, -85.4), 63m Baroque clock tower)
         sk = by_id.get(8049504, {}).get("ctr", (246.2, -85.4))
         skz = safe_z(*sk)
         _bm_box(bm_hero, sk[0], sk[1], skz - 2.0, 58.0, 36.0, 24.0, M_BRICK)
+        _bm_box(bm_hero, sk[0], sk[1], skz + 22.0, 54.0, 32.0, 4.5, M_COPPER)
         _bm_box(bm_hero, sk[0] - 24.0, sk[1], skz - 2.0, 13.0, 13.0, 44.0, M_SANDSTONE)
-        _add_prism(bm_hero, uv_hero, sk[0] - 24.0, sk[1], skz + 42.0, 8, 6.5, 0.3, 21.0, mat_i=M_COPPER)
+        _add_prism(bm_hero, uv_hero, sk[0] - 24.0, sk[1], skz + 42.0, 8, 6.5, 4.2, 12.0, mat_i=M_GOLD)
+        _add_prism(bm_hero, uv_hero, sk[0] - 24.0, sk[1], skz + 54.0, 8, 4.2, 0.3, 14.0, mat_i=M_COPPER)
 
         # 3. Riddarholmen Church Cast-Iron Openwork Spire (way 23841420, (-75.3, -206.0), 87m)
         rh = by_id.get(23841420, {}).get("ctr", (-75.3, -206.0))
         rhz = safe_z(*rh)
         _bm_box(bm_hero, rh[0], rh[1], rhz - 2.0, 54.0, 28.0, 22.0, M_BRICK)
         _bm_box(bm_hero, rh[0] - 18.0, rh[1], rhz - 2.0, 12.0, 12.0, 40.0, M_BRICK)
-        _add_prism(bm_hero, uv_hero, rh[0] - 18.0, rh[1], rhz + 38.0, 8, 5.8, 0.2, 49.0, mat_i=M_KAWARA)
+        _add_prism(bm_hero, uv_hero, rh[0] - 18.0, rh[1], rhz + 38.0, 8, 5.8, 2.2, 22.0, mat_i=M_KAWARA)
+        _add_prism(bm_hero, uv_hero, rh[0] - 18.0, rh[1], rhz + 60.0, 8, 2.2, 0.2, 27.0, mat_i=M_STEEL)
 
-        # 4. Stockholm City Hall / Stadshuset (rel 29368, (-624.7, 119.3), 106m Gold Crown Tower)
+        # 4. Stockholm City Hall / Stadshuset (rel 29368, (-624.7, 119.3), 106m Gold Crown Tower & Waterfront Colonnade)
         ch = by_id.get(29368, {}).get("ctr", (-624.7, 119.3))
         chz = max(water_z + 1.5, safe_z(*ch))
-        _bm_box(bm_hero, ch[0], ch[1], chz - 2.5, 132.0, 82.0, 22.0, M_BRICK)
+        for wx_c, wy_c, ww_c, wd_c in ((0, -32, 132, 18), (0, 32, 132, 18), (-56, 0, 20, 82), (56, 0, 20, 82)):
+            _bm_box(bm_hero, ch[0] + wx_c, ch[1] + wy_c, chz - 2.5, ww_c, wd_c, 22.0, M_BRICK)
+            _bm_box(bm_hero, ch[0] + wx_c, ch[1] + wy_c, chz + 19.5, ww_c, wd_c, 3.0, M_COPPER)
         _bm_box(bm_hero, ch[0] + 54.0, ch[1] - 28.0, chz - 2.5, 16.0, 16.0, 82.0, M_BRICK)
+        _bm_box(bm_hero, ch[0] + 54.0, ch[1] - 28.0, chz + 75.5, 18.0, 18.0, 4.0, M_AMBER)
         _add_prism(bm_hero, uv_hero, ch[0] + 54.0, ch[1] - 28.0, chz + 79.5, 8, 7.2, 6.2, 12.0, mat_i=M_COPPER)
         _add_prism(bm_hero, uv_hero, ch[0] + 54.0, ch[1] - 28.0, chz + 91.5, 8, 3.0, 0.4, 14.0, mat_i=M_GOLD)
 

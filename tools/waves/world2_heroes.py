@@ -171,47 +171,71 @@ def build_world2_heroes(
         # 1. Government Palace & Chinggis Khan Colonnade (rel 4432623, (171.8, 342.9))
         gp = by_id.get(4432623, {}).get("ctr", (171.8, 342.9))
         gpz = safe_z(*gp)
-        _bm_box(bm_hero, gp[0], gp[1], gpz - 2.0, 152.0, 68.0, 24.0, M_MARBLE)
-        _bm_box(bm_hero, gp[0], gp[1] - 42.0, gpz - 2.0, 118.0, 22.0, 18.0, M_SANDSTONE)
-        _bm_box(bm_hero, gp[0], gp[1] - 54.0, gpz - 1.0, 22.0, 18.0, 14.0, M_GOLD)
+        _bm_box(bm_hero, gp[0], gp[1], gpz - 2.0, 158.0, 68.0, 25.0, M_MARBLE)
+        _bm_box(bm_hero, gp[0], gp[1] + 28.0, gpz + 23.0, 48.0, 26.0, 14.0, M_COPPER)
+        _add_dome(bm_hero, uv_hero, gp[0], gp[1] + 28.0, gpz + 37.0, 14.0, 12.0, n_sides=14, mat_i=M_GOLD, lantern=False)
+        _bm_box(bm_hero, gp[0], gp[1] - 42.0, gpz - 2.0, 122.0, 24.0, 18.0, M_SANDSTONE)
+        for dx_col in range(-54, 55, 12):
+            _add_prism(bm_hero, uv_hero, gp[0] + dx_col, gp[1] - 54.0, gpz - 1.5, 8, 1.3, 1.2, 16.5, mat_i=M_MARBLE)
+        _bm_box(bm_hero, gp[0], gp[1] - 52.0, gpz - 1.0, 26.0, 20.0, 14.0, M_GOLD)
         # Sukhbaatar Equestrian Monument centering plaza (194.6, 149.8)
         sk = by_id.get(1204976221, {}).get("ctr", (194.6, 149.8))
         skz = safe_z(*sk)
-        _bm_box(bm_hero, sk[0], sk[1], skz - 1.0, 14.0, 14.0, 7.0, M_GRANITE)
-        _bm_box(bm_hero, sk[0], sk[1], skz + 6.0, 5.5, 7.5, 7.5, M_COPPER)
+        _add_prism(bm_hero, uv_hero, sk[0], sk[1], skz - 1.0, 8, 11.5, 9.5, 3.2, mat_i=M_GRANITE)
+        _bm_box(bm_hero, sk[0], sk[1], skz + 2.2, 9.5, 11.5, 7.5, M_MARBLE)
+        _bm_box(bm_hero, sk[0], sk[1], skz + 9.7, 5.2, 7.6, 6.8, M_COPPER)
+        for lx_s in (-36.0, 36.0):
+            _add_prism(bm_hero, uv_hero, sk[0] + lx_s, sk[1], skz - 0.5, 6, 0.8, 0.6, 6.5, mat_i=M_STEEL)
+            _bm_box(bm_hero, sk[0] + lx_s, sk[1], skz + 6.0, 1.4, 1.4, 1.2, M_AMBER)
 
-        # 2. Blue Sky Tower Glass Sail (way 323780637, (276.9, -127.4), 105m)
+        # 2. Blue Sky Tower Curved Glass Sail (way 323780637, (276.9, -127.4), 105m)
         bs = by_id.get(323780637, {}).get("ctr", (276.9, -127.4))
         bsz = safe_z(*bs)
-        _bm_box(bm_hero, bs[0], bs[1], bsz - 2.0, 44.0, 32.0, 16.0, M_GRANITE)
-        for st_b in range(6):
-            frac = st_b / 5.0
+        _bm_box(bm_hero, bs[0], bs[1], bsz - 2.0, 44.0, 34.0, 16.0, M_GRANITE)
+        for st_b in range(8):
+            frac = st_b / 7.0
             _bm_box(
                 bm_hero,
-                bs[0] - frac * 6.0,
+                bs[0] - frac * 7.5,
                 bs[1],
-                bsz + 14.0 + st_b * 15.0,
-                34.0 - frac * 18.0,
-                22.0 - frac * 8.0,
-                16.0,
+                bsz + 14.0 + st_b * 11.5,
+                36.0 - frac * 21.0,
+                24.0 - frac * 9.0,
+                12.5,
                 M_CYAN if st_b % 2 == 0 else M_GLASS,
             )
+            _bm_box(bm_hero, bs[0] - frac * 7.5, bs[1], bsz + 25.0 + st_b * 11.5, 36.5 - frac * 21.0, 24.4 - frac * 9.0, 0.8, M_STEEL)
 
         # 3. Gandan Monastery Megjid Janraisig Temple ((-1450.0, 465.0))
         gd = by_id.get(611007134, {}).get("ctr", (-1450.0, 465.0))
         gdz = safe_z(*gd)
-        _bm_box(bm_hero, gd[0], gd[1], gdz - 2.0, 38.0, 32.0, 26.0, M_MARBLE)
-        _add_prism(bm_hero, uv_hero, gd[0], gd[1], gdz + 24.0, 4, 24.0, 12.0, 7.0, mat_i=M_GOLD, rot=math.pi * 0.25)
-        _add_prism(bm_hero, uv_hero, gd[0], gd[1], gdz + 31.0, 4, 13.0, 2.0, 7.5, mat_i=M_GOLD, rot=math.pi * 0.25)
+        _bm_box(bm_hero, gd[0], gd[1], gdz - 2.0, 42.0, 34.0, 26.0, M_MARBLE)
+        _add_prism(bm_hero, uv_hero, gd[0], gd[1], gdz + 24.0, 4, 26.0, 13.0, 7.5, mat_i=M_GOLD, rot=math.pi * 0.25)
+        _add_prism(bm_hero, uv_hero, gd[0], gd[1], gdz + 31.5, 4, 14.0, 2.0, 8.0, mat_i=M_GOLD, rot=math.pi * 0.25)
 
     elif key == "ma-marrakech-koutoubia":
         # 1. Koutoubia Mosque & 77m Sandstone Minaret (rel 12255861, (-298.5, -87.8))
         kt = by_id.get(12255861, {}).get("ctr", (-298.5, -87.8))
         ktz = safe_z(*kt)
         _bm_box(bm_hero, kt[0], kt[1], ktz - 2.0, 84.0, 62.0, 14.0, M_BRICK)
+        _bm_box(bm_hero, kt[0], kt[1], ktz + 12.0, 78.0, 56.0, 3.5, M_KAWARA)
         _bm_box(bm_hero, kt[0] + 44.0, kt[1] + 24.0, ktz - 2.0, 14.5, 14.5, 56.0, M_SANDSTONE)
-        _bm_box(bm_hero, kt[0] + 44.0, kt[1] + 24.0, ktz + 54.0, 8.5, 8.5, 14.0, M_BRICK)
-        _add_dome(bm_hero, uv_hero, kt[0] + 44.0, kt[1] + 24.0, ktz + 68.0, 3.8, 5.5, n_sides=10, mat_i=M_GOLD)
+        for z_f in (18.0, 34.0, 48.0):
+            _bm_box(bm_hero, kt[0] + 44.0, kt[1] + 24.0, ktz + z_f, 15.2, 15.2, 1.8, M_COPPER)
+        _bm_box(bm_hero, kt[0] + 44.0, kt[1] + 24.0, ktz + 54.0, 8.8, 8.8, 14.5, M_BRICK)
+        _add_dome(bm_hero, uv_hero, kt[0] + 44.0, kt[1] + 24.0, ktz + 68.5, 4.0, 5.5, n_sides=10, mat_i=M_GOLD)
+        # Three iconic golden spheres (jamur) spire atop Koutoubia
+        for z_sp, r_sp in ((74.0, 1.4), (76.2, 1.1), (78.0, 0.8)):
+            _add_prism(bm_hero, uv_hero, kt[0] + 44.0, kt[1] + 24.0, ktz + z_sp, 10, r_sp, r_sp, 1.8, mat_i=M_GOLD)
+
+        # Jemaa el-Fnaa glowing market square stalls adjacent east of Koutoubia (`(-120, -100)`)
+        jf_z = safe_z(-120.0, -95.0)
+        for kx_m in range(4):
+            for ky_m in range(3):
+                sx_m = -155.0 + kx_m * 22.0
+                sy_m = -115.0 + ky_m * 18.0
+                _bm_box(bm_hero, sx_m, sy_m, jf_z, 8.5, 6.5, 3.2, M_VERMILION if (kx_m + ky_m) % 2 == 0 else M_GOLD)
+                _bm_box(bm_hero, sx_m, sy_m, jf_z + 1.2, 9.0, 7.0, 0.8, M_AMBER)
 
         # 2. Bahia Palace Courtyard (rel 7117612, (793.7, -325.7)) & El Badi Palace (rel 3241554, (475.1, -692.1))
         bh = by_id.get(7117612, {}).get("ctr", (793.7, -325.7))

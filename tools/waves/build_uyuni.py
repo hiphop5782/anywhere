@@ -364,31 +364,42 @@ def build_uyuni():
         wy = hy_h + lx * rhy + ly * rhx
         _uyuni_hipped_roof(bm_hero, wx, wy, hz_h + lz, w, d, h, mat_i, rot_h)
 
-    # Salt terrace plinth + U-shaped 1-story adobe salt-brick lodge + rich windows on both inner & outer facades
-    _hotel_box(0.0, 0.0, -0.04, 38.0, 26.0, 0.36, M_SALT_PURE)
-    _hotel_box(0.0, -5.4, 0.32, 32.0, 10.4, 4.1, M_PLASTER)
-    _hotel_box(-11.2, 3.4, 0.32, 9.6, 10.8, 3.8, M_PLASTER)
-    _hotel_box(11.2, 3.4, 0.32, 9.6, 10.8, 3.8, M_PLASTER)
-    _hotel_roof(0.0, -5.4, 4.42, 33.4, 11.8, 2.0, M_SANDSTONE)
-    _hotel_roof(-11.2, 3.4, 4.12, 10.8, 12.0, 1.85, M_SANDSTONE)
-    _hotel_roof(11.2, 3.4, 4.12, 10.8, 12.0, 1.85, M_SANDSTONE)
-    # Courtyard colonnade timber posts
+    # Salt terrace plinth + U-shaped salt-brick lodge + stepped pilasters, veranda pergola & courtyard lanterns
+    _hotel_box(0.0, 0.0, -0.04, 39.5, 27.5, 0.40, M_SALT_PURE)
+    _hotel_box(0.0, -5.4, 0.36, 32.0, 10.4, 4.3, M_PLASTER)
+    _hotel_box(-11.2, 3.4, 0.36, 9.6, 10.8, 4.0, M_PLASTER)
+    _hotel_box(11.2, 3.4, 0.36, 9.6, 10.8, 4.0, M_PLASTER)
+    # Stepped salt-brick corner pilasters & crenellated parapet frieze
+    for px_h in (-15.8, -8.0, 0.0, 8.0, 15.8):
+        _hotel_box(px_h, -10.75, 0.36, 0.85, 0.42, 4.65, M_SALT_PURE)
+    _hotel_box(0.0, -5.4, 4.66, 32.6, 11.0, 0.42, M_SALT_PURE)
+    _hotel_roof(0.0, -5.4, 4.92, 33.4, 11.8, 2.1, M_SANDSTONE)
+    _hotel_roof(-11.2, 3.4, 4.36, 10.8, 12.0, 1.9, M_SANDSTONE)
+    _hotel_roof(11.2, 3.4, 4.36, 10.8, 12.0, 1.9, M_SANDSTONE)
+    # Courtyard wooden veranda overhang + salt-brick dining tables & warm amber hanging lamps
+    _hotel_box(0.0, 1.2, 3.65, 22.0, 3.2, 0.22, M_WOOD)
     for kp in range(-12, 13, 4):
-        _hotel_box(float(kp), 0.7, 0.32, 0.50, 0.50, 3.5, M_WOOD)
-    # Architectural window bays (front veranda + back facade + west/east gables so every angle shows lit warm windows!)
+        _hotel_box(float(kp), 0.7, 0.36, 0.50, 0.50, 3.4, M_WOOD)
+        _hotel_box(float(kp), 1.9, 3.35, 0.35, 0.35, 0.45, M_AMBER)
+    for tx_tbl in (-4.2, 4.2):
+        _hotel_box(tx_tbl, 4.8, 0.36, 2.2, 1.4, 0.85, M_SALT_PURE)
+    # Architectural window bays (front veranda + back facade + west/east gables)
     for wx_off in (-12.0, -7.2, -2.4, 2.4, 7.2, 12.0):
-        _hotel_box(wx_off, -10.72, 1.35, 2.8, 0.24, 1.55, M_AMBER)  # South outer facade facing camera!
-        _hotel_box(wx_off, -0.08, 1.35, 2.6, 0.24, 1.55, M_AMBER)   # Courtyard veranda wall!
+        _hotel_box(wx_off, -10.72, 1.38, 2.8, 0.24, 1.65, M_AMBER)
+        _hotel_box(wx_off, -0.08, 1.38, 2.6, 0.24, 1.65, M_AMBER)
     for wy_off in (0.6, 5.8):
-        _hotel_box(-16.12, wy_off, 1.35, 0.24, 2.6, 1.50, M_AMBER)  # West gable windows!
-        _hotel_box(16.12, wy_off, 1.35, 0.24, 2.6, 1.50, M_AMBER)   # East gable windows!
-    # Main entrance wood doorway frame on South & North terrace sides
-    _hotel_box(0.0, -10.75, 0.32, 3.2, 0.30, 2.6, M_WOOD)
-    _hotel_box(-11.2, 8.92, 1.30, 5.4, 0.26, 1.45, M_AMBER)
-    _hotel_box(11.2, 8.92, 1.30, 5.4, 0.26, 1.45, M_AMBER)
+        _hotel_box(-16.12, wy_off, 1.38, 0.24, 2.6, 1.55, M_AMBER)
+        _hotel_box(16.12, wy_off, 1.38, 0.24, 2.6, 1.55, M_AMBER)
+    _hotel_box(0.0, -10.78, 0.36, 3.4, 0.34, 2.75, M_WOOD)
+    _hotel_box(-11.2, 8.92, 1.35, 5.4, 0.26, 1.45, M_AMBER)
+    _hotel_box(11.2, 8.92, 1.35, 5.4, 0.26, 1.45, M_AMBER)
 
-    # 3E. Colchani Salt Harvest Pyramids & Worker Yard (around (+620, -180))
+    # 3E. Colchani Salt Harvest Pyramids, Ojos del Salar Mineral Brine Pools & Worker Yard ((+620, -180))
     rng = random.Random(2026)
+    for ox_p, oy_p, rx_p in ((636.0, -148.0, 9.5), (674.0, -196.0, 7.8)):
+        oz_p = uyuni_surface_z(ox_p, oy_p)
+        _add_prism(bm_hero, uv_hero, ox_p, oy_p, oz_p - 0.03, 18, rx_p, rx_p * 0.94, 0.32, mat_i=M_SALT_PURE)
+        _add_prism(bm_hero, uv_hero, ox_p, oy_p, oz_p + 0.04, 18, rx_p * 0.72, rx_p * 0.70, 0.22, mat_i=M_CYAN)
     for row in range(4):
         for col_i in range(4):
             sx = 602.0 + col_i * 22.0 + (row % 2) * 8.0 + rng.uniform(-1.5, 1.5)
@@ -398,14 +409,31 @@ def build_uyuni():
             h_m = rng.uniform(2.8, 4.8)
             _add_prism(bm_hero, uv_hero, sx, sy, sz - 0.04, 12, rad_m, 0.30, h_m, mat_i=M_SALT_PURE)
     sh_z = uyuni_surface_z(604.0, -158.0)
-    _uyuni_box(bm_hero, 604.0, -158.0, sh_z - 0.02, 6.2, 4.0, 2.5, M_WOOD, 0.20)
-    _uyuni_box(bm_hero, 604.0, -158.0, sh_z + 2.48, 6.8, 4.5, 0.4, M_SANDSTONE, 0.20)
+    _uyuni_box(bm_hero, 604.0, -158.0, sh_z - 0.02, 6.4, 4.2, 2.6, M_WOOD, 0.20)
+    _uyuni_box(bm_hero, 604.0, -158.0, sh_z + 2.58, 7.0, 4.7, 0.4, M_SANDSTONE, 0.20)
     for kb in range(4):
         _uyuni_box(bm_hero, 610.5 + kb * 1.4, -156.5, sh_z - 0.02, 1.1, 0.9, 1.2, M_SANDSTONE, 0.1)
     for lx, ly in ((596.0, -172.0), (656.0, -172.0)):
         lz = uyuni_surface_z(lx, ly)
         _uyuni_box(bm_hero, lx, ly, lz - 0.02, 0.45, 0.45, 1.8, M_WOOD)
         _uyuni_box(bm_hero, lx, ly, lz + 1.78, 0.65, 0.65, 0.55, M_AMBER)
+
+    # 3E2. Historic Train Cemetery ("Cementerio de Trenes") Vintage Steam Locomotives south of Colchani route
+    train_wrecks = [
+        (415.0, -162.0, 0.35),
+        (452.0, -178.0, 0.62),
+        (486.0, -148.0, -0.25),
+    ]
+    for tx_w, ty_w, tyaw in train_wrecks:
+        tz_w = uyuni_surface_z(tx_w, ty_w)
+        ux_t, uy_t = math.cos(tyaw), math.sin(tyaw)
+        _uyuni_box(bm_hero, tx_w, ty_w, tz_w + 0.05, 14.5, 3.2, 0.75, M_STEEL, tyaw)  # Frame chassis
+        _uyuni_box(bm_hero, tx_w + ux_t * 1.8, ty_w + uy_t * 1.8, tz_w + 0.80, 9.2, 2.4, 2.35, M_WOOD, tyaw)  # Rusted boiler shell
+        _add_prism(bm_hero, uv_hero, tx_w + ux_t * 4.8, ty_w + uy_t * 4.8, tz_w + 3.15, 8, 0.55, 0.45, 1.8, mat_i=M_STEEL)  # Smokestack
+        _uyuni_box(bm_hero, tx_w - ux_t * 4.5, ty_w - uy_t * 4.5, tz_w + 0.80, 3.6, 2.8, 3.1, M_WOOD, tyaw)  # Engineer cab
+        _uyuni_box(bm_hero, tx_w - ux_t * 4.5, ty_w - uy_t * 4.5, tz_w + 3.90, 4.0, 3.1, 0.25, M_STEEL, tyaw)
+        for wx_w in (-5.2, -1.8, 1.6, 4.8):
+            _uyuni_box(bm_hero, tx_w + ux_t * wx_w, ty_w + uy_t * wx_w, tz_w + 0.02, 1.25, 3.35, 1.15, M_STEEL, tyaw)
 
     # 3F. Isla Cactus Volcanic Reef Outcrop Mirador + ~95 Multi-Arm Fluted Trichocereus Cacti
     cx_i, cy_i = -760.0, 520.0

@@ -3010,7 +3010,7 @@ const RAW_WAVE_CITIES = [
     overview: { ox: -340, oy: 68, oz: -290, tx: -35, ty: 14, tz: -45 },
     spots: [
       { id: 'sejong-station', label: '🏢 세종과학기지 본관·세종온실·태극기', ox: -125, oy: 28, oz: -145, tx: -18, ty: 8, tz: -32, glow: { pick: [[-50, -50], [-50, -24], [-10, -2]] } },
-      { id: 'sejong-araon', label: '🚢 쇄빙연구선 아라온호·마리안 소만 유빙', ox: -395, oy: 28, oz: -365, tx: -275, ty: 8, tz: -245, glow: { pick: [[-275, -245]] } },
+      { id: 'sejong-araon', label: '🚢 쇄빙연구선 아라온호·마리안 소만 유빙', ox: -395, oy: 28, oz: -365, tx: -275, ty: 8, tz: -245 },
       { id: 'sejong-radome', label: '📡 위성통제 레이더 돔·남극 펭귄 해안', ox: -285, oy: 30, oz: 175, tx: -168, ty: 13, tz: 96, glow: { pick: [[-155, 108]] } },
       { id: 'sejong-glacier', label: '🏔️ 바튼반도 설산 빙하·우주관측동', ox: -85, oy: 120, oz: -420, tx: 290, ty: 44, tz: -180, glow: { pick: [[546, -303]] } }
     ],

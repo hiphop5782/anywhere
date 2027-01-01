@@ -1,30 +1,30 @@
-import { TV_BROWSER } from './tv-remote.js?v=356';
+import { TV_BROWSER } from './tv-remote.js?v=357';
 import * as THREE from 'three';
-import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=356';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=356';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=357';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=357';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=356'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=356';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=356';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=356';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=356';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=356';
-import { retoneCityGround } from './seoul-ground-tone.js?v=356';
-import { addRoadDetail } from './seoul-road-detail.js?v=356';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=356';
-import { fadeTo } from './city-spot-fade.js?v=356';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=356';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=356';
-import { addChunkInfill } from './seoul-infill.js?v=356';
-import { tidyStreets } from './road-tidy.js?v=356';
-import { settleBuildings } from './city-blocks.js?v=356';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=356';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=356';
-import { createCityWeatherSystem } from './city-weather.js?v=356';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=357'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=357';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=357';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=357';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=357';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=357';
+import { retoneCityGround } from './seoul-ground-tone.js?v=357';
+import { addRoadDetail } from './seoul-road-detail.js?v=357';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=357';
+import { fadeTo } from './city-spot-fade.js?v=357';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=357';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=357';
+import { addChunkInfill } from './seoul-infill.js?v=357';
+import { tidyStreets } from './road-tidy.js?v=357';
+import { settleBuildings } from './city-blocks.js?v=357';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=357';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=357';
+import { createCityWeatherSystem } from './city-weather.js?v=357';
 import {
   WAVE_REAL_SIZE_M,
   WAVE_CITY_FAST_SPOTS,
@@ -34,7 +34,7 @@ import {
   WAVE_TIGHT_CABLE_IDS,
   WAVE_STYLE_MAP,
   WAVE_CAMERA_PRESETS
-} from './data/wave-cities.js?v=356';
+} from './data/wave-cities.js?v=357';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -584,6 +584,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let nightBlendTarget = 0;
   let nightBlendElapsed = 0;
   let nightBlendDuration = 0;
+  let nightBlendWallClock = false;
+  let nightBlendLastMs = 0;
   let osmNightTexOn = false;
   const _tmpColA = new THREE.Color();
   const _tmpColB = new THREE.Color();
@@ -1229,18 +1231,32 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     if (!mat || mat.userData?.dioramaClipPatched) return;
     const isVeh = /^(Car|TourBus|Vehicle)/i.test(matName) || matName === 'GraniteLight' || matName === 'PlazaLawn';
     const isArchWall = matName === 'DarkSteel' || matName === 'SilverSteel' || matName === 'FortressStone' || matName.startsWith('Gate');
+    const isHeroFacade = !TV_LITE && (
+      matName === 'SagradaSandstone' || matName === 'MarbleWhite' || matName === 'JpMeijiRedBrick'
+      || matName === 'JpShikkuiPlaster' || matName === 'JpGranitePlinth' || matName === 'JpIshigakiStone'
+      || matName === 'CappadociaTownStone' || matName === 'UyuniSaltPure'
+    );
+    const isMonumentBay = isHeroFacade && (
+      matName === 'SagradaSandstone' || matName === 'MarbleWhite' || matName === 'JpMeijiRedBrick'
+      || matName === 'JpShikkuiPlaster' || matName === 'CappadociaTownStone'
+    );
+    const isHeroTuff = !TV_LITE && matName === 'CappadociaTuffRock';
+    const isSejongClad = !TV_LITE && matName === 'SejongStationRed';
+    const useHeroNorm = isHeroFacade || isHeroTuff || isSejongClad;
     const cutR = isVeh ? '0.74' : matName === 'FortressStone' || matName.startsWith('Gate') ? '0.94' : isArchWall ? '0.90' : '0.88';
     const clipInset = (matName === 'FortressStone' || matName.startsWith('Gate')) ? '1.5' : '4.0';
     mat.userData = { ...(mat.userData || {}), dioramaClipPatched: true };
-    mat.customProgramCacheKey = () => `city-clip-${matName}-v5`;
+    mat.customProgramCacheKey = () => `city-clip-${matName}-v6`;
     mat.onBeforeCompile = (shader) => {
-      _attachWorldPosVertex(shader, false);
+      _attachWorldPosVertex(shader, false, useHeroNorm);
       shader.fragmentShader = `
         uniform vec2 uDioramaCenter;
         uniform vec2 uDioramaHalf;
         uniform float uCircularMask;
         uniform float uIsAntarctica;
+        uniform float uCityNight;
         varying vec3 vCityWorldPos;
+        ${useHeroNorm ? 'varying vec3 vCityWorldNorm;' : ''}
         ${_CITY_NOISE_GLSL}
       ` + shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
@@ -1248,6 +1264,53 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           if (_outsideTerrainClip(vCityWorldPos.xz, ${clipInset})) discard;
           if (_dioramaRad(vCityWorldPos.xz, uDioramaCenter, uDioramaHalf) > ${cutR}) discard;
         }
+        ${isHeroFacade ? `
+          float _hfWall = 1.0 - abs(vCityWorldNorm.y);
+          float _hfUseZ = step(0.55, abs(vCityWorldNorm.x));
+          float _hfU = mix(vCityWorldPos.x, vCityWorldPos.z, _hfUseZ);
+          float _hfV = vCityWorldPos.y;
+          vec2 _hfP = _hfWall > 0.45 ? vec2(_hfU, _hfV) : vCityWorldPos.xz;
+          float _hfGrain = _cNoise2(_hfP * 0.65);
+          float _hfRow = floor(_hfP.y * 0.85);
+          float _hfCol = fract(_hfP.x * 0.42 + mod(_hfRow, 2.0) * 0.5);
+          float _hfHSeam = smoothstep(0.08, 0.0, abs(fract(_hfP.y * 0.85) - 0.5));
+          float _hfVSeam = smoothstep(0.06, 0.0, abs(_hfCol - 0.5));
+          float _hfJoint = max(_hfHSeam, _hfVSeam * 0.65) * 0.12;
+          float _hfBlockVar = (_cHash2(vec2(floor(_hfP.x * 0.42 + mod(_hfRow, 2.0) * 0.5), _hfRow)) - 0.5) * 0.08;
+          diffuseColor.rgb *= (0.93 + _hfGrain * 0.13 + _hfBlockVar - _hfJoint);
+          ${isMonumentBay ? `
+            float _hfBayMask = 0.0;
+            if (_hfWall > 0.55 && _hfV > 2.2) {
+              float _bx = abs(fract(_hfU / 5.4) - 0.5);
+              float _by = fract(_hfV / 5.2);
+              float _bayRect = step(_bx, 0.18) * step(0.18, _by) * step(_by, 0.82);
+              float _pil = smoothstep(0.07, 0.0, abs(_bx - 0.44));
+              _hfBayMask = _bayRect * smoothstep(2.2, 4.0, _hfV);
+              diffuseColor.rgb *= mix(1.0, 0.62, _hfBayMask * 0.75);
+              diffuseColor.rgb *= (1.0 - _pil * 0.09);
+            }
+          ` : ''}
+        ` : isHeroTuff ? `
+          float _tfStrat = sin(vCityWorldPos.y * 0.68 + _cNoise2(vCityWorldPos.xz * 0.16) * 2.6);
+          float _tfGrit = _cNoise2(vCityWorldPos.xz * 0.85 + vCityWorldPos.y * 0.35);
+          diffuseColor.rgb *= (0.90 + _tfStrat * 0.09 + (_tfGrit - 0.5) * 0.12);
+        ` : isSejongClad ? `
+          float _sjWall = 1.0 - abs(vCityWorldNorm.y);
+          float _sjUseZ = step(0.55, abs(vCityWorldNorm.x));
+          float _sjU = mix(vCityWorldPos.x, vCityWorldPos.z, _sjUseZ);
+          float _sjRib = smoothstep(0.10, 0.0, abs(fract(_sjU * 1.4) - 0.5)) * 0.08 * _sjWall;
+          float _sjSeam = smoothstep(0.06, 0.0, abs(fract(vCityWorldPos.y * 0.75) - 0.5)) * 0.12 * _sjWall;
+          diffuseColor.rgb *= (0.97 - _sjRib - _sjSeam);
+        ` : ''}
+      `).replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        ${isMonumentBay ? `
+          if (_hfBayMask > 0.05 && uCityNight > 0.15) {
+            float _hfWinLit = step(0.32, _cHash2(vec2(floor(_hfU / 5.4), floor(_hfV / 5.2))));
+            float _hfNt = smoothstep(0.18, 0.75, uCityNight);
+            totalEmissiveRadiance += vec3(0.95, 0.68, 0.34) * _hfBayMask * _hfWinLit * _hfNt * 0.34;
+          }
+        ` : ''}
       `);
     };
     mat.needsUpdate = true;
@@ -4591,6 +4654,17 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     CappadociaTownStone: [0x000000, 0x000000, 0, 0],
     BalloonBurnerGlow: [0xf97316, 0xffedd5, 0.95, 2.20],
     BalloonSilkWarm: [0x2a1408, 0xfb923c, 0.12, 0.72],
+    BalloonTurquoise: [0x000000, 0x0e7490, 0, 0.24],
+    BalloonSaffron: [0x000000, 0xd97706, 0, 0.28],
+    BalloonRose: [0x000000, 0x9f1239, 0, 0.24],
+    BalloonEmerald: [0x000000, 0x047857, 0, 0.24],
+    SagradaSandstone: [0x000000, 0x9c6e3b, 0, 0.14],
+    MarbleWhite: [0x000000, 0x94a3b8, 0, 0.12],
+    JpMeijiRedBrick: [0x000000, 0x7c2d12, 0, 0.12],
+    JpCopperPatina: [0x000000, 0x155e75, 0, 0.14],
+    JpGlassCurtain: [0x000000, 0x3b6e94, 0, 0.24],
+    JpSkytreeWhite: [0x000000, 0xb8c4d4, 0, 0.16],
+    JpShuVermilion: [0x000000, 0x991b1b, 0, 0.16],
     VehicleHeadlight: [0x78552b, 0xfff2c2, 0.12, 1.35],
     TowerWhite: [0x000000, 0xc7ad6f, 0, 0.40],
     DeckGlass: [0x000000, 0x2b8ec2, 0, 0.40],
@@ -4873,6 +4947,8 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     nightBlendTarget = clamped;
     nightBlendElapsed = 0;
     nightBlendDuration = transitionSec > 0.02 ? transitionSec : 0;
+    nightBlendWallClock = nightBlendDuration > 0 && nightBlendDuration <= 3.2;
+    nightBlendLastMs = typeof performance !== 'undefined' ? performance.now() : 0;
     if (nightBlendDuration === 0 || !root) {
       applyNightBlendNow(clamped);
     }
@@ -5267,7 +5343,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   function tryLoadGlbLandmark(id, seq) {
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=356`,
+      `./src/assets/models/${id}.glb?v=357`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -5341,7 +5417,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=356', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=357', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -5362,7 +5438,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=356', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=357', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -5470,7 +5546,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=356`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=357`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -5785,7 +5861,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=356`,
+        `./src/assets/models/${chunk.id}.glb?v=357`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -6214,7 +6290,13 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     animTime += dt;
     envShaderUniforms.uCityTime.value = animTime;
     if (nightBlendDuration > 0 && Math.abs(nightBlendTarget - nightBlend) > 0.0005) {
-      nightBlendElapsed += dt;
+      let fadeStep = dt;
+      if (nightBlendWallClock && typeof performance !== 'undefined') {
+        const nowMs = performance.now();
+        fadeStep = Math.max(dt, Math.min(0.5, (nowMs - nightBlendLastMs) / 1000));
+        nightBlendLastMs = nowMs;
+      }
+      nightBlendElapsed += fadeStep;
       const p = Math.min(1, nightBlendElapsed / nightBlendDuration);
       const s = 0.5 - 0.5 * Math.cos(Math.PI * p);
       applyNightBlendNow(nightBlendStart + (nightBlendTarget - nightBlendStart) * s);
