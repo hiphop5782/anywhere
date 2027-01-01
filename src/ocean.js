@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=361';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=361';
-import { isOpenPlace } from './free-access.js?v=361';
-import { createReefLife } from './ocean-life.js?v=361';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=361';
-import * as DECOR from './ocean-decor.js?v=361';
-import { createOceanAudio } from './ocean-audio.js?v=361';
-import { LITE } from './ocean-textures.js?v=361';
-import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=361';
-import { isStrained } from './perf-governor.js?v=361';
-import { createBehavior } from './ocean-behavior.js?v=361';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=361';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=361';
-import { fitOneLine } from './tour-ui.js?v=361';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=361';
-import { createOceanDex } from './ocean-dex.js?v=361';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=362';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=362';
+import { isOpenPlace } from './free-access.js?v=362';
+import { createReefLife } from './ocean-life.js?v=362';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=362';
+import * as DECOR from './ocean-decor.js?v=362';
+import { createOceanAudio } from './ocean-audio.js?v=362';
+import { LITE } from './ocean-textures.js?v=362';
+import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=362';
+import { isStrained } from './perf-governor.js?v=362';
+import { createBehavior } from './ocean-behavior.js?v=362';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=362';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=362';
+import { fitOneLine } from './tour-ui.js?v=362';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=362';
+import { createOceanDex } from './ocean-dex.js?v=362';
+import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=362';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -1560,6 +1561,80 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const mine = root;
       warmPrograms(scene, camera, () => active && root === mine, { from: root, wait: 400, gap: 50 });
     }
+    buildSplat();
+  }
+
+  // 🪸 진짜 산호초 스플랫: 다 받으면 그 자리의 장식을 치우고 높이 지도를 바꿔 끼움. 화질이 낮아지면 원래 장식으로 되돌림
+  let splat = null;
+  function buildSplat() {
+    if (!SPLAT_SITES[site.id] || !splatWanted()) return;
+    const home = root;
+    splat = createReefSplat({
+      url: SPLAT_SITES[site.id],
+      root,
+      shared,
+      floor: sandY,
+      creatures: site.creatures,
+      start: START,
+      onReady: ({ x, z, reach, heightAt }) => {
+        const none = new THREE.Matrix4().makeScale(0, 0, 0);
+        const m4 = new THREE.Matrix4();
+        const hidden = []; // 산호초 자리에 있던 장식
+        const tinted = []; // 바로 둘레의 산호: 진짜 산호와 나란히 있어도 튀지 않게 차분한 빛깔로
+        const c = new THREE.Color();
+        for (const mesh of home.children) {
+          if (!mesh.isInstancedMesh) continue;
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, m4);
+            const px = m4.elements[12];
+            const pz = m4.elements[14];
+            const d = Math.hypot(px - x, pz - z);
+            if (d > reach + 8) continue;
+            if (heightAt(px, pz) !== null) hidden.push([mesh, i, m4.clone()]);
+            else if (mesh.instanceColor && !mesh.material.userData.passable) {
+              mesh.getColorAt(i, c);
+              const was = c.clone();
+              const k = 1 - smooth(d, reach, reach + 8);
+              tinted.push([mesh, i, was, c.clone().lerp(CORAL_BROWN, 0.45 * k).multiplyScalar(1 - 0.25 * k)]);
+            }
+          }
+        }
+        const cells = [];
+        for (let k = 0; k < solidTop.length; k++) {
+          const cx = solidX0 + (k % solidN) * SOLID_CELL;
+          const cz = solidZ0 + Math.floor(k / solidN) * SOLID_CELL;
+          if (Math.abs(cx - x) > reach + 1 || Math.abs(cz - z) > reach + 1) continue;
+          let h = -Infinity;
+          for (let i = 0; i < 9; i++) h = Math.max(h, heightAt(cx + ((i % 3) + 0.5) * (SOLID_CELL / 3), cz + (Math.floor(i / 3) + 0.5) * (SOLID_CELL / 3)) ?? -Infinity);
+          if (h > -Infinity) cells.push([k, solidTop[k], floorY(cx + SOLID_CELL / 2, cz + SOLID_CELL / 2) + h]);
+        }
+        return (use) => {
+          for (const [mesh, i, m] of hidden) {
+            mesh.setMatrixAt(i, use ? none : m);
+            mesh.instanceMatrix.needsUpdate = true;
+          }
+          for (const [mesh, i, was, now] of tinted) {
+            mesh.setColorAt(i, use ? now : was);
+            mesh.instanceColor.needsUpdate = true;
+          }
+          for (const [k, was, now] of cells) solidTop[k] = use ? now : was;
+          splatCredit.classList.toggle('hidden', !use);
+        };
+      }
+    });
+  }
+  // 산호초 원본의 이용 조건(CC BY 4.0)에 따른 출처 표시
+  const splatCredit = document.createElement('a');
+  splatCredit.className = 'ocean-splat-credit hidden';
+  splatCredit.href = 'https://huggingface.co/datasets/wildflow/soneva-corals';
+  splatCredit.target = '_blank';
+  splatCredit.rel = 'noopener';
+  splatCredit.textContent = '산호초 3D ⓒ Soneva CSM · Wildflow (CC BY 4.0, 보정함)';
+  hud.append(splatCredit);
+  function dropSplat() {
+    splat?.dispose();
+    splat = null;
+    splatCredit.classList.add('hidden');
   }
 
   // 청소 정거장 자리: 출발점에서 조금 떨어진, 평평하고 너무 얕지 않은 바닥
@@ -2570,6 +2645,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     setUiHidden(false);
     hideFactCard();
     releaseInput();
+    dropSplat();
     scene.remove(root);
     for (const c of creatures) if (c.shapes) dropShapes(c.shapes);
     disposeObject(root);
@@ -3748,6 +3824,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     updateLens(dt);
     updateClear(dt);
     updateCamera(speedK);
+    splat?.update(camera, dt);
     updateEnvironment(dt);
     updateBubbles(dt);
     updatePellets(dt);
