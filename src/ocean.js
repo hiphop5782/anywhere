@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=364';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=364';
-import { isOpenPlace } from './free-access.js?v=364';
-import { createReefLife } from './ocean-life.js?v=364';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=364';
-import * as DECOR from './ocean-decor.js?v=364';
-import { createOceanAudio } from './ocean-audio.js?v=364';
-import { LITE } from './ocean-textures.js?v=364';
-import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=364';
-import { isStrained } from './perf-governor.js?v=364';
-import { createBehavior } from './ocean-behavior.js?v=364';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=364';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=364';
-import { fitOneLine } from './tour-ui.js?v=364';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=364';
-import { createOceanDex } from './ocean-dex.js?v=364';
-import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=364';
-import { createMounds, moundsWanted, MOUND_SITES } from './ocean-mounds.js?v=364';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=366';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=366';
+import { isOpenPlace } from './free-access.js?v=366';
+import { createReefLife } from './ocean-life.js?v=366';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=366';
+import * as DECOR from './ocean-decor.js?v=366';
+import { createOceanAudio } from './ocean-audio.js?v=366';
+import { LITE } from './ocean-textures.js?v=366';
+import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=366';
+import { isStrained } from './perf-governor.js?v=366';
+import { createBehavior } from './ocean-behavior.js?v=366';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=366';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=366';
+import { fitOneLine } from './tour-ui.js?v=366';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=366';
+import { createOceanDex } from './ocean-dex.js?v=366';
+import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=366';
+import { createMounds, moundsWanted, MOUND_SITES } from './ocean-mounds.js?v=366';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
