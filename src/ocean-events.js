@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=362';
+import { urchinGeo, cleanerWrasseGeo } from './ocean-models.js?v=364';
 
 // 바닷속 특별한 순간(한 번씩 벌어지는 사건). 바다마다 SITE_EVENTS 에 적힌 사건이 가끔 일어남.
 //  - lava: 하와이 바닥 틈에서 용암이 '베개 모양'으로 밀려 나와 식으며 굳음. 실제 분출은 물을 흐리고 생물에게 위험해서
@@ -754,7 +754,8 @@ export function createEventStage(ctx) {
     const eaten = smooth(T, 28.2, 29.6);
     e.ball.group.scale.setScalar(Math.max(0.001, 1.8 * form * (1 - 0.45 * squeeze) * (1 - eaten)));
     e.ball.group.position.set(c.x, c.y + squeeze * 1.0, c.z);
-    e.ball.animate(t * (1 + squeeze * 1.5));
+    e.beat = (e.beat ?? t) + dt * (1 + squeeze * 1.5);
+    e.ball.animate(e.beat);
     e.ball.group.visible = eaten < 1;
 
     for (const w of e.whales) {
@@ -1322,7 +1323,8 @@ export function createEventStage(ctx) {
     o.rotation.x += (-0.12 * still - o.rotation.x * still) * dt * 2;
     o.rotation.z = Math.sin(t * 0.6) * 0.05 + still * 0.06;
     p.y += Math.sin(t * 0.8) * 0.002 * still;
-    e.client.m.animate(t * (1 - still * 0.75));
+    e.beat = (e.beat ?? t) + dt * (1 - still * 0.75); // 시각에 바로 곱하면 멈추고 떠날 때 밀린 시간만큼 휙휙 펄럭임 → 흐른 만큼만 더함
+    e.client.m.animate(e.beat);
     o.updateMatrixWorld();
     updateStation(dt, t, T > 9 && T < 37 ? e.client : null);
     if (T > 13 && !e.said) {
@@ -1828,7 +1830,8 @@ export function createEventStage(ctx) {
       o.rotation.y += Math.sin(t * 0.3) * 0.002;
     }
     o.rotation.z = e.roll;
-    e.m.animate(seg >= 1 && seg <= 4 ? t * 2.5 : t);
+    e.beat = (e.beat ?? t) + dt * (seg >= 1 && seg <= 4 ? 2.5 : 1);
+    e.m.animate(e.beat);
     // 집은 성게·돌은 가슴(몸의 +y 쪽, 머리 가까이)에
     if (!e.held && seg >= 3 && T > segEnd(e.segs, 3) + 1.4) e.held = 1;
     if (e.held) {
