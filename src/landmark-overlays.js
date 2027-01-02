@@ -1,34 +1,34 @@
 // 명소 덧씌우기: Gemini GLB 파일은 그대로 두고, 불러온 사본에서 옛 명소만 감춘 뒤 실제 모습을 본뜬 새 모델을 붙임.
 // 대상: N서울타워(서울 본 모델), 이순신·세종대왕 동상(광화문 청크), 도쿄타워, 자유의 여신상.
-import { TV_BROWSER } from './tv-remote.js?v=366';
+import { TV_BROWSER } from './tv-remote.js?v=369';
 import * as THREE from 'three';
-import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=366';
-import { buildGwanghwamunSite } from './gwanghwamun-site.js?v=366';
-import { applyPaving } from './world-pave.js?v=366';
-import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=366';
-import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=366';
-import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=366';
-import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=366';
-import { buildOlympicPark, buildPeaceGate, clearOldOlympicPark } from './olympic-park.js?v=366';
-import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=366';
-import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=366';
-import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=366';
-import { buildBusanSurround } from './busan-surround.js?v=366';
-import { buildYeosuSurround } from './yeosu-surround.js?v=366';
-import { buildBusanCore } from './busan-core.js?v=366';
-import { fixBusanCoast, buildGwanganBridge } from './busan-gwangan.js?v=366';
-import { clearOldJongmyo, buildJongmyo } from './jongmyo.js?v=366';
-import { clearOldIndependence, buildIndependencePark } from './independence-park.js?v=366';
-import { buildYeongildae } from './pohang-yeongildae.js?v=366';
-import { buildHarborBridge } from './busan-harbor-bridge.js?v=366';
-import { buildNYHarbor } from './ny-harbor.js?v=366';
-import { buildSungnyemunSite } from './sungnyemun-site.js?v=366';
-import { attachLocalReflection } from './local-reflection.js?v=366';
-import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=366';
-import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildGizaHero } from './overseas-heroes.js?v=366';
-import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero, buildJapanCityHero, buildKoreaRegionalHero } from './city-heroes-extra.js?v=366';
-import { buildParisSurround } from './paris-city.js?v=366';
-import { buildLondonSurround } from './london-city.js?v=366';
+import { buildGwanghwamunGate, buildGwanghwamunProps } from './gwanghwamun-gate.js?v=369';
+import { buildGwanghwamunSite } from './gwanghwamun-site.js?v=369';
+import { applyPaving } from './world-pave.js?v=369';
+import { applyCurtainWalls, setCurtainWallNight } from './gangnam-detail.js?v=369';
+import { buildGyeongbokgung, clearOldGyeongbokgung, cutPondTerrain } from './gyeongbokgung.js?v=369';
+import { build63, clearOld63, buildDDP, clearOldDDP, buildSevit, clearOldSevit } from './seoul-icons.js?v=369';
+import { buildMuseum, clearOldMuseum } from './museum-kr.js?v=369';
+import { buildOlympicPark, buildPeaceGate, clearOldOlympicPark } from './olympic-park.js?v=369';
+import { buildSeoulStation, clearOldSeoulStation } from './seoul-station.js?v=369';
+import { buildSeoulCityHall, clearOldCityHall } from './seoul-cityhall.js?v=369';
+import { buildMyeongdongCathedral, clearOldCathedral } from './myeongdong-cathedral.js?v=369';
+import { buildBusanSurround } from './busan-surround.js?v=369';
+import { buildYeosuSurround } from './yeosu-surround.js?v=369';
+import { buildBusanCore } from './busan-core.js?v=369';
+import { fixBusanCoast, buildGwanganBridge } from './busan-gwangan.js?v=369';
+import { clearOldJongmyo, buildJongmyo } from './jongmyo.js?v=369';
+import { clearOldIndependence, buildIndependencePark } from './independence-park.js?v=369';
+import { buildYeongildae } from './pohang-yeongildae.js?v=369';
+import { buildHarborBridge } from './busan-harbor-bridge.js?v=369';
+import { buildNYHarbor } from './ny-harbor.js?v=369';
+import { buildSungnyemunSite } from './sungnyemun-site.js?v=369';
+import { attachLocalReflection } from './local-reflection.js?v=369';
+import { buildYiSunsinStatue, buildSejongStatue, buildNamsanTower, buildTokyoTower, buildLibertyStatue, envCube, setEnvNight } from './landmark-models.js?v=369';
+import { buildParisEiffelHero, buildLondonBigBenHero, buildRomeColosseumHero, buildSydneyOperaHero, buildAgraTajHero, buildGizaHero } from './overseas-heroes.js?v=369';
+import { buildMarinaBayHero, buildGyeongjuHistoricHero, buildDubaiBurjHero, buildGoldenGateHero, buildTaipei101Hero, buildSagradaFamiliaHero, buildHKHarbourHero, buildJapanCityHero, buildKoreaRegionalHero } from './city-heroes-extra.js?v=369';
+import { buildParisSurround } from './paris-city.js?v=369';
+import { buildLondonSurround } from './london-city.js?v=369';
 
 const LITE_MODE = TV_BROWSER;
 
@@ -110,12 +110,12 @@ function attachHeroMeshReflection(model, centerPos) {
 
 // 자료가 큰 도시 코드는 그 도시에 들어갈 때만 받음. GLB 받기와 나란히 시작하고, 둘 다 끝난 뒤 onLoad
 const CITY_CODE = {
-  'jp-tokyo-shibuya': () => import('./shibuya-site.js?v=366').then((m) => m.buildShibuya),
-  'jp-osaka-castle': () => import('./osaka-site.js?v=366').then((m) => m.buildOsaka),
-  'jp-kyoto-kiyomizu': () => import('./kyoto-site.js?v=366').then((m) => m.buildKyoto),
-  'kr-gyeongju-bulguksa': () => import('./bulguksa-approach.js?v=366').then((m) => m.buildBulguksaApproach),
-  'rio-christ': () => import('./rio-site.js?v=366').then((m) => m.loadRio()),
-  'kr-daejeon-expo': () => import('./daejeon-site.js?v=366').then((m) => m.buildDaejeon)
+  'jp-tokyo-shibuya': () => import('./shibuya-site.js?v=369').then((m) => m.buildShibuya),
+  'jp-osaka-castle': () => import('./osaka-site.js?v=369').then((m) => m.buildOsaka),
+  'jp-kyoto-kiyomizu': () => import('./kyoto-site.js?v=369').then((m) => m.buildKyoto),
+  'kr-gyeongju-bulguksa': () => import('./bulguksa-approach.js?v=369').then((m) => m.buildBulguksaApproach),
+  'rio-christ': () => import('./rio-site.js?v=369').then((m) => m.loadRio()),
+  'kr-daejeon-expo': () => import('./daejeon-site.js?v=369').then((m) => m.buildDaejeon)
 };
 const cityBuild = {}; // 받아 둔 도시 짓기 함수
 export function withOverlayCode(id, onLoad) {
