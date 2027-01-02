@@ -7,14 +7,6 @@ import './tv-detect.js?v=369';
 // TV(주소의 lite=1 도): 메모리·그래픽이 약해서 main.js 가 가볍게 그림(해상도 1배, 안티에일리어싱·그림자 끔)
 const TV = window.__TV;
 export const TV_BROWSER = TV.lite;
-// 쓰다가 리모컨 키로 TV 인 걸 알아챘을 때: 가벼운 모드로 다시 엶 (기억을 못 하는 TV 는 주소에 적어 둠)
-TV.onFound = () => {
-  const url = new URL(location.href);
-  if (!TV.saved) url.searchParams.set('lite', '1');
-  if (TV.saved) location.reload();
-  else location.replace(url);
-};
-
 export const remote = {
   on: TV.tv || new URLSearchParams(location.search).get('remote') === '1'
 };
