@@ -163,7 +163,7 @@
     </svg>
   </div>
   <div id="veil"></div>
-  <script src="/src/tv-detect.js?v=368"></script>
+  <script src="/src/tv-detect.js?v=370"></script>
   <script>
     const scene = document.getElementById('scene');
     const veil = document.getElementById('veil');
@@ -205,7 +205,7 @@
 
     // 마우스를 올리거나 방향키로 고르면 그 대상이 밝아짐
     // 고르면 목록을 엶. 목록을 못 받으면(오래된 브라우저 등) 예전처럼 바로 자동 여행으로
-    const lists = import('/home/list.js?v=368').catch(() => null);
+    const lists = import('/home/list.js?v=370').catch(() => null);
     let list = null;
     lists.then((m) => (list = m, syncList()));
     const kindOf = (a) => a.classList[1];

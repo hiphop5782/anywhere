@@ -1,4 +1,4 @@
-import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=368';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=370';
 import * as THREE from 'three';
 
 export const CITY_WEATHER_MODES = ['auto', 'rain', 'snow', 'cloudy', 'fog', 'thunder', 'clear'];
