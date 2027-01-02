@@ -1,30 +1,30 @@
-import { TV_BROWSER } from './tv-remote.js?v=367';
+import { TV_BROWSER } from './tv-remote.js?v=368';
 import * as THREE from 'three';
-import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=367';
-import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=367';
+import { LITE as TV_LITE, liteNoise, LITE_NOISE_GLSL } from './tv-lite.js?v=368';
+import { mergeRigidGroup, batchStaticMeshes } from './perf-governor.js?v=368';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 // 서울 가로등·차량 경로(3.5MB)는 도시에 들어갈 때만 받음 (첫 화면 로딩 단축, 클로드)
 let seoulTrafficDataP = null;
-const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=367'));
-import { createSeoulBackdrop } from './seoul-terrain.js?v=367';
-import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=367';
-import { createLandmarkHighlight } from './landmark-highlight.js?v=367';
-import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=367';
-import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=367';
-import { retoneCityGround } from './seoul-ground-tone.js?v=367';
-import { addRoadDetail } from './seoul-road-detail.js?v=367';
-import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=367';
-import { fadeTo } from './city-spot-fade.js?v=367';
-import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=367';
-import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=367';
-import { addChunkInfill } from './seoul-infill.js?v=367';
-import { tidyStreets } from './road-tidy.js?v=367';
-import { settleBuildings } from './city-blocks.js?v=367';
-import { generateDioramaTrafficData } from './city-traffic-extra.js?v=367';
-import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=367';
-import { createCityWeatherSystem } from './city-weather.js?v=367';
+const loadSeoulTrafficData = () => (seoulTrafficDataP ||= import('./data/seoul-traffic.js?v=368'));
+import { createSeoulBackdrop } from './seoul-terrain.js?v=368';
+import { applyLandmarkOverlay, pruneLandmarkOverlays, withOverlayCode } from './landmark-overlays.js?v=368';
+import { createLandmarkHighlight } from './landmark-highlight.js?v=368';
+import { buildGangnamStreetShowcase, clearGangnamHeroPocket } from './gangnam-street.js?v=368';
+import { buildHanBridgeSupports } from './seoul-bridge-dedupe.js?v=368';
+import { retoneCityGround } from './seoul-ground-tone.js?v=368';
+import { addRoadDetail } from './seoul-road-detail.js?v=368';
+import { planFlight, FLIGHT_MAX_DIST } from './spot-flight.js?v=368';
+import { fadeTo } from './city-spot-fade.js?v=368';
+import { withSeoulRoads, withHanBridges } from './seoul-roads.js?v=368';
+import { SEOUL_CHUNK_RECTS } from './data/seoul-chunk-rects.js?v=368';
+import { addChunkInfill } from './seoul-infill.js?v=368';
+import { tidyStreets } from './road-tidy.js?v=368';
+import { settleBuildings } from './city-blocks.js?v=368';
+import { generateDioramaTrafficData } from './city-traffic-extra.js?v=368';
+import { getBotanicalMaterials, getBotanicalTreeTemplates, upgradeGlbTrees } from './tree-upgrade.js?v=368';
+import { createCityWeatherSystem } from './city-weather.js?v=368';
 import {
   WAVE_REAL_SIZE_M,
   WAVE_CITY_FAST_SPOTS,
@@ -34,7 +34,7 @@ import {
   WAVE_TIGHT_CABLE_IDS,
   WAVE_STYLE_MAP,
   WAVE_CAMERA_PRESETS
-} from './data/wave-cities.js?v=367';
+} from './data/wave-cities.js?v=368';
 
 const METERS_PER_UNIT = 1;
 const PLAZA_CLEAR_RADIUS = 130;
@@ -595,6 +595,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   let droneSpeedScale = 1;
   let animTime = 0;
   let lastMoveSyncTime = -10;
+  let glbLoadRatio = 0;
   let fpActive = false;
   let fpTargetId = 'walk';
   let fpWalkHeld = false;
@@ -6111,9 +6112,10 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
   }
 
   function tryLoadGlbLandmark(id, seq) {
+    glbLoadRatio = 0;
     if (id === 'seoul-tower') loadSeoulTrafficData(); // 타워 GLB와 나란히 받기
     gltfLoader.load(
-      `./src/assets/models/${id}.glb?v=367`,
+      `./src/assets/models/${id}.glb?v=368`,
       (id === 'seoul-tower' ? (f) => withSeoulRoads(id, f) : (f) => withOverlayCode(id, f))((gltf) => {
         if (!active || seq !== loadSeq) {
           disposeObjTree(gltf.scene);
@@ -6169,6 +6171,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
           updateDioramaPerimeterAndHorizon(id);
         }
         glbLoadedSeq = seq;
+        glbLoadRatio = 1;
         if (id === 'seoul-tower') {
           envShaderUniforms.uCircularMask.value = 0.0;
           seoulRefModel = model;
@@ -6188,7 +6191,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             updateSeoulChunkStreaming(true);
             populateMountainForest(model, 2800);
           }, 120);
-          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=367', withHanBridges((bGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-hanriver-bridges.glb?v=368', withHanBridges((bGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(bGltf.scene);
               return;
@@ -6209,7 +6212,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
             invalidateObstacleCache();
             applyTimeLightingToLandmark(nightBlend);
           }));
-          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=367', (wGltf) => {
+          gltfLoader.load('./src/assets/models/seoul-waterways.glb?v=368', (wGltf) => {
             if (!active || seq !== loadSeq) {
               disposeObjTree(wGltf.scene);
               return;
@@ -6317,7 +6320,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         const extraChunks = LANDMARK_EXTRA_CHUNKS[id];
         if (extraChunks && extraChunks.length > 0) {
           extraChunks.forEach((chunkId) => {
-            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=367`, (cGltf) => {
+            gltfLoader.load(`./src/assets/models/${chunkId}.glb?v=368`, (cGltf) => {
               if (!active || seq !== loadSeq) {
                 disposeObjTree(cGltf.scene);
                 return;
@@ -6374,10 +6377,20 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
         }
         refreshFirstPersonTargets();
       }),
-      undefined,
+      (xhr) => {
+        if (!active || seq !== loadSeq) return;
+        if (xhr && xhr.lengthComputable && xhr.total > 0) {
+          glbLoadRatio = Math.min(0.95, xhr.loaded / xhr.total);
+        } else if (xhr && xhr.loaded > 0) {
+          glbLoadRatio = Math.min(0.85, 1 - Math.exp(-xhr.loaded / 3500000));
+        }
+      },
       () => {
         // Keep procedural fallback if custom .glb is not yet placed in src/assets/models/
-        if (active && seq === loadSeq) glbLoadedSeq = seq;
+        if (active && seq === loadSeq) {
+          glbLoadedSeq = seq;
+          glbLoadRatio = 1;
+        }
       }
     );
   }
@@ -6633,7 +6646,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
       seoulInFlight++;
       seoulStreamMap.set(chunk.id, { status: 'loading', dist: item.dist, lastUsed: animTime });
       gltfLoader.load(
-        `./src/assets/models/${chunk.id}.glb?v=367`,
+        `./src/assets/models/${chunk.id}.glb?v=368`,
         withSeoulRoads(chunk.id, (cGltf) => {
           seoulInFlight = Math.max(0, seoulInFlight - 1);
           if (!active || seq !== loadSeq || !seoulRefModel) {
@@ -7351,6 +7364,7 @@ export function createCityDioramaController({ scene, camera, controls, ambientLi
     getFastSpots: () => CITY_FAST_SPOTS[currentLandmarkId] || [],
     getSpotListForId: (id) => CITY_FAST_SPOTS[id] || [],
     isLoaded: () => active && glbLoadedSeq === loadSeq,
+    getLoadProgress: () => glbLoadRatio,
     setDroneSpeedScale: (s) => {
       droneSpeedScale = [1, 3, 8].includes(s) ? s : 1;
     },
