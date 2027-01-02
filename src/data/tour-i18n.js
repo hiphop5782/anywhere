@@ -1,7 +1,7 @@
 // 명소 순회 모드 다국어(i18n) 데이터 및 문구 헬퍼
 // - 추후 ?lang=en 등 언어 전환 확장 대비: 도시 대제목/소제목, 명소 지명/한줄 설명, UI 문자열 분리
 
-import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=372';
+import { WAVE_I18N_CITIES, WAVE_I18N_SPOTS } from './wave-cities.js?v=373';
 
 export const DEFAULT_TOUR_LOCALE = 'ko';
 
@@ -97,6 +97,14 @@ export const TOUR_I18N = {
       hudCollapse: '▾ 접기',
       fpBtn: '🚶 1인칭',
       fpBtnTitle: '거리 도보 산책 및 차량·열차·선박·케이블카 1인칭 시점 체험',
+      lodBtnTitle: '거리별 3단계 시각화 (원거리 제거 · 중거리 메쉬 · 근접 3D 가우시안 스플래팅) 전환',
+      lodTiers: {
+        off: '🧱 LOD 끔 (메쉬)',
+        culled: '🚫 원거리 제거',
+        mesh: '🧱 일반 메쉬',
+        splat: '✨ 3DGS',
+        ready: '🔬 스플랫 대기'
+      },
       fpModes: {
         walk: '🚶 도보 산책',
         sedan: '🚕 드라이브',
@@ -421,6 +429,14 @@ export const TOUR_I18N = {
       hudCollapse: '▾ Hide',
       fpBtn: '🚶 1st Person',
       fpBtnTitle: 'Street-level walk & 1st-person vehicle, train, boat & cable car rides',
+      lodBtnTitle: 'Toggle 3-Tier Distance LOD (Far Culled · Mid Mesh · Close 3D Gaussian Splatting)',
+      lodTiers: {
+        off: '🧱 LOD Off',
+        culled: '🚫 Far Culled',
+        mesh: '🧱 Mesh',
+        splat: '✨ 3DGS',
+        ready: '🔬 LOD Ready'
+      },
       fpModes: {
         walk: '🚶 Walk',
         sedan: '🚕 Drive',
@@ -734,6 +750,14 @@ export const TOUR_I18N = {
       hudCollapse: '▾ 閉じる',
       fpBtn: '🚶 一人称',
       fpBtnTitle: '街歩きや車・列車・船・ロープウェイの一人称視点体験',
+      lodBtnTitle: '距離別3段階表示 (遠距離除外 · 中距離メッシュ · 近接3DGS) 切替',
+      lodTiers: {
+        off: '🧱 LODオフ',
+        culled: '🚫 遠距離除外',
+        mesh: '🧱 メッシュ',
+        splat: '✨ 3DGS',
+        ready: '🔬 LOD待機'
+      },
       fpModes: {
         walk: '🚶 街歩き',
         sedan: '🚕 ドライブ',

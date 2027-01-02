@@ -772,6 +772,25 @@ body:-webkit-full-screen {
   color: #fee2e2;
 }
 
+.globe-city-btn.city-lod-btn.tier-splat {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.36), rgba(6, 182, 212, 0.28));
+  border-color: rgba(52, 211, 153, 0.78);
+  color: #d1fae5;
+  font-weight: 700;
+}
+
+.globe-city-btn.city-lod-btn.tier-mesh {
+  border-color: rgba(96, 165, 250, 0.55);
+  background: rgba(59, 130, 246, 0.18);
+  color: #dbeafe;
+}
+
+.globe-city-btn.city-lod-btn.tier-culled {
+  border-color: rgba(251, 191, 36, 0.48);
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
 .globe-typhoon-stages {
   display: flex;
   flex-wrap: wrap;

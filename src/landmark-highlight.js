@@ -2,7 +2,7 @@
 // - 덧씌운 모델(userData.highlightRoot: N서울타워·롯데타워·동상·도쿄타워·자유의 여신상)은 모델 전체에
 // - 그 밖엔 목표 지점 둘레 건물 삼각형 중 서로 붙은 덩어리(건물 하나)를 골라 외곽선용으로 복사
 // - 고를 게 없으면 false 를 돌려줘서 city.js 의 동그라미·화살표가 대신 뜸
-import { TV_BROWSER } from './tv-remote.js?v=372';
+import { TV_BROWSER } from './tv-remote.js?v=373';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -356,6 +356,9 @@ export function createLandmarkHighlight(root) {
     const searchSphere = new THREE.Sphere(target, SEARCH_R);
     root.traverse((o) => {
       if (!o.isMesh || !o.visible || o.userData.hlPart || o.isInstancedMesh || o.isSkinnedMesh) return;
+      for (let p = o; p; p = p.parent) {
+        if (!p.visible || p.userData?.lodManaged) return;
+      }
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       if (mats.every((m) => SKIP_MAT.test(m?.name || '') || m?.transparent)) return;
       if (SKIP_MAT.test(o.name || '') || SKIP_NODE.test(o.name || '') || SKIP_NODE.test(o.parent?.name || '')) return;
