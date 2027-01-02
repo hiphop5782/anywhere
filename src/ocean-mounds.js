@@ -9,7 +9,16 @@ import { getPerfLevel } from './perf-governor.js?v=367';
 const DIR = './src/assets/splats/mounds/';
 const KINDS = 6;
 const FORCED = new URLSearchParams(location.search).get('mounds');
-export const MOUND_SITES = { maldives: { count: 330, near: 48 } };
+// 스캔 원본이 인도양 산호라, 비슷한 산호가 사는 인도·태평양 산호초 바다에만 씀 (온대 바다·용암 바닥엔 안 어울림)
+// count 최대 개수, near 심는 반지름(m), tint 남은 만든 산호를 갈색으로 누르는 정도
+// 언덕이 넓은 바다: spread 전체에서 자리를 고르고, patch 보다 높은 무늬에만 모아 심음. size 크기 배율, clear 만든 산호를 비우는 여유(m)
+const WIDE = { count: 800, near: 54, spread: true, patch: 0.02, size: 1.25, clear: 0.5, tint: 0.2 };
+export const MOUND_SITES = {
+  maldives: { count: 330, near: 48 },
+  kerama: WIDE,
+  reef: WIDE,
+  redsea: WIDE
+};
 export const moundsWanted = () => FORCED !== '0' && !LITE && typeof DecompressionStream !== 'undefined' && !navigator.connection?.saveData;
 
 const PHONE = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
@@ -54,6 +63,25 @@ const FRAG = `
     c *= 0.72 + 0.38 * uCaustic + 0.75 * caustic(vW.xz * 1.15) * uCaustic * exp(vW.y / 16.0);
     gl_FragColor = vec4(waterFog(c, vW), 1.0);
   }`;
+
+// 4m 바둑판에 나눠 담아 두고 (x, z) 둘레 4m 안에 있을 만한 것만 돌려줌. 수백 개를 자리마다 다 훑으면 1초 넘게 멈춤
+const NONE = [];
+export function nearIndex(list, xOf, zOf) {
+  const box = new Map();
+  const key = (i, j) => i * 4096 + j;
+  for (const o of list) {
+    const i = Math.floor(xOf(o) / 4);
+    const j = Math.floor(zOf(o) / 4);
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        const k = key(i + a, j + b);
+        if (!box.has(k)) box.set(k, []);
+        box.get(k).push(o);
+      }
+    }
+  }
+  return (x, z) => box.get(key(Math.floor(x / 4), Math.floor(z / 4))) ?? NONE;
+}
 
 async function loadKinds() {
   const res = await fetch(`${DIR}mounds.bin.gz?v=367`);
@@ -134,9 +162,10 @@ export function createMounds({ root, shared, spots, onReady, warn = console.warn
       });
     });
     const N = 16;
+    const nearItems = nearIndex(items, (o) => o.x, (o) => o.z);
     swap = onReady((wx, wz) => {
       let best = null;
-      for (const o of items) {
+      for (const o of nearItems(wx, wz)) {
         const dx = (wx - o.x) / o.s;
         const dz = (wz - o.z) / o.s;
         if (dx * dx + dz * dz > r * r) continue;
