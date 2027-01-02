@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=366';
-import { buildLocator, preloadLocator } from './ocean-locator.js?v=366';
-import { isOpenPlace } from './free-access.js?v=366';
-import { createReefLife } from './ocean-life.js?v=366';
-import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=366';
-import * as DECOR from './ocean-decor.js?v=366';
-import { createOceanAudio } from './ocean-audio.js?v=366';
-import { LITE } from './ocean-textures.js?v=366';
-import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=366';
-import { isStrained } from './perf-governor.js?v=366';
-import { createBehavior } from './ocean-behavior.js?v=366';
-import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=366';
-import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=366';
-import { fitOneLine } from './tour-ui.js?v=366';
-import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=366';
-import { createOceanDex } from './ocean-dex.js?v=366';
-import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=366';
-import { createMounds, moundsWanted, MOUND_SITES } from './ocean-mounds.js?v=366';
+import { DIVE_SITES, SEA_CREATURES } from './data/ocean.js?v=369';
+import { buildLocator, preloadLocator } from './ocean-locator.js?v=369';
+import { isOpenPlace } from './free-access.js?v=369';
+import { createReefLife } from './ocean-life.js?v=369';
+import { CREATURE_BUILDERS, siteModelsReady, disposeObject, dressSkin, loadSiteModels, patchOceanMaterial, OCEAN_NEAR } from './ocean-models.js?v=369';
+import * as DECOR from './ocean-decor.js?v=369';
+import { createOceanAudio } from './ocean-audio.js?v=369';
+import { LITE } from './ocean-textures.js?v=369';
+import { updateLiteCaustic, fitShapes, dropShapes, warmText, warmPrograms } from './tv-lite.js?v=369';
+import { isStrained } from './perf-governor.js?v=369';
+import { createBehavior } from './ocean-behavior.js?v=369';
+import { SITE_EVENTS, EVENT_INFO, CLEANING_CLIENT, createEventStage, eventCreatures } from './ocean-events.js?v=369';
+import { remote, remoteKey, isTvOnlyKey, looksLikeTv, setRemote, remoteTargets, focusRemote, moveRemote, pressRemote, armBackGuard } from './tv-remote.js?v=369';
+import { fitOneLine } from './tour-ui.js?v=369';
+import { SEA_FACTS, STATUS_LABEL } from './data/ocean-facts.js?v=369';
+import { createOceanDex } from './ocean-dex.js?v=369';
+import { createReefSplat, splatWanted, SPLAT_SITES } from './ocean-splat.js?v=369';
+import { createMounds, moundsWanted, nearIndex, MOUND_SITES } from './ocean-mounds.js?v=369';
 
 // 다이버 바닷속 탐험: 1 단위 = 1m, 수면은 y = 0, 수심 d 는 y = -d
 // 카메라가 곧 다이버의 눈(1인칭)입니다.
@@ -789,10 +789,15 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const t = site.terrain === 'kerama' ? 'lagoon' : site.terrain; // 게라마는 산호 언덕·거북말 풀밭이 라군과 같은 꾸밈
     const rigid = () => oceanMat({ roughness: 0.75 }, { detail: 'coral' });
     const swaying = (sway, swayH) => oceanMat({ roughness: 0.7, side: THREE.DoubleSide }, { sway, swayH, detail: 'leaf' });
-    const softMat = () => oceanMat({ roughness: 0.65, side: THREE.DoubleSide }, { sway: 0.05, swayH: 0.8, detail: 'coral' });
+    const softMat = () => {
+      const m = oceanMat({ roughness: 0.65, side: THREE.DoubleSide }, { sway: 0.05, swayH: 0.8, detail: 'coral' });
+      m.userData.soft = true; // 연산호·부채산호는 진짜 산호 무더기 둘레에도 남겨 둠
+      return m;
+    };
     const fanMat = (tex) => {
       const m = patchOceanMaterial(new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8 }), shared, { sway: 0.05, swayH: 1.5, clear: true });
       m.userData.coral = true;
+      m.userData.soft = true;
       return m;
     };
     // 덩어리 산호를 세 모양(몽글몽글·손가락·양배추)으로 나눠 심음
@@ -1598,7 +1603,7 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
         const pz = m4.elements[14];
         const d = Math.hypot(px - x, pz - z);
         if (d > near) continue;
-        if (heightAt(px, pz) !== null || (mesh.material.userData.coral && replace(px, pz))) hidden.push([mesh, i, m4.clone()]);
+        if (heightAt(px, pz) !== null || (mesh.material.userData.coral && !mesh.material.userData.soft && replace(px, pz))) hidden.push([mesh, i, m4.clone()]);
         else if (mesh.instanceColor && !mesh.material.userData.passable && !keepColor(px, pz)) {
           mesh.getColorAt(i, c);
           const k = tint(d);
@@ -1640,7 +1645,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
     const keep = splat?.spot;
     const spots = [];
     const still = site.creatures.filter((c) => c.r === 0);
-    for (let tries = 0; tries < 14000 && spots.length < plan.count; tries++) {
+    for (let n = 0; n < 14000 && spots.length < plan.count; n++) {
+      const tries = plan.spread ? (n * 8999) % 14000 : n; // 언덕이 넓은 바다는 안쪽부터 채우지 않음
       const a = tries * 2.39996;
       const r = Math.sqrt(tries / 14000) * plan.near;
       const x = AREA.x + Math.cos(a) * r;
@@ -1648,14 +1654,16 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
       const y = sandY(x, z);
       const rel = y + site.depth;
       if (rel < 0.95 || slopeAt(x, z) > 1.3) continue;
+      if (plan.spread && fbm(x * 0.085 + 31, z * 0.085) < plan.patch) continue; // 군락으로 모으고 사이는 비워 둠
       if (keep && Math.hypot(x - keep.x, z - keep.z) < 8) continue;
       if (still.some((c) => Math.hypot(c.x - x, c.z - z) < 1.6)) continue;
-      const s = 0.8 + Math.random() * 0.75;
+      const s = (0.8 + Math.random() * 0.75) * (plan.size ?? 1);
       if (spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < (o[3] + s) * 0.58)) continue;
       const e = 0.8;
       tmp.set(sandY(x - e, z) - sandY(x + e, z), 2 * e, sandY(x, z - e) - sandY(x, z + e)).normalize().lerp(UP, 0.15).normalize();
       spots.push([x, z, y, s, Math.random() * Math.PI * 2, new THREE.Quaternion().setFromUnitVectors(UP, tmp)]);
     }
+    const nearSpots = nearIndex(spots, (o) => o[0], (o) => o[1]);
     mounds = createMounds({
       root,
       shared,
@@ -1669,8 +1677,8 @@ export function createOceanController({ scene, camera, controls, ambientLight, o
           const top = topAt(x, z);
           return top === null ? null : Math.max(0.02, top - sandY(x, z));
         },
-        tint: () => 0.42,
-        replace: (x, z) => spots.some((o) => Math.hypot(o[0] - x, o[1] - z) < o[3] * 0.95 + 1.8), // 진짜 산호 사이로 삐져나오는 만든 산호는 뺌
+        tint: () => plan.tint ?? 0.42,
+        replace: (x, z) => nearSpots(x, z).some((o) => Math.hypot(o[0] - x, o[1] - z) < o[3] * 0.95 + (plan.clear ?? 1.8)), // 진짜 산호 사이로 삐져나오는 만든 산호는 뺌
         keepColor: (x, z) => Boolean(keep) && Math.hypot(x - keep.x, z - keep.z) < 18
       })
     });
