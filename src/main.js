@@ -3,28 +3,28 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { createPerfGovernor, isStrained } from './perf-governor.js?v=369';
+import { createPerfGovernor, isStrained } from './perf-governor.js?v=371';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { CELESTIAL_BODIES } from './data/planets.js?v=369';
-import { CONSTELLATIONS } from './data/constellations.js?v=369';
-import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=369';
-import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=369';
-import { createSpaceEventsController } from './events.js?v=369';
-import { createCityDioramaController } from './city.js?v=369';
-import { createOceanController } from './ocean.js?v=369';
-import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=369';
-import { installLite, createDetailManager, skipHiddenMatrices, warmPrograms, warmText } from './tv-lite.js?v=369';
-import { DIVE_SITES } from './data/ocean.js?v=369';
-import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=369';
-import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=369';
-import { setPageMode, routeUrl } from './page-meta.js?v=369';
-import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=369';
-import { createSpaceTour } from './space-tour.js?v=369';
-import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=369';
-import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=369';
+import { CELESTIAL_BODIES } from './data/planets.js?v=371';
+import { CONSTELLATIONS } from './data/constellations.js?v=371';
+import { COUNTRIES, getCountrySkyHint, GLOBE_COUNTRY_DETAILS, COUNTRY_ISO_NUMERIC } from './data/countries.js?v=371';
+import { BODY_LANDMARKS, OCEAN_FLOOR_LANDMARKS, TROPICAL_CYCLONES, OCEAN_CURRENTS, WEATHER_CITIES, TOURIST_LANDMARKS } from './data/landmarks.js?v=371';
+import { createSpaceEventsController } from './events.js?v=371';
+import { createCityDioramaController } from './city.js?v=371';
+import { createOceanController } from './ocean.js?v=371';
+import { installRemote, remote, TV_BROWSER } from './tv-remote.js?v=371';
+import { installLite, createDetailManager, skipHiddenMatrices, warmPrograms, warmText } from './tv-lite.js?v=371';
+import { DIVE_SITES } from './data/ocean.js?v=371';
+import { getSpotCaption, detectTourLocale, setTourLocale, SUPPORTED_TOUR_LOCALES, getTourStrings, getCityTitleMeta, TOUR_I18N } from './data/tour-i18n.js?v=371';
+import { fadeTo, createCityMinimap, isMinimapOn, setMinimapOn, startOrbit, stopOrbit, createDayNightCycle } from './city-spot-fade.js?v=371';
+import { setPageMode, routeUrl } from './page-meta.js?v=371';
+import { createPlanetLook, createRockGeometry, createSky, createPlutoTexture } from './planet-look.js?v=371';
+import { createSpaceTour } from './space-tour.js?v=371';
+import { createLandmarkTour, LANDMARK_TOUR_COLLECTIONS } from './landmark-tour.js?v=371';
+import { CITY_WEATHER_MODES, getCityWeatherLabels } from './city-weather.js?v=371';
 import {
   createSunTexture,
   createSunGlowTexture,
@@ -37,7 +37,7 @@ import {
   createSaturnTexture,
   createSaturnRingTexture,
   createIceGiantTexture
-} from './textures.js?v=369';
+} from './textures.js?v=371';
 
 // --- State ---
 const state = {
@@ -885,7 +885,7 @@ const btnGlobeDive = document.getElementById('btn-globe-dive');
 
 const GLOBE_RADIUS = 3.0;
 const GLOBE_TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/planets/';
-const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=369';
+const EARTH_TOPO_URL = './src/assets/earth-bathymetry.jpg?v=371';
 const THREEX_TEX_BASE = 'https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/';
 const REAL_PLANET_TEX_FILES = {
   sun: 'sunmap.jpg',
@@ -3317,7 +3317,7 @@ function buildGlobeLandmarkMiniatures() {
       pinOrb.position.y = 0.18;
       holder.add(pinStem, pinOrb);
     } else {
-      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=369`, (gltf) => {
+      globeLandmarkLoader.load(`./src/assets/models/${lm.id}.glb?v=371`, (gltf) => {
         const model = gltf.scene;
         const baseHideRe = /^(NamsanHillBase.*|ParkBase|Park|HarborWater|Harbor|LibertyIsland|DesertBase|GardenBase|Piazza|ThamesRiver|Ground|ChampDeMarsPool)$/i;
         const toRemove = [];
